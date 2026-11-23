@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.env*
+!.env.example
+.DS_Store
+exercises/python/.venv/
+exercises/python/.pytest_cache/
+exercises/python/__pycache__/
+exercises/python/*.egg-info/
+exercises/rust/target/
+exercises/scala/target/
+exercises/scala/project/target/
+AGENTS/AGENTS_LOGS/

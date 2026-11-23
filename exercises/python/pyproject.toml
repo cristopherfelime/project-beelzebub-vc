@@ -1,0 +1,17 @@
+[project]
+name = "beelzebub-python-exercises"
+version = "0.1.0"
+description = "Offline Python DE/systems coding challenges for project-beelzebub-vc"
+requires-python = ">=3.12"
+dependencies = [
+    "pydantic>=2.9",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["."]
