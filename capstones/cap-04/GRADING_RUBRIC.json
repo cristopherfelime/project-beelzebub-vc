@@ -1,0 +1,72 @@
+{
+  "capstoneId": "cap-04",
+  "title": "Capstone 4: Leakage-Free PIT Pipeline, Calibrated GBDT & Lineage Bundle",
+  "mode": "solo",
+  "passingScore": 75,
+  "maxScore": 100,
+  "criteria": [
+    {
+      "id": "pit-leakage-pipeline",
+      "label": "PIT Feature Join & Leakage-Free Splits",
+      "maxScore": 25,
+      "description": "Verified ASOF feature join (feature_ts <= event_ts + TTL), chronological cutoff with embargo, and train-only sklearn Pipeline fitting backed by adversarial pytest leakage tests.",
+      "checks": [
+        "ASOF LEFT JOIN (or Feast historical features) enforces feature_ts <= event_ts within TTL",
+        "Cold-start entities without prior history are retained via LEFT JOIN and default imputation",
+        "Chronological train/cal/val/test split includes explicit maturity embargo gap",
+        "All imputers/scalers fit strictly on X_train inside Pipeline",
+        "Automated pytest proves naive post-event rows are excluded and raises on temporal inversion"
+      ]
+    },
+    {
+      "id": "gbdt-reproducibility-onnx",
+      "label": "Deterministic GBDT & ONNX Parity",
+      "maxScore": 25,
+      "description": "Pinned seeds, temporal early stopping, bounded tree complexity, valid ONNX export, and automated onnxruntime numerical parity tests (atol <= 1e-5).",
+      "checks": [
+        "Pinned random_state/seed and deterministic histogram settings",
+        "Bounded tree complexity (max_depth/num_leaves) + temporal early_stopping on X_val",
+        "Valid ONNX export with locked FloatTensorType input schema",
+        "Automated pytest asserts np.allclose(py_probs, onnx_probs, atol=1e-5)",
+        "Two consecutive runs with identical inputs yield identical validation PR-AUC"
+      ]
+    },
+    {
+      "id": "imbalanced-eval-calibration",
+      "label": "Imbalanced Eval, Calibration & Cost Threshold",
+      "maxScore": 20,
+      "description": "Reports PR-AUC, Macro-F1, rare-class slice Recall, Brier score improvement via calibration on X_cal, and explicit asymmetric cost threshold C_FP / (C_FP + C_FN).",
+      "checks": [
+        "Reports PR-AUC and unweighted Macro-F1 (not Accuracy-only gating)",
+        "Evaluates rare/code-switched slice Recall explicitly",
+        "Fits Platt or Isotonic calibration strictly on held-out X_cal and logs Brier score delta",
+        "Computes asymmetric cost-optimal threshold C_FP/(C_FP+C_FN) and compares business cost vs 0.50"
+      ]
+    },
+    {
+      "id": "lineage-mlflow-vertex",
+      "label": "Experiment Lineage, Signatures & Registry Spec",
+      "maxScore": 15,
+      "description": "Logs git SHA, dataset SHA-256, input schema signature, and alias promotion metadata (MLflow local tracking and/or KFP v2 compiled JSON).",
+      "checks": [
+        "Logs exact git_sha, dirty-tree status, and cryptographic dataset_sha256",
+        "Records explicit model input/output signature schema",
+        "Tracks hyperparams, seeds, and champion/challenger registry alias metadata",
+        "Keeps large binary datasets and mlruns/ out of Git tracking"
+      ]
+    },
+    {
+      "id": "git-hygiene-testing",
+      "label": "Git Audit, Conventional Commits & Tests",
+      "maxScore": 15,
+      "description": "Passes git_audit.py --require-tag --max-direct-main 2 cleanly, follows branch/Conventional Commit discipline, and delivers passing pytest suite.",
+      "checks": [
+        "GIT_AUDIT.json reports valid_repo=true and audit_passed=true",
+        "Annotated milestone tag exists (annotated_tag_count >= 1)",
+        "Conventional commit rate >= 90% and direct_main_commits <= 2",
+        "Zero committed .env, __pycache__, *.pyc, or secret findings; clean working tree",
+        "Complete pytest suite passes cleanly offline"
+      ]
+    }
+  ]
+}

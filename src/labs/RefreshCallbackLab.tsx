@@ -15,6 +15,9 @@ const TAG_FILTERS: { id: TagFilter; label: string }[] = [
   { id: 'go', label: 'Go' },
   { id: 'scala', label: 'Scala' },
   { id: 'theory', label: 'Theory' },
+  { id: 'git', label: 'Git' },
+  { id: 'gcp', label: 'GCP' },
+  { id: 'k8s', label: 'K8s' },
 ];
 
 const RATING_BUTTONS: {
@@ -32,9 +35,17 @@ const RATING_BUTTONS: {
 export function RefreshCallbackLab({
   cardReviews,
   onRateCard,
+  unlockedCardIds,
+  unlockAllCards = false,
+  onToggleUnlockAll,
+  hasCurriculumChapters = false,
 }: {
   cardReviews: ProgressSnapshot['cardReviews'];
   onRateCard: (cardId: string, rating: ReviewRating) => void;
+  unlockedCardIds?: Set<string>;
+  unlockAllCards?: boolean;
+  onToggleUnlockAll?: () => void;
+  hasCurriculumChapters?: boolean;
 }) {
   const [tagFilter, setTagFilter] = useState<TagFilter>('all');
   const [queueMode, setQueueMode] = useState<QueueMode>('due');
@@ -42,12 +53,28 @@ export function RefreshCallbackLab({
   const [showHint, setShowHint] = useState<boolean>(false);
   const [showAnswer, setShowAnswer] = useState<boolean>(false);
 
+  const progressiveMode = Boolean(hasCurriculumChapters && unlockedCardIds);
+
+  const unlockedCount = useMemo(() => {
+    if (!unlockedCardIds) {
+      return FLASHCARDS.length;
+    }
+    return FLASHCARDS.filter((card) => unlockedCardIds.has(card.id)).length;
+  }, [unlockedCardIds]);
+
+  const availableCards = useMemo(() => {
+    if (!progressiveMode || unlockAllCards || !unlockedCardIds) {
+      return FLASHCARDS;
+    }
+    return FLASHCARDS.filter((card) => unlockedCardIds.has(card.id));
+  }, [progressiveMode, unlockAllCards, unlockedCardIds]);
+
   const filteredAllCards = useMemo(
     () =>
       tagFilter === 'all'
-        ? FLASHCARDS
-        : FLASHCARDS.filter((card) => card.tag === tagFilter),
-    [tagFilter],
+        ? availableCards
+        : availableCards.filter((card) => card.tag === tagFilter),
+    [availableCards, tagFilter],
   );
 
   const dueCards = useMemo(
@@ -111,8 +138,8 @@ export function RefreshCallbackLab({
           <div>
             <h2 className="panel-title">[Refresh Callback] Spaced Repetition Flashcards</h2>
             <p className="panel-subtitle">
-              Active-recall drills across DE, MLOps, GenAI, Rust, Go, Scala, and Distributed Systems
-              Theory using SM-2 scheduling.
+              Active-recall drills across DE, MLOps, GenAI, Rust, Go, Scala, Git, GCP, K8s, and
+              Distributed Systems Theory using SM-2 scheduling.
             </p>
           </div>
           <div className="row-wrap">
@@ -132,6 +159,32 @@ export function RefreshCallbackLab({
             </button>
           </div>
         </div>
+
+        {progressiveMode && (
+          <div className="row-wrap">
+            <span className="badge badge-accent">
+              {unlockedCount} / {FLASHCARDS.length} unlocked by chapters
+            </span>
+            {unlockAllCards && (
+              <span className="badge badge-warn">Free Review Mode (All Cards)</span>
+            )}
+            {onToggleUnlockAll && (
+              <button
+                type="button"
+                className={`btn btn-sm ${unlockAllCards ? 'btn-secondary' : 'btn-primary'}`}
+                onClick={() => {
+                  setCardIndex(0);
+                  resetRevealState();
+                  onToggleUnlockAll();
+                }}
+              >
+                {unlockAllCards
+                  ? 'Use Chapter-Unlocked Cards Only'
+                  : 'Unlock All Cards (Free Review Mode)'}
+              </button>
+            )}
+          </div>
+        )}
 
         <div className="row-wrap">
           {TAG_FILTERS.map((tag) => (
@@ -167,21 +220,75 @@ export function RefreshCallbackLab({
       </div>
 
       {!activeCard ? (
-        <div className="panel stack">
-          <div className="callout callout-ok">
-            <strong>Queue caught up!</strong> Zero cards are currently due in this filter. Switch to
-            &ldquo;All Cards&rdquo; for extra cramming or choose another tag above.
+        progressiveMode && !unlockAllCards && availableCards.length === 0 ? (
+          <div className="panel stack">
+            <div className="callout callout-warn">
+              <strong>0 / {FLASHCARDS.length} flashcards unlocked yet.</strong> Pass chapter quiz
+              gates in the Academy Roadmap to progressively unlock cards, or unlock the full deck
+              below for free review.
+            </div>
+            {onToggleUnlockAll && (
+              <div>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => {
+                    setCardIndex(0);
+                    resetRevealState();
+                    onToggleUnlockAll();
+                  }}
+                >
+                  Unlock All Cards (Sandbox Override)
+                </button>
+              </div>
+            )}
           </div>
-          <div>
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              onClick={() => handleQueueModeChange('all')}
-            >
-              Browse All {filteredAllCards.length} Cards
-            </button>
+        ) : progressiveMode && !unlockAllCards && filteredAllCards.length === 0 ? (
+          <div className="panel stack">
+            <div className="callout">
+              <strong>No unlocked cards in this tag yet.</strong> Switch to All Tags, clear more
+              chapters in this track, or enable Free Review Mode.
+            </div>
+            <div className="row-wrap">
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => handleTagChange('all')}
+              >
+                Show All Tags
+              </button>
+              {onToggleUnlockAll && (
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => {
+                    setCardIndex(0);
+                    resetRevealState();
+                    onToggleUnlockAll();
+                  }}
+                >
+                  Unlock All Cards (Sandbox Override)
+                </button>
+              )}
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="panel stack">
+            <div className="callout callout-ok">
+              <strong>Queue caught up!</strong> Zero cards are currently due in this filter. Switch to
+              &ldquo;All Cards&rdquo; for extra cramming or choose another tag above.
+            </div>
+            <div>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => handleQueueModeChange('all')}
+              >
+                Browse All {filteredAllCards.length} Cards
+              </button>
+            </div>
+          </div>
+        )
       ) : (
         <div className="panel stack">
           <div className="panel-header">

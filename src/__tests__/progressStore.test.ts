@@ -4,12 +4,19 @@ import {
   createInitialProgress,
   exportProgressJson,
   getDueCards,
+  getQuizPassThreshold,
+  getUnlockedCards,
   importProgressJson,
   loadProgress,
   saveProgress,
   scheduleReview,
+  validateCapstoneGradeJson,
 } from '../state/progressStore';
-import type { CardReviewState, Flashcard } from '../types/sandbox';
+import type {
+  CapstoneGradeRecord,
+  CardReviewState,
+  Flashcard,
+} from '../types/sandbox';
 
 const SAMPLE_CARDS: Flashcard[] = [
   {
@@ -38,7 +45,7 @@ const SAMPLE_CARDS: Flashcard[] = [
   },
 ];
 
-describe('progressStore SM-2 & persistence', () => {
+describe('progressStore v2 SM-2, migration & validation', () => {
   it('computes SM-2 intervals across good, easy, hard, and again ratings', () => {
     const t0 = 1_700_000_000_000;
     const dayMs = 86_400_000;
@@ -98,6 +105,15 @@ describe('progressStore SM-2 & persistence', () => {
     expect(due.map((c) => c.id)).toEqual(['card-3', 'card-2']);
   });
 
+  it('filters cards via getUnlockedCards unless unlockAll is true', () => {
+    const unlockedIds = new Set<string>(['card-1', 'card-3']);
+    const gated = getUnlockedCards(SAMPLE_CARDS, unlockedIds, false);
+    expect(gated.map((c) => c.id)).toEqual(['card-1', 'card-3']);
+
+    const all = getUnlockedCards(SAMPLE_CARDS, unlockedIds, true);
+    expect(all.map((c) => c.id)).toEqual(['card-1', 'card-2', 'card-3']);
+  });
+
   it('computes mastery stats accurately', () => {
     const now = 50_000_000;
     const snapshot = createInitialProgress(now);
@@ -133,11 +149,82 @@ describe('progressStore SM-2 & persistence', () => {
     });
   });
 
-  it('round-trips valid JSON and rejects malformed or schema-invalid JSON', () => {
+  it('migrates version 1 progress JSON cleanly into version 2', () => {
+    const v1Payload = JSON.stringify({
+      version: 1,
+      completedActivities: ['de-kafka-dlq', 'de-kafka-dlq', 'mlops-vram-budget'],
+      solvedDrills: {
+        'drill-1': { attempts: 3, solvedAt: 1_700_000_111 },
+      },
+      cardReviews: {
+        'card-1': {
+          cardId: 'card-1',
+          repetitions: 2,
+          intervalDays: 6,
+          easeFactor: 2.5,
+          dueAt: 1_700_500_000,
+          lastRating: 'good',
+        },
+      },
+      updatedAt: 1_700_000_999,
+    });
+
+    const migrated = importProgressJson(v1Payload);
+    expect(migrated).toEqual({
+      version: 2,
+      completedActivities: ['de-kafka-dlq', 'mlops-vram-budget'],
+      solvedDrills: {
+        'drill-1': { attempts: 3, solvedAt: 1_700_000_111 },
+      },
+      cardReviews: {
+        'card-1': {
+          cardId: 'card-1',
+          repetitions: 2,
+          intervalDays: 6,
+          easeFactor: 2.5,
+          dueAt: 1_700_500_000,
+          lastRating: 'good',
+        },
+      },
+      completedChapters: [],
+      quizScores: {},
+      capstoneGrades: {},
+      unlockAllCards: false,
+      updatedAt: 1_700_000_999,
+    });
+  });
+
+  it('round-trips valid v2 JSON and rejects malformed or schema-invalid JSON', () => {
     const snap = createInitialProgress(123456789);
     snap.completedActivities = ['de-kafka-dlq'];
     snap.solvedDrills['c1'] = { attempts: 2, solvedAt: 123456789 };
     snap.cardReviews['card-1'] = scheduleReview(undefined, 'card-1', 'good', 123456789);
+    snap.completedChapters = ['ch-01-git', 'ch-02-storage'];
+    snap.quizScores['ch-01-git'] = { score: 4, total: 5, passedAt: 123456789 };
+    snap.unlockAllCards = true;
+    snap.lastChapterId = 'ch-02-storage';
+    snap.capstoneGrades['cap-act-1'] = {
+      capstoneId: 'cap-act-1',
+      mode: 'collab-local',
+      graderAgent: 'asmodeus-grader-v2',
+      totalScore: 92,
+      maxScore: 100,
+      passed: true,
+      summary: 'Clean rebase history and passing contract tests.',
+      rubricScores: [
+        {
+          criterionId: 'git-hygiene',
+          label: 'Git History & Commits',
+          score: 24,
+          maxScore: 25,
+          passed: true,
+          notes: 'Atomic commits on feature branch.',
+        },
+      ],
+      gitHygieneNotes: ['No force-push to main'],
+      revisionRequests: [],
+      gradedAt: 123456999,
+    };
 
     const json = exportProgressJson(snap);
     const parsed = importProgressJson(json);
@@ -149,10 +236,14 @@ describe('progressStore SM-2 & persistence', () => {
     expect(() =>
       importProgressJson(
         JSON.stringify({
-          version: 1,
+          version: 2,
           completedActivities: 'not-an-array',
           solvedDrills: {},
           cardReviews: {},
+          completedChapters: [],
+          quizScores: {},
+          capstoneGrades: {},
+          unlockAllCards: false,
           updatedAt: 1,
         }),
       ),
@@ -160,19 +251,107 @@ describe('progressStore SM-2 & persistence', () => {
     expect(() =>
       importProgressJson(
         JSON.stringify({
-          version: 1,
+          version: 2,
           completedActivities: [],
           solvedDrills: {},
-          cardReviews: {
-            'card-1': {
-              cardId: 'card-1',
-              repetitions: 1,
-              intervalDays: 1,
-              easeFactor: 0.5,
-              dueAt: 100,
-            },
+          cardReviews: {},
+          completedChapters: [],
+          quizScores: {
+            'ch-1': { score: 6, total: 5, passedAt: 100 },
           },
+          capstoneGrades: {},
+          unlockAllCards: false,
           updatedAt: 1,
+        }),
+      ),
+    ).toThrow();
+    expect(() =>
+      importProgressJson(
+        JSON.stringify({
+          version: 2,
+          completedActivities: [],
+          solvedDrills: {},
+          cardReviews: {},
+          completedChapters: [],
+          quizScores: {},
+          capstoneGrades: {},
+          unlockAllCards: 'yes',
+          updatedAt: 1,
+        }),
+      ),
+    ).toThrow();
+    expect(() =>
+      importProgressJson(
+        JSON.stringify({
+          version: 2,
+          completedActivities: [],
+          solvedDrills: {},
+          cardReviews: {},
+          completedChapters: [],
+          quizScores: {},
+          capstoneGrades: {},
+          unlockAllCards: false,
+          lastChapterId: '',
+          updatedAt: 1,
+        }),
+      ),
+    ).toThrow();
+  });
+
+  it('validates CapstoneGradeJson payloads including optional markdown fences', () => {
+    const validGrade: CapstoneGradeRecord = {
+      capstoneId: 'cap-act-2',
+      mode: 'collab-github',
+      graderAgent: 'claude-reviewer',
+      totalScore: 88,
+      maxScore: 100,
+      passed: true,
+      summary: 'Strong partitioned Parquet + BigQuery layout.',
+      rubricScores: [
+        {
+          criterionId: 'schema-design',
+          label: 'Partitioned Schema',
+          score: 45,
+          maxScore: 50,
+          passed: true,
+          notes: 'Proper event_date partitioning.',
+        },
+      ],
+      gitHygieneNotes: ['PR review resolved cleanly'],
+      revisionRequests: ['Add DLQ replay test'],
+      gradedAt: 1_700_000_500,
+    };
+
+    const parsedPlain = validateCapstoneGradeJson(JSON.stringify(validGrade));
+    expect(parsedPlain).toEqual(validGrade);
+
+    const fenced = '```json\n' + JSON.stringify(validGrade, null, 2) + '\n```';
+    const parsedFenced = validateCapstoneGradeJson(fenced);
+    expect(parsedFenced).toEqual(validGrade);
+
+    expect(() => validateCapstoneGradeJson('')).toThrow();
+    expect(() => validateCapstoneGradeJson('{invalid')).toThrow();
+    expect(() =>
+      validateCapstoneGradeJson(
+        JSON.stringify({
+          ...validGrade,
+          rubricScores: [],
+        }),
+      ),
+    ).toThrow();
+    expect(() =>
+      validateCapstoneGradeJson(
+        JSON.stringify({
+          ...validGrade,
+          mode: 'invalid-mode',
+        }),
+      ),
+    ).toThrow();
+    expect(() =>
+      validateCapstoneGradeJson(
+        JSON.stringify({
+          ...validGrade,
+          capstoneId: '   ',
         }),
       ),
     ).toThrow();
@@ -180,7 +359,109 @@ describe('progressStore SM-2 & persistence', () => {
 
   it('handles missing window/localStorage gracefully in Node environment', () => {
     const loaded = loadProgress();
-    expect(loaded.version).toBe(1);
+    expect(loaded.version).toBe(2);
+    expect(loaded.completedChapters).toEqual([]);
+    expect(loaded.unlockAllCards).toBe(false);
     expect(() => saveProgress(loaded)).not.toThrow();
+  });
+
+  it('enforces shared quiz pass thresholds, score bounds, and safe map keys', () => {
+    expect(getQuizPassThreshold(0)).toBe(0);
+    expect(getQuizPassThreshold(3)).toBe(2);
+    expect(getQuizPassThreshold(50)).toBe(34);
+
+    const overScored = {
+      capstoneId: 'cap-01',
+      mode: 'solo',
+      graderAgent: 'ezra-reviewer',
+      totalScore: 105,
+      maxScore: 100,
+      passed: true,
+      summary: 'Over max score',
+      rubricScores: [
+        {
+          criterionId: 'tests',
+          label: 'Tests',
+          score: 20,
+          maxScore: 20,
+          passed: true,
+          notes: 'ok',
+        },
+      ],
+      gradedAt: 1_700_000_000,
+    };
+    expect(() => validateCapstoneGradeJson(JSON.stringify(overScored))).toThrow(/exceeds "maxScore"/);
+
+    const overItem = {
+      ...overScored,
+      totalScore: 90,
+      rubricScores: [
+        {
+          criterionId: 'tests',
+          label: 'Tests',
+          score: 25,
+          maxScore: 20,
+          passed: true,
+          notes: 'bad item score',
+        },
+      ],
+    };
+    expect(() => validateCapstoneGradeJson(JSON.stringify(overItem))).toThrow(/maxScore/);
+
+    const protoPayload =
+      '{"version":2,"completedActivities":[],"solvedDrills":{"__proto__":{"attempts":1,"solvedAt":100}},' +
+      '"cardReviews":{},"completedChapters":[],"quizScores":{},"capstoneGrades":{},"unlockAllCards":false,"updatedAt":1}';
+    expect(() => importProgressJson(protoPayload)).toThrow(/Invalid key/);
+
+    const constructorPayload = JSON.stringify({
+      version: 2,
+      completedActivities: [],
+      solvedDrills: {
+        constructor: { attempts: 1, solvedAt: 100 },
+      },
+      cardReviews: {},
+      completedChapters: [],
+      quizScores: {},
+      capstoneGrades: {},
+      unlockAllCards: false,
+      updatedAt: 1,
+    });
+    expect(() => importProgressJson(constructorPayload)).toThrow(/Invalid key/);
+
+    const mismatchedCapstoneKey = JSON.stringify({
+      version: 2,
+      completedActivities: [],
+      solvedDrills: {},
+      cardReviews: {},
+      completedChapters: [],
+      quizScores: {},
+      capstoneGrades: {
+        'cap-01': {
+          capstoneId: 'cap-02',
+          mode: 'solo',
+          graderAgent: 'ezra',
+          totalScore: 85,
+          maxScore: 100,
+          passed: true,
+          summary: 'ok',
+          rubricScores: [
+            {
+              criterionId: 'c1',
+              label: 'C1',
+              score: 85,
+              maxScore: 100,
+              passed: true,
+              notes: 'ok',
+            },
+          ],
+          gitHygieneNotes: [],
+          revisionRequests: [],
+          gradedAt: 1_700_000_000,
+        },
+      },
+      unlockAllCards: false,
+      updatedAt: 1,
+    });
+    expect(() => importProgressJson(mismatchedCapstoneKey)).toThrow(/does not match capstoneId/);
   });
 });

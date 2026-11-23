@@ -1,5 +1,8 @@
 import type {
+  CapstoneGradeRecord,
+  CapstoneRubricScore,
   CardReviewState,
+  ChapterQuizRecord,
   Flashcard,
   ProgressSnapshot,
   ReviewRating,
@@ -12,6 +15,11 @@ const DAY_MS = 86_400_000;
 const MIN_EASE_FACTOR = 1.3;
 const DEFAULT_EASE_FACTOR = 2.5;
 const VALID_RATINGS: readonly ReviewRating[] = ['again', 'hard', 'good', 'easy'];
+const VALID_CAPSTONE_MODES: readonly CapstoneGradeRecord['mode'][] = [
+  'solo',
+  'collab-local',
+  'collab-github',
+];
 
 function roundEase(value: number): number {
   return Math.round(value * 100) / 100;
@@ -19,6 +27,21 @@ function roundEase(value: number): number {
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+const FORBIDDEN_MAP_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function assertSafeMapKey(key: string, fieldName: string): void {
+  if (key.trim().length === 0 || FORBIDDEN_MAP_KEYS.has(key)) {
+    throw new Error(`Invalid key "${key}" in progress map "${fieldName}".`);
+  }
+}
+
+export function getQuizPassThreshold(total: number): number {
+  if (!Number.isFinite(total) || total <= 0) {
+    return 0;
+  }
+  return Math.min(total, Math.max(1, Math.ceil((total * 2) / 3)));
 }
 
 function getSafeLocalStorage(): Storage | null {
@@ -38,6 +61,193 @@ function getSafeLocalStorage(): Storage | null {
   } catch {
     return null;
   }
+}
+
+function stripMarkdownJsonFence(raw: string): string {
+  const trimmed = raw.trim();
+  const match = trimmed.match(/^```(?:json)?\s*\r?\n?([\s\S]*?)\r?\n?```$/i);
+  return match ? match[1].trim() : trimmed;
+}
+
+function validateStringArray(
+  value: unknown,
+  fieldName: string,
+  context: string,
+): string[] {
+  if (!Array.isArray(value)) {
+    throw new Error(`${context} field "${fieldName}" must be an array of strings.`);
+  }
+  const result: string[] = [];
+  for (const entry of value) {
+    if (typeof entry !== 'string') {
+      throw new Error(`Every entry in ${context} "${fieldName}" must be a string.`);
+    }
+    result.push(entry);
+  }
+  return result;
+}
+
+function validateCapstoneGradeRecord(
+  value: unknown,
+  context: string,
+  options: {
+    allowMissingOptionalArrays: boolean;
+    allowMissingGradedAt: boolean;
+  },
+): CapstoneGradeRecord {
+  if (!isPlainRecord(value)) {
+    throw new Error(`${context} must be a JSON object.`);
+  }
+
+  if (typeof value.capstoneId !== 'string' || value.capstoneId.trim().length === 0) {
+    throw new Error(`${context} field "capstoneId" must be a non-empty string.`);
+  }
+
+  if (
+    typeof value.mode !== 'string' ||
+    !VALID_CAPSTONE_MODES.includes(value.mode as CapstoneGradeRecord['mode'])
+  ) {
+    throw new Error(
+      `${context} field "mode" must be one of: ${VALID_CAPSTONE_MODES.join(', ')}.`,
+    );
+  }
+
+  if (typeof value.graderAgent !== 'string' || value.graderAgent.trim().length === 0) {
+    throw new Error(`${context} field "graderAgent" must be a non-empty string.`);
+  }
+
+  if (
+    typeof value.totalScore !== 'number' ||
+    !Number.isFinite(value.totalScore) ||
+    value.totalScore < 0
+  ) {
+    throw new Error(`${context} field "totalScore" must be a finite number >= 0.`);
+  }
+
+  if (
+    typeof value.maxScore !== 'number' ||
+    !Number.isFinite(value.maxScore) ||
+    value.maxScore <= 0
+  ) {
+    throw new Error(`${context} field "maxScore" must be a finite number > 0.`);
+  }
+
+  if (value.totalScore > value.maxScore) {
+    throw new Error(
+      `${context} field "totalScore" (${value.totalScore}) exceeds "maxScore" (${value.maxScore}).`,
+    );
+  }
+
+  if (typeof value.passed !== 'boolean') {
+    throw new Error(`${context} field "passed" must be a boolean.`);
+  }
+
+  if (typeof value.summary !== 'string') {
+    throw new Error(`${context} field "summary" must be a string.`);
+  }
+
+  if (!Array.isArray(value.rubricScores) || value.rubricScores.length === 0) {
+    throw new Error(`${context} field "rubricScores" must be a non-empty array.`);
+  }
+
+  const rubricScores: CapstoneRubricScore[] = value.rubricScores.map((item, idx) => {
+    const itemContext = `${context} rubricScores[${idx}]`;
+    if (!isPlainRecord(item)) {
+      throw new Error(`${itemContext} must be an object.`);
+    }
+    if (typeof item.criterionId !== 'string' || item.criterionId.trim().length === 0) {
+      throw new Error(`${itemContext}.criterionId must be a non-empty string.`);
+    }
+    if (typeof item.label !== 'string' || item.label.trim().length === 0) {
+      throw new Error(`${itemContext}.label must be a non-empty string.`);
+    }
+    if (typeof item.score !== 'number' || !Number.isFinite(item.score) || item.score < 0) {
+      throw new Error(`${itemContext}.score must be a finite number >= 0.`);
+    }
+    if (
+      typeof item.maxScore !== 'number' ||
+      !Number.isFinite(item.maxScore) ||
+      item.maxScore <= 0
+    ) {
+      throw new Error(`${itemContext}.maxScore must be a finite number > 0.`);
+    }
+    if (item.score > item.maxScore) {
+      throw new Error(
+        `${itemContext}.score (${item.score}) exceeds ${itemContext}.maxScore (${item.maxScore}).`,
+      );
+    }
+    if (typeof item.passed !== 'boolean') {
+      throw new Error(`${itemContext}.passed must be a boolean.`);
+    }
+    if (typeof item.notes !== 'string') {
+      throw new Error(`${itemContext}.notes must be a string.`);
+    }
+    return {
+      criterionId: item.criterionId,
+      label: item.label,
+      score: item.score,
+      maxScore: item.maxScore,
+      passed: item.passed,
+      notes: item.notes,
+    };
+  });
+
+  const gitHygieneNotes =
+    value.gitHygieneNotes === undefined && options.allowMissingOptionalArrays
+      ? []
+      : validateStringArray(value.gitHygieneNotes, 'gitHygieneNotes', context);
+
+  const revisionRequests =
+    value.revisionRequests === undefined && options.allowMissingOptionalArrays
+      ? []
+      : validateStringArray(value.revisionRequests, 'revisionRequests', context);
+
+  let gradedAt: number;
+  if (value.gradedAt === undefined && options.allowMissingGradedAt) {
+    gradedAt = Date.now();
+  } else if (typeof value.gradedAt === 'number' && Number.isFinite(value.gradedAt)) {
+    gradedAt = value.gradedAt;
+  } else {
+    throw new Error(`${context} field "gradedAt" must be a finite timestamp.`);
+  }
+
+  return {
+    capstoneId: value.capstoneId.trim(),
+    mode: value.mode as CapstoneGradeRecord['mode'],
+    graderAgent: value.graderAgent.trim(),
+    totalScore: value.totalScore,
+    maxScore: value.maxScore,
+    passed: value.passed,
+    summary: value.summary,
+    rubricScores,
+    gitHygieneNotes,
+    revisionRequests,
+    gradedAt,
+  };
+}
+
+/**
+ * Parses and strictly validates a pasted Capstone Grader JSON payload.
+ * Accepts optional surrounding markdown ```json code fences.
+ */
+export function validateCapstoneGradeJson(raw: string): CapstoneGradeRecord {
+  if (typeof raw !== 'string' || raw.trim().length === 0) {
+    throw new Error('Capstone grade JSON payload is empty.');
+  }
+
+  const cleaned = stripMarkdownJsonFence(raw);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(cleaned);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Invalid JSON syntax';
+    throw new Error(`Malformed capstone grade JSON: ${message}`);
+  }
+
+  return validateCapstoneGradeRecord(parsed, 'Capstone grade', {
+    allowMissingOptionalArrays: true,
+    allowMissingGradedAt: true,
+  });
 }
 
 /**
@@ -104,10 +314,14 @@ export function scheduleReview(
 
 export function createInitialProgress(now = Date.now()): ProgressSnapshot {
   return {
-    version: 1,
+    version: 2,
     completedActivities: [],
     solvedDrills: {},
     cardReviews: {},
+    completedChapters: [],
+    quizScores: {},
+    capstoneGrades: {},
+    unlockAllCards: false,
     updatedAt: now,
   };
 }
@@ -161,8 +375,10 @@ export function importProgressJson(raw: string): ProgressSnapshot {
     throw new Error('Progress snapshot must be a JSON object.');
   }
 
-  if (parsed.version !== 1) {
-    throw new Error(`Unsupported progress version: ${String(parsed.version)}. Expected 1.`);
+  if (parsed.version !== 1 && parsed.version !== 2) {
+    throw new Error(
+      `Unsupported progress version: ${String(parsed.version)}. Expected 1 or 2.`,
+    );
   }
 
   if (!Array.isArray(parsed.completedActivities)) {
@@ -187,6 +403,7 @@ export function importProgressJson(raw: string): ProgressSnapshot {
 
   const solvedDrills: Record<string, SolvedDrillRecord> = {};
   for (const [drillId, value] of Object.entries(parsed.solvedDrills)) {
+    assertSafeMapKey(drillId, 'solvedDrills');
     if (!isPlainRecord(value)) {
       throw new Error(`Invalid solvedDrills entry for "${drillId}".`);
     }
@@ -212,6 +429,7 @@ export function importProgressJson(raw: string): ProgressSnapshot {
 
   const cardReviews: Record<string, CardReviewState> = {};
   for (const [cardKey, value] of Object.entries(parsed.cardReviews)) {
+    assertSafeMapKey(cardKey, 'cardReviews');
     if (!isPlainRecord(value)) {
       throw new Error(`Invalid cardReviews entry for "${cardKey}".`);
     }
@@ -268,11 +486,113 @@ export function importProgressJson(raw: string): ProgressSnapshot {
     throw new Error('Progress field "updatedAt" must be a finite timestamp.');
   }
 
+  if (parsed.version === 1) {
+    return {
+      version: 2,
+      completedActivities,
+      solvedDrills,
+      cardReviews,
+      completedChapters: [],
+      quizScores: {},
+      capstoneGrades: {},
+      unlockAllCards: false,
+      updatedAt: parsed.updatedAt,
+    };
+  }
+
+  // Strict v2 field validation
+  if (!Array.isArray(parsed.completedChapters)) {
+    throw new Error('Progress field "completedChapters" must be an array of chapter IDs.');
+  }
+
+  const seenChapters = new Set<string>();
+  const completedChapters: string[] = [];
+  for (const chapterId of parsed.completedChapters) {
+    if (typeof chapterId !== 'string' || chapterId.trim().length === 0) {
+      throw new Error('Every entry in "completedChapters" must be a non-empty string.');
+    }
+    if (!seenChapters.has(chapterId)) {
+      seenChapters.add(chapterId);
+      completedChapters.push(chapterId);
+    }
+  }
+
+  if (!isPlainRecord(parsed.quizScores)) {
+    throw new Error('Progress field "quizScores" must be an object map.');
+  }
+
+  const quizScores: Record<string, ChapterQuizRecord> = {};
+  for (const [chapterId, value] of Object.entries(parsed.quizScores)) {
+    assertSafeMapKey(chapterId, 'quizScores');
+    if (!isPlainRecord(value)) {
+      throw new Error(`Invalid quizScores entry for "${chapterId}".`);
+    }
+    if (typeof value.score !== 'number' || !Number.isFinite(value.score) || value.score < 0) {
+      throw new Error(`Invalid "score" in quizScores["${chapterId}"].`);
+    }
+    if (typeof value.total !== 'number' || !Number.isFinite(value.total) || value.total < 0) {
+      throw new Error(`Invalid "total" in quizScores["${chapterId}"].`);
+    }
+    if (value.score > value.total) {
+      throw new Error(
+        `Invalid quizScores["${chapterId}"]: score (${value.score}) exceeds total (${value.total}).`,
+      );
+    }
+    if (typeof value.passedAt !== 'number' || !Number.isFinite(value.passedAt)) {
+      throw new Error(`Invalid "passedAt" in quizScores["${chapterId}"].`);
+    }
+    quizScores[chapterId] = {
+      score: Math.floor(value.score),
+      total: Math.floor(value.total),
+      passedAt: value.passedAt,
+    };
+  }
+
+  if (!isPlainRecord(parsed.capstoneGrades)) {
+    throw new Error('Progress field "capstoneGrades" must be an object map.');
+  }
+
+  const capstoneGrades: Record<string, CapstoneGradeRecord> = {};
+  for (const [capstoneKey, value] of Object.entries(parsed.capstoneGrades)) {
+    assertSafeMapKey(capstoneKey, 'capstoneGrades');
+    const validated = validateCapstoneGradeRecord(
+      value,
+      `capstoneGrades["${capstoneKey}"]`,
+      {
+        allowMissingOptionalArrays: false,
+        allowMissingGradedAt: false,
+      },
+    );
+    if (capstoneKey !== validated.capstoneId) {
+      throw new Error(
+        `Invalid capstoneGrades["${capstoneKey}"]: key does not match capstoneId "${validated.capstoneId}".`,
+      );
+    }
+    capstoneGrades[capstoneKey] = validated;
+  }
+
+  if (typeof parsed.unlockAllCards !== 'boolean') {
+    throw new Error('Progress field "unlockAllCards" must be a boolean.');
+  }
+
+  let lastChapterId: string | undefined;
+  if (parsed.lastChapterId !== undefined) {
+    if (typeof parsed.lastChapterId !== 'string' || parsed.lastChapterId.trim().length === 0) {
+      throw new Error('Progress field "lastChapterId" must be a non-empty string when present.');
+    }
+    lastChapterId = parsed.lastChapterId;
+  }
+
   return {
-    version: 1,
+    version: 2,
     completedActivities,
     solvedDrills,
     cardReviews,
+    completedChapters,
+    quizScores,
+    capstoneGrades,
+    unlockAllCards: parsed.unlockAllCards,
+    ...(lastChapterId !== undefined ? { lastChapterId } : {}),
     updatedAt: parsed.updatedAt,
   };
 }
@@ -300,6 +620,20 @@ export function getDueCards(
 
   overdue.sort((a, b) => a.dueAt - b.dueAt);
   return [...overdue.map((item) => item.card), ...unseen];
+}
+
+/**
+ * Filters flashcards to the learner's unlocked academy chapters unless `unlockAll` is enabled.
+ */
+export function getUnlockedCards(
+  allCards: Flashcard[],
+  unlockedCardIds: Set<string>,
+  unlockAll: boolean,
+): Flashcard[] {
+  if (unlockAll) {
+    return [...allCards];
+  }
+  return allCards.filter((card) => unlockedCardIds.has(card.id));
 }
 
 export function computeMasteryStats(

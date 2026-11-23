@@ -3,8 +3,11 @@ export type TrackId =
   | 'mlops'
   | 'rust-go'
   | 'scala-spark'
+  | 'git-cloud'
   | 'chaos'
   | 'refresh';
+
+export type AppMode = 'academy' | 'sandbox';
 
 export interface LabMeta {
   id: TrackId;
@@ -22,7 +25,7 @@ export interface ChaosDrillOption {
 
 export interface ChaosDrill {
   id: string;
-  track: 'de' | 'mlops' | 'genai' | 'rust' | 'go' | 'scala' | 'vm';
+  track: 'de' | 'mlops' | 'genai' | 'rust' | 'go' | 'scala' | 'vm' | 'git' | 'gcp' | 'k8s';
   severity: 'critical' | 'important' | 'subtle';
   title: string;
   symptom: string;
@@ -35,7 +38,17 @@ export interface ChaosDrill {
   preventionRule: string;
 }
 
-export type FlashcardTag = 'de' | 'mlops' | 'genai' | 'rust' | 'go' | 'scala' | 'theory';
+export type FlashcardTag =
+  | 'de'
+  | 'mlops'
+  | 'genai'
+  | 'rust'
+  | 'go'
+  | 'scala'
+  | 'theory'
+  | 'git'
+  | 'gcp'
+  | 'k8s';
 
 export interface Flashcard {
   id: string;
@@ -62,10 +75,44 @@ export interface SolvedDrillRecord {
   solvedAt: number;
 }
 
+export interface ChapterQuizRecord {
+  score: number;
+  total: number;
+  passedAt: number;
+}
+
+export interface CapstoneRubricScore {
+  criterionId: string;
+  label: string;
+  score: number;
+  maxScore: number;
+  passed: boolean;
+  notes: string;
+}
+
+export interface CapstoneGradeRecord {
+  capstoneId: string;
+  mode: 'solo' | 'collab-local' | 'collab-github';
+  graderAgent: string;
+  totalScore: number;
+  maxScore: number;
+  passed: boolean;
+  summary: string;
+  rubricScores: CapstoneRubricScore[];
+  gitHygieneNotes: string[];
+  revisionRequests: string[];
+  gradedAt: number;
+}
+
 export interface ProgressSnapshot {
-  version: 1;
+  version: 2;
   completedActivities: string[];
   solvedDrills: Record<string, SolvedDrillRecord>;
   cardReviews: Record<string, CardReviewState>;
+  completedChapters: string[];
+  quizScores: Record<string, ChapterQuizRecord>;
+  capstoneGrades: Record<string, CapstoneGradeRecord>;
+  unlockAllCards: boolean;
+  lastChapterId?: string;
   updatedAt: number;
 }

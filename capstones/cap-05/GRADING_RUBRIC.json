@@ -1,0 +1,72 @@
+{
+  "capstoneId": "cap-05",
+  "title": "Capstone 5: Production Model Serving, Kubernetes Canary Incident, Safe Git Revert & Postmortem",
+  "mode": "collab-2",
+  "passingScore": 75,
+  "maxScore": 100,
+  "criteria": [
+    {
+      "id": "serving-api-container",
+      "label": "Serving API & Multi-Stage Non-Root Dockerfile",
+      "maxScore": 20,
+      "description": "FastAPI/ONNX service with /live, /ready, /predict, /metrics, bounded queue/offloading, and multi-stage non-root Dockerfile with .dockerignore.",
+      "checks": [
+        "FastAPI /ready gates on completed model warm-up (503 while loading, 200 when ready)",
+        "/predict offloads CPU inference off the asyncio loop and caps queue depth via semaphore/timeout",
+        "Multi-stage Dockerfile uses uv/slim builder -> non-root USER -> exec ENTRYPOINT",
+        ".dockerignore blocks .env, .git, tests/, mlruns/, and __pycache__/",
+        "deploy/scorer.service sets StartLimit*, MemoryHigh, MemoryMax, and positive OOMScoreAdjust"
+      ]
+    },
+    {
+      "id": "k8s-manifests-cloudrun",
+      "label": "Kubernetes Manifests (Probes, QoS, HPA) & Cloud Run Spec",
+      "maxScore": 25,
+      "description": "Valid Deployment, Service, HPA, and Cloud Run YAML with startupProbe/readinessProbe/livenessProbe, Exit-137-safe memory limits, HPA requests, and min-instances: 0.",
+      "checks": [
+        "k8s/deployment.yaml defines startupProbe, readinessProbe (/ready), and livenessProbe (/live)",
+        "Memory limit safely covers peak RSS (no 128Mi Exit 137 trap) and avoids tight CFS CPU limit throttling",
+        "k8s/hpa.yaml targets requests.cpu utilization with minReplicas >= 2",
+        "cloudrun/service.yaml sets minScale/min-instances to 0 for scale-to-zero credit safety",
+        "tests/test_k8s_manifests.py validates manifest invariants offline"
+      ]
+    },
+    {
+      "id": "incident-revert-hotfix",
+      "label": "Canary Incident Triage, Safe git revert -m 1 & v1.0.1 Hotfix",
+      "maxScore": 20,
+      "description": "Diagnoses teammate's broken canary, safely reverts merge on main without force-push (revert(canary): ...), lands reviewed hotfix PR, and publishes annotated tag v1.0.1.",
+      "checks": [
+        "History shows intentional broken canary PR merged onto main",
+        "Rollback executes forward git revert -m 1 (zero git reset --hard or force-push on main)",
+        "Hotfix PR restores probes + 1Gi memory limit + regression manifest test",
+        "Annotated SemVer tag v1.0.1 points to verified hotfix state on main"
+      ]
+    },
+    {
+      "id": "observability-postmortem",
+      "label": "PSI Drift / Prometheus Observability & Blameless Postmortem",
+      "maxScore": 20,
+      "description": "Includes Prometheus/PSI drift instrumentation plus a rigorous blameless POSTMORTEM.md covering timeline, root cause, Little's Law/OOM/probe lessons, and CI guardrails.",
+      "checks": [
+        "Exposes Prometheus /metrics counters/histograms (null feature counts, score distribution, latency)",
+        "Implements and tests compute_psi(...) drift alerting (<0.10 stable, >=0.25 significant shift)",
+        "POSTMORTEM.md provides factual UTC timeline, impact, systemic root cause, and blameless action items",
+        "Documents GCP credit guardrails (avoiding 24/7 idle L4 endpoints / Cloud Run minScale=0)"
+      ]
+    },
+    {
+      "id": "team-git-audit-collab",
+      "label": "2-Teammate PR_BOARD Collab & Strict git_audit.py Compliance",
+      "maxScore": 15,
+      "description": "Authentic multi-author commits (Jeremie, Ezra Sim, Jasmin Reviewer), completed PR_BOARD.md, and passing git_audit.py --require-tag --require-revert --max-direct-main 2.",
+      "checks": [
+        "GIT_AUDIT.json passes hygiene-clean, require-tag, require-revert, and max-direct-main <= 2",
+        "history.multi_author == true with commits from distinct team personas",
+        "annotated_tag_count >= 1 and revert_commits >= 1",
+        "PR_BOARD.md records reviews, canary incident halt, revert sign-off, and hotfix approval",
+        "Full pytest suite passes cleanly on final main checkout"
+      ]
+    }
+  ]
+}

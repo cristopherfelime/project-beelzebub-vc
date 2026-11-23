@@ -1,0 +1,88 @@
+{
+  "capstoneId": "cap-03",
+  "title": "Systems Concurrency & Memory-Safe Data Processor (Go or Rust)",
+  "mode": "solo",
+  "allowedGradeModes": ["solo"],
+  "maxScore": 100,
+  "passingScore": 80,
+  "requiredAuditFlags": ["--json", "--require-tag", "--max-direct-main", "0"],
+  "criteria": [
+    {
+      "id": "core-concurrency-memory",
+      "label": "Bounded Concurrency & Memory-Safe Data Path",
+      "maxScore": 30,
+      "description": "Track A (Go): bounded worker pool with producer-only channel close and clean interfaces; Track B (Rust): zero-copy borrowed parsing (&str/&[u8]/Arrow) and safe shared state (no MutexGuard across .await).",
+      "scoringAnchors": {
+        "full": "30 pts: Idiomatic bounded concurrency/zero-copy design; zero unbounded goroutines, zero MutexGuard across .await, clean separation of pure transforms and IO.",
+        "partial": "16-24 pts: Functional implementation with excessive cloning/allocations or missing backpressure bounds on large inputs.",
+        "fail": "0-15 pts: Unbounded goroutine spawning, channel close races, or unsafe/broken borrow workarounds."
+      }
+    },
+    {
+      "id": "cancellation-error-handling",
+      "label": "Cancellation, Backpressure & Explicit Error Modeling",
+      "maxScore": 25,
+      "description": "Track A (Go): select with <-ctx.Done() on blocking ops + %w wrapping verified with errors.Is/As; Track B (Rust): typed Result domain errors with ? propagation and zero .unwrap()/.expect() on input paths.",
+      "scoringAnchors": {
+        "full": "25 pts: Every blocking op respects cancellation/backpressure; errors are explicitly typed/wrapped with full context and zero panics on malformed inputs.",
+        "partial": "14-20 pts: Basic error returns exist, but a blocking send omits <-ctx.Done() or error chains drop context/%w.",
+        "fail": "0-13 pts: Goroutine leaks on cancel, ignored errors (`_ = ...`), or `.unwrap()` panics on malformed input."
+      }
+    },
+    {
+      "id": "automated-tests-race-safety",
+      "label": "Automated Tests & Race/Clippy Verification",
+      "maxScore": 25,
+      "description": "Track A (Go): table-driven tests + cancellation/leak test pass cleanly under `go test -race -v ./...`; Track B (Rust): unit/integration tests covering malformed input and concurrency pass `cargo test` cleanly.",
+      "scoringAnchors": {
+        "full": "25 pts: All tests pass cleanly under `go test -race ./...` or `cargo test`, explicitly testing cancel/error edge cases and concurrency safety.",
+        "partial": "14-20 pts: Tests pass for happy paths only without explicit cancellation, poison-input, or `-race` coverage.",
+        "fail": "0-13 pts: Tests fail, race detector reports a data race, or no meaningful concurrency/error tests exist."
+      }
+    },
+    {
+      "id": "benchmark-architecture-doc",
+      "label": "Benchmark & Architecture Trade-off Analysis",
+      "maxScore": 10,
+      "description": "BENCHMARK_AND_DESIGN.md presents offline throughput/memory benchmarks and clearly contrasts Go/Rust runtime trade-offs against CPython GIL and GC tail latency.",
+      "scoringAnchors": {
+        "full": "10 pts: Clear architecture notes, measured offline throughput/memory table, and accurate systems rationale (GIL, GC vs Drop, backpressure).",
+        "partial": "5-8 pts: High-level summary without measured local numbers or missing backpressure analysis.",
+        "fail": "0-4 pts: Missing design/benchmark document."
+      }
+    },
+    {
+      "id": "git-hygiene-audit",
+      "label": "Git Branching, Conventional Commits & Annotated Tag",
+      "maxScore": 10,
+      "description": "git_audit.py reports audit_passed=true, direct_main_commits=0 (via feature branches + --no-ff merges), >=1 annotated release tag, >=85% Conventional Commits, and zero target/binary/secret leaks.",
+      "scoringAnchors": {
+        "full": "10 pts: git_audit.py passes with direct_main_commits=0, annotated tag, >=85% Conventional Commits, and clean tree.",
+        "partial": "5-8 pts: audit_passed=true but lightweight tag or direct commits on main beyond root seed.",
+        "fail": "0-4 pts: Missing tag, dirty build artifacts (`target/` or binaries committed), or secret leaks."
+      }
+    }
+  ],
+  "gradeRecordSchema": {
+    "capstoneId": "cap-03",
+    "mode": "solo",
+    "graderAgent": "string",
+    "totalScore": "number (0..100)",
+    "maxScore": 100,
+    "passed": "boolean (totalScore >= 80 && audit_passed)",
+    "summary": "string",
+    "rubricScores": [
+      {
+        "criterionId": "string",
+        "label": "string",
+        "score": "number",
+        "maxScore": "number",
+        "passed": "boolean",
+        "notes": "string"
+      }
+    ],
+    "gitHygieneNotes": ["string"],
+    "revisionRequests": ["string"],
+    "gradedAt": "epoch ms integer"
+  }
+}

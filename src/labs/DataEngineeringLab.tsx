@@ -166,7 +166,7 @@ export function DataEngineeringLab({
 
             <div className="field">
               <label className="field-label" htmlFor="kafka-batch-slider">
-                Batch Size (`getmany(max_records={batchSize})`)
+                Batch Size (<code>getmany(max_records={batchSize})</code>)
               </label>
               <input
                 id="kafka-batch-slider"

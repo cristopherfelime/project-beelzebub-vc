@@ -1,3 +1,7 @@
+import { ACT_01_EXTRAS } from '../curriculum/extras/act01Extras';
+import { ACT_23_EXTRAS } from '../curriculum/extras/act23Extras';
+import { ACT_45_EXTRAS } from '../curriculum/extras/act45Extras';
+import { ACT_67_EXTRAS } from '../curriculum/extras/act67Extras';
 import type { Flashcard } from '../types/sandbox';
 
 export const FLASHCARDS: Flashcard[] = [
@@ -644,4 +648,8 @@ export const FLASHCARDS: Flashcard[] = [
     pitfall:
       'Assigning a negative `OOMScoreAdjust` to a leaky worker lets the OOM killer terminate PostgreSQL first.',
   },
+  ...ACT_01_EXTRAS.flashcards,
+  ...ACT_23_EXTRAS.flashcards,
+  ...ACT_45_EXTRAS.flashcards,
+  ...ACT_67_EXTRAS.flashcards,
 ];

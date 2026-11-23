@@ -1,0 +1,74 @@
+{
+  "capstoneId": "cap-07",
+  "title": "Grand Staff Platform: DE -> MLOps -> GenAI + Capacity Sheet, ADR & 2-Teammate Remediation",
+  "mode": "collab-2",
+  "gradeRecordModes": ["collab-local", "collab-github"],
+  "maxScore": 100,
+  "passingScore": 80,
+  "criteria": [
+    {
+      "id": "end-to-end-platform-pipeline",
+      "label": "End-to-End DE -> MLOps -> GenAI Offline Platform Pipeline",
+      "maxScore": 20,
+      "description": "Working, offline-tested pipeline uniting Polars/DuckDB Parquet ingestion, PIT feature lookup, Hybrid BM25 + MRL L2-normalized retrieval, and serving API with Redis-compatible cache & circuit breaker fallback."
+    },
+    {
+      "id": "capacity-sheet-and-staff-adr",
+      "label": "Back-of-the-Envelope Capacity Sheet & Staff ADR-001",
+      "maxScore": 20,
+      "description": "Accurate 1x/10x capacity math in docs/CAPACITY_SHEET.md (DAU->QPS->bandwidth->3-yr storage->Redis hot-set->shards/replicas->HNSW RAM->RPO/RTO) plus rigorous trade-offs, door reversibility, and supersede triggers in docs/ADR-001-platform-architecture.md."
+    },
+    {
+      "id": "deploy-manifests-and-finops",
+      "label": "K8s / Cloud Run Manifests & $300 GCP FinOps Guardrails",
+      "maxScore": 15,
+      "description": "Valid K8s requests/limits & HPA manifests, Cloud Run minScale=0 configuration, circuit-breaker degradation, and zero 24/7 idle GPU/Composer/NAT credit traps."
+    },
+    {
+      "id": "security-iam-pii-eval-gate",
+      "label": "Keyless WIF IAM, PII Hygiene & Automated Eval CI Gate",
+      "maxScore": 15,
+      "description": "GitHub Actions OIDC Workload Identity Federation workflow (zero static SA JSON keys or roles/owner), verified ingress PII scrubbing before logs/embeddings/LLM, and decoupled Recall@k + debiased eval CI regression gate."
+    },
+    {
+      "id": "multi-agent-collab-and-remediation",
+      "label": "2-Teammate Defect Catch, ADR Defense & Conflict Resolution",
+      "maxScore": 15,
+      "description": "Demonstrated proof in commits and PR_BOARD.md/PR discussions of catching and fixing all 3 planted teammate defects, resolving a shared-file merge conflict cleanly, and answering all 5 Staff ADR stress-test questions."
+    },
+    {
+      "id": "git-tech-lead-hygiene",
+      "label": "Git Tech-Lead Hygiene (`multi_author`, `revert`, `tag`, Clean Audit)",
+      "maxScore": 15,
+      "description": "Passes git_audit.py --require-tag --require-revert --max-direct-main 0 with audit_passed=true, hygiene.clean=true, multi_author=true, revert_commits>=1, direct_main_commits=0, and annotated tag v1.0.0."
+    }
+  ],
+  "hardFailConditions": [
+    "Any real secret, private key, non-example .env, or exported static GCP JSON key is committed in Git history.",
+    "Direct non-merge commits were pushed straight to main (`history.direct_main_commits > 0`).",
+    "Git history lacks multi-author collaboration (`history.multi_author == false`) or lacks a safe revert commit (`history.revert_commits == 0`).",
+    "Offline test suite fails or attempts live external network/paid cloud API calls."
+  ],
+  "outputSchema": {
+    "capstoneId": "cap-07",
+    "mode": "collab-local | collab-github",
+    "graderAgent": "<string>",
+    "totalScore": "<integer 0..100>",
+    "maxScore": 100,
+    "passed": "<boolean: totalScore >= 80 and no hardFailConditions triggered>",
+    "summary": "<string>",
+    "rubricScores": [
+      {
+        "criterionId": "<exact id from criteria>",
+        "label": "<exact label from criteria>",
+        "score": "<integer 0..maxScore>",
+        "maxScore": "<integer>",
+        "passed": "<boolean>",
+        "notes": "<concise verification notes>"
+      }
+    ],
+    "gitHygieneNotes": ["<string>"],
+    "revisionRequests": ["<string>"],
+    "gradedAt": "<unix timestamp ms>"
+  }
+}

@@ -1,0 +1,88 @@
+{
+  "capstoneId": "cap-02",
+  "title": "Shard-Keyed Idempotent Stream Processor & Team Git Collaboration",
+  "mode": "collab-1",
+  "allowedGradeModes": ["collab-local", "collab-github"],
+  "maxScore": 100,
+  "passingScore": 80,
+  "requiredAuditFlags": ["--json", "--require-tag", "--max-direct-main", "0"],
+  "criteria": [
+    {
+      "id": "idempotent-sharded-engine",
+      "label": "Shard-Keyed Idempotent Aggregator & Watermarks",
+      "maxScore": 30,
+      "description": "Consistent-hash virtual-node shard routing, monotonic version-guarded idempotency (stale replays never downgrade newer state), integer-cent arithmetic, and event-time watermark windows with late-data side outputs.",
+      "scoringAnchors": {
+        "full": "30 pts: Consistent hash ring with vnodes, monotonic version check prevents out-of-order overwrite, integer cents/Decimal money handling, and watermark + allowed_lateness late side-output all verified.",
+        "partial": "15-24 pts: Works for happy path or basic dedup, but uses float money, lacks vnodes/consistent routing, or mishandles late side-outputs.",
+        "fail": "0-14 pts: Unkeyed/modulo-only routing, ON CONFLICT DO NOTHING style downgrade bug, or missing watermark/lateness handling."
+      }
+    },
+    {
+      "id": "poison-pill-dlq-tests",
+      "label": "Poison-Pill DLQ Routing & Automated Test Suite",
+      "maxScore": 20,
+      "description": "Malformed payloads emit raw bytes, partition/offset, and error context to DLQ without stalling healthy traffic; offline pytest suite covers poison pills, out-of-order replays, skew/vnodes, and late events.",
+      "scoringAnchors": {
+        "full": "20 pts: Per-record poison-pill isolation preserves raw bytes + offset + error metadata in DLQ while healthy records commit; all unit tests pass cleanly.",
+        "partial": "10-16 pts: DLQ handles bad JSON but loses offset/payload context or test suite omits replay/late-event edge cases.",
+        "fail": "0-9 pts: Exceptions crash the consumer batch, silently swallow bad payloads, or tests fail/do not exist."
+      }
+    },
+    {
+      "id": "three-way-rebase-conflict",
+      "label": "3-Way Rebase Conflict Resolution Integrity",
+      "maxScore": 20,
+      "description": "Developer synced feature branch against updated origin/main using fetch + rebase, resolved the competing schema/key conflict cleanly by preserving BOTH authors' changes, and pushed clean history.",
+      "scoringAnchors": {
+        "full": "20 pts: Git history shows clean rebase integration over Ezra's merged main commit; diff proves both authors' schema/metadata additions survived with zero leftover markers.",
+        "partial": "10-15 pts: Conflict resolved via merge commit instead of rebase or required manual cleanup commit after minor omission.",
+        "fail": "0-9 pts: Used --ours/--theirs blindly, silently deleted teammate changes, or left conflict markers/broken imports."
+      }
+    },
+    {
+      "id": "teammate-pr-bug-review",
+      "label": "PR Code Review: Caught Both Planted Teammate Bugs",
+      "maxScore": 20,
+      "description": "Review log (PR_BOARD.md or GitHub PR comments) accurately identifies BOTH planted bugs in teammate PR (unkeyed out-of-order race AND swallowed exception instead of DLQ) before approving final merge.",
+      "scoringAnchors": {
+        "full": "20 pts: Explicit review comments identify both planted bugs with technical precision, teammate commits verified fixes before merge, and post-fix tests pass.",
+        "partial": "10-15 pts: Caught only 1 of 2 planted bugs, or noted symptom vaguely without verifying the fix commit prior to merge.",
+        "fail": "0-9 pts: Rubber-stamped teammate PR with planted bugs still live on main."
+      }
+    },
+    {
+      "id": "git-hygiene-audit",
+      "label": "Multi-Author Git Hygiene & Annotated Release Tag",
+      "maxScore": 10,
+      "description": "git_audit.py reports audit_passed=true, multi_author=true, direct_main_commits=0, >=1 annotated release tag, >=80% Conventional Commits, and zero leaked secrets or build artifacts.",
+      "scoringAnchors": {
+        "full": "10 pts: git_audit.py passes all checks with multi_author=true, direct_main_commits=0, annotated tag present, and >=90% Conventional Commits.",
+        "partial": "5-8 pts: audit_passed=true but lightweight tag or minor Conventional Commit rate dip (70-89%).",
+        "fail": "0-4 pts: Direct commits on main, missing tag, single author only, or committed secrets/artifacts."
+      }
+    }
+  ],
+  "gradeRecordSchema": {
+    "capstoneId": "cap-02",
+    "mode": "collab-local | collab-github",
+    "graderAgent": "string",
+    "totalScore": "number (0..100)",
+    "maxScore": 100,
+    "passed": "boolean (totalScore >= 80 && audit_passed)",
+    "summary": "string",
+    "rubricScores": [
+      {
+        "criterionId": "string",
+        "label": "string",
+        "score": "number",
+        "maxScore": "number",
+        "passed": "boolean",
+        "notes": "string"
+      }
+    ],
+    "gitHygieneNotes": ["string"],
+    "revisionRequests": ["string"],
+    "gradedAt": "epoch ms integer"
+  }
+}

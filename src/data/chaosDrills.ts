@@ -1,3 +1,7 @@
+import { ACT_01_EXTRAS } from '../curriculum/extras/act01Extras';
+import { ACT_23_EXTRAS } from '../curriculum/extras/act23Extras';
+import { ACT_45_EXTRAS } from '../curriculum/extras/act45Extras';
+import { ACT_67_EXTRAS } from '../curriculum/extras/act67Extras';
 import type { ChaosDrill } from '../types/sandbox';
 
 export const CHAOS_DRILLS: ChaosDrill[] = [
@@ -800,4 +804,8 @@ OOMScoreAdjust=-500   # Lower than postgres (-200)!`,
     preventionRule:
       'Size `MemoryHigh` below `MemoryMax` with realistic headroom, give workers positive `OOMScoreAdjust=+300..+500`, and keep databases protected (`OOMScoreAdjust=-500` or `-900`).',
   },
+  ...ACT_01_EXTRAS.drills,
+  ...ACT_23_EXTRAS.drills,
+  ...ACT_45_EXTRAS.drills,
+  ...ACT_67_EXTRAS.drills,
 ];

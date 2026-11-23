@@ -313,6 +313,9 @@ describe('CHAOS_DRILLS & FLASHCARDS data integrity', () => {
       go: 0,
       scala: 0,
       theory: 0,
+      git: 0,
+      gcp: 0,
+      k8s: 0,
     };
 
     for (const card of FLASHCARDS) {
@@ -324,7 +327,8 @@ describe('CHAOS_DRILLS & FLASHCARDS data integrity', () => {
       expect(card.pitfall.trim().length).toBeGreaterThan(8);
     }
 
-    for (const tag of Object.keys(countsByTag) as FlashcardTag[]) {
+    const coreTags: FlashcardTag[] = ['de', 'mlops', 'genai', 'rust', 'go', 'scala', 'theory'];
+    for (const tag of coreTags) {
       expect(countsByTag[tag]).toBeGreaterThanOrEqual(9);
     }
   });

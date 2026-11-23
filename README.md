@@ -1,8 +1,8 @@
-# Beelzebub — Offline Systems & AI Engineering Sandbox
+# Beelzebub v2 — Offline Engineering Academy, Interactive Visual Sandbox & Capstone Studio
 
-**Beelzebub** (`beelzebub-sandbox`) is a **100% offline** interactive engineering sandbox, Chaos drill arena, and spaced-repetition callback trainer covering distributed data pipelines, MLOps/GenAI systems, Rust/Go concurrency, Scala/Spark/JVM internals, and polyglot code kata exercises.
+**Beelzebub** (`beelzebub-sandbox`) is a **100% offline** engineering academy, interactive visual simulator, Chaos incident arena, and AI-graded capstone studio covering **Data Engineering -> MLOps -> GenAI Engineering**, **System Analysis & Design**, **GCP + Vertex AI + Kubernetes (GKE)**, **DuckDB & Polars**, **Rust & Go Systems**, **Scala / Spark / JVM**, and **Git Solo + Team Mastery**.
 
-Zero external CDNs, zero Google Fonts, zero telemetry, zero remote API calls—everything executes locally in your browser (with deterministic TypeScript engines) or via local toolchains in `exercises/`.
+Zero external CDNs, zero Google Fonts, zero telemetry, zero remote API calls—everything executes locally in your browser via deterministic TypeScript/SVG engines or via local toolchains in `exercises/` and `capstones/`.
 
 ---
 
@@ -13,81 +13,66 @@ npm install
 npm run dev
 ```
 
-Verify the full TypeScript + Vitest + Vite pipeline locally:
+Verify the full TypeScript, Vitest, Vite build, and Python/Capstone test pipelines locally:
 
 ```bash
 npm run typecheck
 npm test
 npm run build
+exercises/python/.venv/bin/pytest -q exercises/python capstones/tools/test_capstone_tools.py
 ```
 
 ---
 
-## The 6 Interactive Tracks (Shortcuts `1`–`6`)
+## Dual-Mode Workspace Architecture
 
-| Shortcut | Track ID | Lab | What You Explore & Simulate |
+1. **Academy Roadmap (Default View):**
+   - **Duolingo-Inspired Unit Path (`Path View` / `Compact Grid`):** Dark-mode winding S-curve across **8 Units (Acts 0–7)**, **42 Chapters**, Unit Guidebooks, floating `START` / `RESUME` beacon, inline chapter popovers, and Capstone Trophy nodes.
+   - **Distraction-Free Chapter Reader:** **Focus Mode** (`Hide/Show Sidebar`) plus a **4-Step Study Stepper** (`1. Story & Concepts`, `2. Visuals & Labs`, `3. Code & Internals`, `4. Quiz & Unlock`, with optional `Full Scroll` toggle).
+   - **Semantic SVG Architecture Diagrams (`VisualDiagrams.tsx` + `ArchNodeGraphics.tsx`):** Every step-by-step animated architecture flow renders distinct 100%-offline vector silhouettes (3D database cylinders, in-memory cache chips, cloud object buckets, regional/edge domes, partitioned event stream drums, chamfered K8s/compute hexagons, security shields, neural AI accelerator chips, Git/DAG pipeline cards, and client frames) plus **9 interactive Formula Visualizers**.
+   - **Capstone Hub (`capstones/`):** **8 Capstone missions** (`cap-00` through `cap-07`) with `SPEC.md`, `GRADING_RUBRIC.json`, `GRADER_PROMPT.md`, plus `TEAMMATE_PROMPT.md` & `GITHUB_MODE.md` for collaborative missions.
+
+2. **Free Sandbox (7 Interactive Tracks, Keys `1`–`7`):**
+
+| Key | Track ID | Lab | What You Explore & Simulate |
 | --- | --- | --- | --- |
-| `1` | `de` | **Data Engineering Lab** | Kafka/Redpanda partition lag, poison-pill `DataError` vs transient `OperationalError` & DLQ routing; 4-hop Docker DNS & `load_dotenv(override=...)` boundary trace; Airflow `SqlSensor` `poke` vs `reschedule`; Flink event-time watermarks & side outputs; Iceberg snapshot time-travel, DuckDB/Polars vs Spark crossover, and Hadoop → Poseidon mapping. |
-| `2` | `mlops` | **MLOps & GenAI Lab** | 1B–70B VRAM & quantization budgeter (`FP16`, `BF16`, `INT8`, `Q4_K_M`, `QLoRA-4bit`) against RTX 4070 (8 GB), 32 GB System RAM, and Vertex AI L4 (24 GB); Hybrid RAG (`Dense + BM25 + RRF`) over Malaysian fintech tickets; `pgvector` `vector` (2,000-dim) vs `halfvec` (4,000-dim) & MRL L2 normalization; Manglish tokenizer fertility, imbalanced multi-label threshold / Macro-F1 / PR-AUC, and Feast Point-in-Time leakage detection. |
-| `3` | `rust-go` | **Rust & Go Systems Lab** | Ownership, borrowing, lifetimes, async channels, worker pools, cancellation, and concurrency hazards simulated in deterministic state machines. |
-| `4` | `scala-spark` | **Scala, Spark & JVM Lab** | Catalyst/Tungsten execution plans, skew & shuffle partitioning, AQE diagnostics, and JVM GC/memory pressure trade-offs. |
-| `5` | `chaos` | **Chaos Drills** | Incident response triage drills across DE, MLOps, GenAI, Rust, Go, Scala, and JVM artifacts with root-cause and prevention rule verification. |
-| `6` | `refresh` | **Refresh Callback** | SM-2 spaced-repetition flashcards (`again`, `hard`, `good`, `easy`) with automatic due-queue tracking in the sidebar badge. |
+| `1` | `de` | **Data Engineering** | Kafka/Redpanda partition lag & DLQ routing; Docker DNS & `load_dotenv(override=...)`; Airflow `SqlSensor`; Flink watermarks & side outputs; Iceberg time-travel; DuckDB/Polars vs Spark crossover; Hadoop -> Poseidon mapping. |
+| `2` | `mlops` | **MLOps & GenAI** | 1B–70B VRAM & quantization budgeter (`FP16`, `BF16`, `INT8`, `Q4_K_M`, `QLoRA-4bit`); Hybrid RAG (`Dense + BM25 + RRF`); `pgvector` vs `halfvec` & MRL normalization; Manglish tokenizer fertility; Macro-F1 / PR-AUC threshold tuning; Feast PIT leakage checks. |
+| `3` | `rust-go` | **Rust & Go Systems** | Ownership, borrowing, lifetimes, async channels, bounded worker pools, context cancellation, and concurrency hazards. |
+| `4` | `scala-spark` | **Scala, Spark & JVM** | Catalyst physical/logical plans, skew & shuffle partitioning, AQE diagnostics, and JVM GC/memory pressure. |
+| `5` | `chaos` | **Chaos Drills** | **33** production incident triage drills across `de`, `mlops`, `genai`, `rust`, `go`, `scala`, `vm`, `git`, `gcp`, and `k8s` with root-cause & prevention verification. |
+| `6` | `refresh` | **Refresh Callback** | **120** SM-2 spaced-repetition flashcards progressively unlocked as you pass chapter mastery quizzes (plus an `Unlock All` study override). |
+| `7` | `git-cloud` | **Git, GCP & K8s** | Live interactive Git commit-graph DAG (`commit`, `branch`, `checkout`, `merge`, `rebase`, `cherry-pick`, `reset`, `revert`, `stash`, live `reflog`) plus an 11-service GCP + Vertex AI + GKE topology and `$300` Free-Trial credit estimator. |
 
 ---
 
-## Progress Persistence, SM-2 & Backup
+## Capstones & Offline Local Team Simulator (`capstones/`)
 
-- Progress is stored locally under `localStorage` key `beelzebub.sandbox.progress.v1` (safe in headless/Node environments where `window`/`localStorage` is absent).
-- Click **Progress & Backup** in the top header to:
-  - **Export JSON** (copy to clipboard or download an offline `.json` snapshot)
-  - **Import JSON** (strictly validated against `ProgressSnapshot` v1 schema)
-  - **Reset Progress** (guarded two-step confirmation)
+Every Capstone validates real engineering deliverables plus Git hygiene using **Python 3.12 stdlib-only** scripts in `capstones/tools/` (see [capstones/README.md](capstones/README.md)):
+
+- `python3 capstones/tools/setup_team_sim.py` — provisions an offline bare `origin.git` with an executable `hooks/pre-receive` guard rejecting direct pushes to `main` (unless `BEELZEBUB_SIM_ADMIN=1`), alongside separate `workspace-you/`, `workspace-teammate/`, and optional `workspace-reviewer/` clones + `PR_BOARD.md`.
+- `python3 capstones/tools/git_audit.py` — inspects commits, branches, Conventional Commit rate, merge/rebase discipline, reverts, tags, and accidental secret patterns into deterministic JSON (`GIT_AUDIT.json`) for your AI Grader -> `GRADE_REPORT.json` -> UI import in **Capstone Hub**.
+
+---
+
+## Progress Persistence, Migration & Backup
+
+- Progress persists locally under `localStorage` key `beelzebub.sandbox.progress.v1` with automatic `v1 -> v2` schema migration in `src/state/progressStore.ts`.
+- Click **Progress JSON** in the top bar (or sidebar footer) to copy/download your `ProgressSnapshot` `.json` backup, import a snapshot, or perform a guarded two-step reset.
 
 ---
 
 ## Offline Polyglot Exercises (`exercises/`)
 
-Alongside the browser sandbox, the `exercises/` directory contains local coding labs you can compile and run offline with native toolchains:
-
-- `exercises/python/` — Python data & MLOps exercises (`.venv/` & `.pytest_cache/` ignored by Git)
-- `exercises/rust/` — Cargo / Rust systems katas (`target/` ignored)
-- `exercises/go/` — Go concurrency & pipeline katas
-- `exercises/scala/` — Scala / Spark / sbt exercises (`target/` ignored)
-
----
-
-## Architecture Layout
-
-```text
-src/
-├── types/sandbox.ts          # Shared TrackId, ChaosDrill, Flashcard & ProgressSnapshot contracts
-├── state/progressStore.ts    # Pure SM-2 scheduler, due filtering, mastery metrics & JSON I/O
-├── styles/theme.css          # 100% offline industrial slate/ember design system
-├── engines/
-│   ├── deSimulator.ts        # Deterministic DE simulators (Kafka, DNS, Airflow, Flink, Iceberg)
-│   ├── mlopsEngine.ts        # Deterministic MLOps/GenAI calculators (VRAM, RAG, MRL, Eval, PIT)
-│   ├── systemsEngine.ts      # Rust & Go systems simulation engine
-│   └── sparkEngine.ts        # Scala, Spark & JVM simulation engine
-├── labs/
-│   ├── DataEngineeringLab.tsx
-│   ├── MlOpsGenAiLab.tsx
-│   ├── RustGoLab.tsx
-│   ├── ScalaSparkLab.tsx
-│   ├── ChaosDrillsLab.tsx
-│   └── RefreshCallbackLab.tsx
-├── data/
-│   ├── chaosDrills.ts
-│   └── flashcards.ts
-├── __tests__/                # Vitest unit suites (Node environment)
-├── App.tsx                   # 6-track shell, shortcuts 1-6, mastery bars, JSON progress modal
-└── main.tsx
-```
+- `exercises/python/` — Python 3.12 + Pydantic v2 data & MLOps exercises (`pytest`)
+- `exercises/rust/` — Cargo / Rust systems katas (`zero external crates`)
+- `exercises/go/` — Go concurrency & pipeline katas (`zero external modules`)
+- `exercises/scala/` — Scala 2.13 / Spark katas (`ScalaTest`)
 
 ---
 
 ## 100% Offline Guarantee
 
 - No `<link>` or `<script>` pointing to external hosts in `index.html`.
-- No `@import url(...)` or remote font/image references in `src/styles/theme.css`.
-- No `fetch()` calls to third-party APIs anywhere in `src/`.
+- No `@import url(...)` or remote font/image assets in `src/styles/theme.css` or TSX components—all architectural icons, node silhouettes, diagrams, and formula charts are pure self-contained inline SVGs.
+- No `fetch()` calls to third-party APIs anywhere in `src/` or `capstones/tools/`.

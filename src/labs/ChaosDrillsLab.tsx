@@ -14,6 +14,9 @@ const TRACK_OPTIONS: { id: TrackFilter; label: string }[] = [
   { id: 'go', label: 'Go' },
   { id: 'scala', label: 'Scala' },
   { id: 'vm', label: 'VM Ops' },
+  { id: 'git', label: 'Git' },
+  { id: 'gcp', label: 'GCP' },
+  { id: 'k8s', label: 'K8s' },
 ];
 
 const SEVERITY_OPTIONS: { id: SeverityFilter; label: string }[] = [
@@ -130,7 +133,7 @@ export function ChaosDrillsLab({
             <h2 className="panel-title">Chaos Drills: Production Failure Diagnostics</h2>
             <p className="panel-subtitle">
               Inspect realistic logs, configs, and code snippets across DE, MLOps/GenAI, Rust, Go,
-              Scala, and VM operations—pinpoint the root cause before fixing.
+              Scala, VM, Git, GCP, and K8s operations — pinpoint the root cause before fixing.
             </p>
           </div>
           <span className="badge badge-ok">

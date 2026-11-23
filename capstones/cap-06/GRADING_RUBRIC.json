@@ -1,0 +1,73 @@
+{
+  "capstoneId": "cap-06",
+  "title": "Offline Hybrid RAG + Structured Agent Guardrails + Golden Eval CI Gate",
+  "mode": "solo",
+  "maxScore": 100,
+  "passingScore": 80,
+  "criteria": [
+    {
+      "id": "hybrid-retrieval-rrf",
+      "label": "Hybrid BM25 + MRL L2-Normalized RRF Retrieval",
+      "maxScore": 20,
+      "description": "Implements BM25 lexical scoring preserving exact codes, MRL prefix slicing with mandatory L2 re-normalization (||v||_2 == 1.0), RRF 1/(k+rank) fusion, and valid pgvector halfvec/MRL SQL schema."
+    },
+    {
+      "id": "structured-output-guardrails",
+      "label": "Structured Outputs, Bounded Loop & Injection Guardrails",
+      "maxScore": 15,
+      "description": "Enforces strict Pydantic schema validation, <=2 bounded retries, retrieved chunk citation subset verification, and fail-closed defense against indirect prompt injection on tool proposals."
+    },
+    {
+      "id": "golden-eval-ci-gate",
+      "label": "Golden Eval Harness & Regression CI Gate",
+      "maxScore": 20,
+      "description": "Ships >=20 stratified golden test cases (exact codes, semantic paraphrases, Manglish, prompt injection), computes decoupled Recall@k/MRR/NDCG@k, implements A/B order-swapped debiased judge logic, and exits non-zero on regression."
+    },
+    {
+      "id": "offline-tests-determinism",
+      "label": "100% Offline Test Suite & Determinism",
+      "maxScore": 20,
+      "description": "Offline pytest suite passes deterministically with zero external API keys or network access and proves negative regression gate failure."
+    },
+    {
+      "id": "cloud-adapter-and-docs",
+      "label": "Vertex AI / Cloud Run Adapter & README Documentation",
+      "maxScore": 10,
+      "description": "Provides clean flag-gated Vertex AI GenAI Eval / Cloud Run scale-to-zero adapter plus clear README instructions and 8 GB RTX 4070 vs 24 GB L4 KV-cache sizing notes."
+    },
+    {
+      "id": "git-workflow-hygiene",
+      "label": "Git Workflow, Conventional Commits, Tagging & Secret Hygiene",
+      "maxScore": 15,
+      "description": "Passes git_audit.py --require-tag --max-direct-main 0 with hygiene.clean=true, Conventional Commits >=90%, feature branches merged cleanly, and annotated tag v0.6.0."
+    }
+  ],
+  "hardFailConditions": [
+    "Any real API key, private key, or non-example .env file is committed in Git history or tracked files.",
+    "Unit or eval tests require live network access, paid Vertex/OpenAI keys, or GPU hardware to pass.",
+    "MRL prefix slicing omits L2 re-normalization or fails unit-norm verification.",
+    "CI eval gate still exits 0 when an intentional retrieval or injection regression is introduced."
+  ],
+  "outputSchema": {
+    "capstoneId": "cap-06",
+    "mode": "solo",
+    "graderAgent": "<string>",
+    "totalScore": "<integer 0..100>",
+    "maxScore": 100,
+    "passed": "<boolean: totalScore >= 80 and no hardFailConditions triggered>",
+    "summary": "<string>",
+    "rubricScores": [
+      {
+        "criterionId": "<exact id from criteria>",
+        "label": "<exact label from criteria>",
+        "score": "<integer 0..maxScore>",
+        "maxScore": "<integer>",
+        "passed": "<boolean>",
+        "notes": "<concise verification notes>"
+      }
+    ],
+    "gitHygieneNotes": ["<string>"],
+    "revisionRequests": ["<string>"],
+    "gradedAt": "<unix timestamp ms>"
+  }
+}
