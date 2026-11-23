@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { AlertTriangleIcon, ArrowLeftIcon, CheckIcon } from './UiIcons';
+import { InlineText } from './InlineText';
 import type { ActDefinition, CapstoneDefinition } from '../curriculum/types';
 import { validateCapstoneGradeJson } from '../state/progressStore';
 import type { CapstoneGradeRecord, ProgressSnapshot } from '../types/sandbox';
@@ -6,11 +8,11 @@ import type { CapstoneGradeRecord, ProgressSnapshot } from '../types/sandbox';
 function formatModeBadge(mode: CapstoneDefinition['mode']): string {
   switch (mode) {
     case 'solo':
-      return '[SOLO]';
+      return 'Solo';
     case 'collab-1':
-      return '[1 AI TEAMMATE]';
+      return '1 AI Teammate';
     case 'collab-2':
-      return '[2 AI TEAMMATES]';
+      return '2 AI Teammates';
   }
 }
 
@@ -36,7 +38,7 @@ export function CapstoneHub({
     return capstones[0]?.id ?? '';
   });
   const [collabMode, setCollabMode] = useState<'local' | 'github'>('local');
-  const [copyToast, setCopyToast] = useState<string | null>(null);
+  const [copyToast, setCopyToast] = useState<{ kind: 'ok' | 'warn'; text: string } | null>(null);
   const [gradeJsonInput, setGradeJsonInput] = useState<string>('');
   const [gradeFeedback, setGradeFeedback] = useState<{
     kind: 'ok' | 'err' | 'warn';
@@ -72,8 +74,8 @@ export function CapstoneHub({
 
   const activeGrade = activeCapstone ? progress.capstoneGrades[activeCapstone.id] : undefined;
 
-  const triggerToast = (message: string) => {
-    setCopyToast(message);
+  const triggerToast = (kind: 'ok' | 'warn', message: string) => {
+    setCopyToast({ kind, text: message });
     if (typeof window !== 'undefined') {
       if (toastTimerRef.current !== null) {
         window.clearTimeout(toastTimerRef.current);
@@ -88,12 +90,12 @@ export function CapstoneHub({
     try {
       if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(text);
-        triggerToast(`Copied ${label} to clipboard.`);
+        triggerToast('ok', `Copied ${label} to clipboard.`);
       } else {
-        triggerToast(`Clipboard unavailable; view ${label} inline below.`);
+        triggerToast('warn', `Clipboard unavailable; view ${label} inline below.`);
       }
     } catch {
-      triggerToast(`Clipboard blocked; copy ${label} directly from preview.`);
+      triggerToast('warn', `Clipboard blocked; copy ${label} directly from preview.`);
     }
   };
 
@@ -138,7 +140,8 @@ export function CapstoneHub({
         <div className="panel-header">
           <h2 className="panel-title">Capstone Hub</h2>
           <button type="button" className="btn btn-secondary btn-sm" onClick={onBackToRoadmap}>
-            &lt;- Back to Roadmap
+            <ArrowLeftIcon />
+            <span>Back to Roadmap</span>
           </button>
         </div>
         <p className="panel-subtitle">No capstones are registered yet.</p>
@@ -156,24 +159,30 @@ export function CapstoneHub({
 
   return (
     <div className="stack">
-      <div className="panel">
-        <div className="chapter-breadcrumb">
-          <div className="row-wrap">
-            <button type="button" className="btn btn-secondary btn-sm" onClick={onBackToRoadmap}>
-              &lt;- Back to Roadmap
-            </button>
-            <h2 className="panel-title">8-Act Capstone &amp; Collab Simulator Hub</h2>
-            <span className="badge badge-accent">
-              {
-                capstones.filter((cap) => progress.capstoneGrades[cap.id]?.passed === true)
-                  .length
-              }
-              /{capstones.length} Passed
-            </span>
-          </div>
-          {copyToast && <span className="copy-toast">[COPIED] {copyToast}</span>}
+      <header className="capstone-hub-header">
+        <div className="row-wrap">
+          <h1 className="chapter-title capstone-hub-title">
+            8-Act Capstone &amp; Collab Simulator Hub
+          </h1>
+          <span className="badge badge-accent">
+            {
+              capstones.filter((cap) => progress.capstoneGrades[cap.id]?.passed === true)
+                .length
+            }
+            /{capstones.length} Passed
+          </span>
         </div>
-      </div>
+        {copyToast && (
+          <span
+            className={`copy-toast ${copyToast.kind === 'warn' ? 'warn' : ''}`}
+            role={copyToast.kind === 'warn' ? 'alert' : 'status'}
+            aria-live="polite"
+          >
+            {copyToast.kind === 'ok' ? <CheckIcon size={12} /> : <AlertTriangleIcon size={12} />}
+            <span>{copyToast.text}</span>
+          </span>
+        )}
+      </header>
 
       <div className="capstone-hub-grid">
         {/* Left Capstone Selector Rail */}
@@ -194,19 +203,27 @@ export function CapstoneHub({
                 }}
               >
                 <div className="row-wrap">
-                  <span className="kbd-chip">Act {act?.number ?? '?'}</span>
+                  <span className="nav-meta-tag">Act {act?.number ?? '?'}</span>
                   <span className="badge badge-accent">{formatModeBadge(cap.mode)}</span>
                   {grade ? (
                     <span className={`badge ${grade.passed ? 'badge-ok' : 'badge-warn'}`}>
-                      {grade.passed ? '[PASS]' : '[REV]'} {grade.totalScore}/{grade.maxScore}
+                      {grade.passed ? (
+                        <>
+                          <CheckIcon size={12} />
+                          <span>Pass</span>
+                        </>
+                      ) : (
+                        'Revise'
+                      )}{' '}
+                      {grade.totalScore}/{grade.maxScore}
                     </span>
                   ) : (
-                    <span className="badge">[PENDING]</span>
+                    <span className="badge">Pending</span>
                   )}
                 </div>
                 <strong style={{ fontSize: 13.5, lineHeight: 1.35 }}>{cap.title}</strong>
                 <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-                  {cap.difficulty.toUpperCase()} | {cap.estimatedHours}
+                  {cap.difficulty.toUpperCase()} &middot; {cap.estimatedHours}
                 </span>
               </button>
             );
@@ -228,16 +245,16 @@ export function CapstoneHub({
                     </span>
                   )}
                 </div>
-                <h3 style={{ margin: 0, fontSize: 19, fontWeight: 800 }}>{activeCapstone.title}</h3>
+                <h2 style={{ margin: 0, fontSize: 19, fontWeight: 800 }}>{activeCapstone.title}</h2>
                 <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: 13.5 }}>
-                  {activeCapstone.summary}
+                  <InlineText text={activeCapstone.summary} />
                 </p>
               </div>
             </div>
 
             <div className="row-wrap">
               <span className="field-label">Spec Path:</span>
-              <code className="kbd-chip">{activeCapstone.specPath}</code>
+              <code className="inline-path-code">{activeCapstone.specPath}</code>
             </div>
 
             {activeCapstone.asmodeusScaffoldCmd && (
@@ -261,7 +278,7 @@ export function CapstoneHub({
             {activeCapstone.gcpOptionalExtension && (
               <div className="callout callout-warn">
                 <strong>Optional GCP Extension (Guardrailed):</strong>{' '}
-                {activeCapstone.gcpOptionalExtension}
+                <InlineText text={activeCapstone.gcpOptionalExtension} />
               </div>
             )}
 
@@ -270,7 +287,9 @@ export function CapstoneHub({
                 <strong style={{ fontSize: 13.5 }}>Acceptance Criteria</strong>
                 <ul className="lesson-bullets">
                   {activeCapstone.acceptanceCriteria.map((item, idx) => (
-                    <li key={idx}>{item}</li>
+                    <li key={idx}>
+                      <InlineText text={item} />
+                    </li>
                   ))}
                 </ul>
               </div>
@@ -278,7 +297,9 @@ export function CapstoneHub({
                 <strong style={{ fontSize: 13.5 }}>Git Workflow Requirements</strong>
                 <ul className="lesson-bullets">
                   {activeCapstone.gitRequirements.map((req, idx) => (
-                    <li key={idx}>{req}</li>
+                    <li key={idx}>
+                      <InlineText text={req} />
+                    </li>
                   ))}
                 </ul>
               </div>
@@ -288,39 +309,43 @@ export function CapstoneHub({
           {/* Weighted 100-Point Rubric */}
           <section className="panel">
             <div className="panel-header">
-              <h4 className="panel-title">Weighted Grading Rubric</h4>
+              <h3 className="panel-title">Weighted Grading Rubric</h3>
               <span className="badge badge-accent">{totalMaxRubric} Points Total</span>
             </div>
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Criterion</th>
-                  <th>Weight</th>
-                  <th>Expectation</th>
-                </tr>
-              </thead>
-              <tbody>
-                {activeCapstone.rubric.map((row) => (
-                  <tr key={row.id}>
-                    <td>
-                      <strong>{row.label}</strong>
-                      <div className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                        {row.id}
-                      </div>
-                    </td>
-                    <td className="mono">{row.maxScore} pts</td>
-                    <td>{row.description}</td>
+            <div className="table-scroll">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Criterion</th>
+                    <th>Weight</th>
+                    <th>Expectation</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {activeCapstone.rubric.map((row) => (
+                    <tr key={row.id}>
+                      <td>
+                        <strong>{row.label}</strong>
+                        <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                          {row.id}
+                        </div>
+                      </td>
+                      <td className="mono">{row.maxScore} pts</td>
+                      <td>
+                        <InlineText text={row.description} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </section>
 
           {/* Collaboration Mode Switcher + 1-Click Prompt Kit */}
           <section className="panel">
             <div className="panel-header">
               <div>
-                <h4 className="panel-title">Collaboration &amp; Grading Workflow</h4>
+                <h3 className="panel-title">Collaboration &amp; Grading Workflow</h3>
                 <p className="panel-subtitle">
                   Run 100% offline with a local bare-remote simulator, or pair with private GitHub PRs.
                 </p>
@@ -432,7 +457,7 @@ export function CapstoneHub({
           <section className="panel">
             <div className="panel-header">
               <div>
-                <h4 className="panel-title">Import GRADE_REPORT.json</h4>
+                <h3 className="panel-title">Import GRADE_REPORT.json</h3>
                 <p className="panel-subtitle">
                   Paste the <code>GRADE_REPORT.json</code> generated by your Solo Grader agent (after feeding it <code>GIT_AUDIT.json</code> and the prompt above).
                 </p>
@@ -441,6 +466,8 @@ export function CapstoneHub({
 
             {gradeFeedback && (
               <div
+                role={gradeFeedback.kind === 'err' ? 'alert' : 'status'}
+                aria-live={gradeFeedback.kind === 'err' ? 'assertive' : 'polite'}
                 className={`callout ${
                   gradeFeedback.kind === 'ok'
                     ? 'callout-ok'
@@ -483,7 +510,14 @@ export function CapstoneHub({
                 <div className="scorecard-header">
                   <div className="row-wrap">
                     <span className={`badge ${activeGrade.passed ? 'badge-ok' : 'badge-warn'}`}>
-                      {activeGrade.passed ? '[PASS]' : '[NEEDS REVISION]'}
+                      {activeGrade.passed ? (
+                        <>
+                          <CheckIcon size={12} />
+                          <span>Pass</span>
+                        </>
+                      ) : (
+                        'Needs Revision'
+                      )}
                     </span>
                     <strong style={{ fontSize: 16 }}>
                       Score: {activeGrade.totalScore} / {activeGrade.maxScore}
@@ -496,37 +530,43 @@ export function CapstoneHub({
                   </span>
                 </div>
 
-                <p className="scorecard-summary">{activeGrade.summary}</p>
+                <p className="scorecard-summary">
+                  <InlineText text={activeGrade.summary} />
+                </p>
 
                 {activeGrade.rubricScores.length > 0 && (
-                  <table className="table">
-                    <thead>
-                      <tr>
-                        <th>Criterion</th>
-                        <th>Score</th>
-                        <th>Status</th>
-                        <th>Notes</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {activeGrade.rubricScores.map((item) => (
-                        <tr key={item.criterionId}>
-                          <td>
-                            <strong>{item.label}</strong>
-                          </td>
-                          <td className="mono">
-                            {item.score}/{item.maxScore}
-                          </td>
-                          <td>
-                            <span className={`badge ${item.passed ? 'badge-ok' : 'badge-err'}`}>
-                              {item.passed ? 'PASS' : 'FAIL'}
-                            </span>
-                          </td>
-                          <td>{item.notes}</td>
+                  <div className="table-scroll">
+                    <table className="table">
+                      <thead>
+                        <tr>
+                          <th>Criterion</th>
+                          <th>Score</th>
+                          <th>Status</th>
+                          <th>Notes</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody>
+                        {activeGrade.rubricScores.map((item) => (
+                          <tr key={item.criterionId}>
+                            <td>
+                              <strong>{item.label}</strong>
+                            </td>
+                            <td className="mono">
+                              {item.score}/{item.maxScore}
+                            </td>
+                            <td>
+                              <span className={`badge ${item.passed ? 'badge-ok' : 'badge-err'}`}>
+                                {item.passed ? 'PASS' : 'FAIL'}
+                              </span>
+                            </td>
+                            <td>
+                              <InlineText text={item.notes} />
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 )}
 
                 {activeGrade.gitHygieneNotes.length > 0 && (
@@ -534,7 +574,9 @@ export function CapstoneHub({
                     <strong>Git Hygiene Audit Notes:</strong>
                     <ul className="lesson-bullets" style={{ marginTop: 6 }}>
                       {activeGrade.gitHygieneNotes.map((note, idx) => (
-                        <li key={idx}>{note}</li>
+                        <li key={idx}>
+                          <InlineText text={note} />
+                        </li>
                       ))}
                     </ul>
                   </div>
@@ -545,7 +587,9 @@ export function CapstoneHub({
                     <strong>Revision Requests:</strong>
                     <ul className="lesson-bullets" style={{ marginTop: 6 }}>
                       {activeGrade.revisionRequests.map((req, idx) => (
-                        <li key={idx}>{req}</li>
+                        <li key={idx}>
+                          <InlineText text={req} />
+                        </li>
                       ))}
                     </ul>
                   </div>

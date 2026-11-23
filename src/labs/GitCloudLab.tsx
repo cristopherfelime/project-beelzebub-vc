@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useState } from 'react';
+import { AlertTriangleIcon, CheckIcon } from '../components/UiIcons';
 import {
   ArchNodeGlyph,
   ArchNodeSilhouette,
@@ -235,7 +236,8 @@ export function GitCloudLab({
           className={`tab-btn ${tab === 'git' ? 'active' : ''}`}
           onClick={() => setTab('git')}
         >
-          1. Interactive Git DAG &amp; Reflog {isDone('git-dag-visualizer') ? '[Done]' : ''}
+          <span>1. Interactive Git DAG &amp; Reflog</span>
+          {isDone('git-dag-visualizer') && <CheckIcon size={12} />}
         </button>
         <button
           type="button"
@@ -244,8 +246,8 @@ export function GitCloudLab({
           className={`tab-btn ${tab === 'gcp' ? 'active' : ''}`}
           onClick={() => setTab('gcp')}
         >
-          2. GCP + Vertex AI + GKE Topology &amp; $300 Estimator{' '}
-          {isDone('gcp-cloud-blueprint') ? '[Done]' : ''}
+          <span>2. GCP + Vertex AI + GKE Topology &amp; $300 Estimator</span>
+          {isDone('gcp-cloud-blueprint') && <CheckIcon size={12} />}
         </button>
       </div>
 
@@ -436,7 +438,6 @@ export function GitCloudLab({
                     role="button"
                     tabIndex={0}
                     aria-label={`Commit ${node.hash}: ${node.message}`}
-                    className={isHead ? 'svg-node-pulse' : undefined}
                     style={{ cursor: 'pointer', opacity: isReachable ? 1 : 0.5 }}
                     onClick={() => setSelectedCommitHash(node.hash)}
                     onKeyDown={(e) => {
@@ -547,10 +548,10 @@ export function GitCloudLab({
                 <strong className="mono">{inspectedCommit.hash}</strong>
                 <span>{inspectedCommit.message}</span>
                 {!reachableHashes.has(inspectedCommit.hash) && (
-                  <span className="badge badge-warn">[ORPHANED / REFLOG ONLY]</span>
+                  <span className="badge badge-warn">Orphaned (Reflog Only)</span>
                 )}
-                {inspectedCommit.isMerge && <span className="badge badge-accent">[MERGE]</span>}
-                {inspectedCommit.isRevert && <span className="badge badge-ok">[REVERT]</span>}
+                {inspectedCommit.isMerge && <span className="badge badge-accent">Merge</span>}
+                {inspectedCommit.isRevert && <span className="badge badge-ok">Revert</span>}
                 {inspectedCommit.replayedFrom && (
                   <span className="badge">replayed from {inspectedCommit.replayedFrom}</span>
                 )}
@@ -1087,7 +1088,6 @@ export function GitCloudLab({
                       role="button"
                       tabIndex={0}
                       aria-label={`Inspect ${node.name}`}
-                      className={isSelected ? 'svg-node-pulse' : undefined}
                       style={{ cursor: 'pointer' }}
                       onClick={() => setSelectedGcpNodeId(node.id)}
                       onKeyDown={(e) => {
@@ -1191,11 +1191,22 @@ export function GitCloudLab({
                       : 'badge-err'
                 }`}
               >
-                {gcpEstimate.riskLevel === 'safe'
-                  ? '[SAFE]'
-                  : gcpEstimate.riskLevel === 'watch'
-                    ? '[WATCH]'
-                    : '[BURN ALERT]'}
+                {gcpEstimate.riskLevel === 'safe' ? (
+                  <>
+                    <CheckIcon size={12} />
+                    <span>Safe</span>
+                  </>
+                ) : gcpEstimate.riskLevel === 'watch' ? (
+                  <>
+                    <AlertTriangleIcon size={12} />
+                    <span>Watch</span>
+                  </>
+                ) : (
+                  <>
+                    <AlertTriangleIcon size={12} />
+                    <span>Burn Alert</span>
+                  </>
+                )}
               </span>
             </div>
 

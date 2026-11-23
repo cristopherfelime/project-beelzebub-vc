@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { CheckIcon } from '../components/UiIcons';
 import {
   HADOOP_TO_POSEIDON_MAP,
   ICEBERG_SNAPSHOTS,
@@ -101,28 +102,32 @@ export function DataEngineeringLab({
           className={`tab-btn ${tab === 'kafka' ? 'active' : ''}`}
           onClick={() => setTab('kafka')}
         >
-          1. Kafka Offsets &amp; Poison Pill {isDone('de-kafka-dlq') ? '[Done]' : ''}
+          <span>1. Kafka Offsets &amp; Poison Pill</span>
+          {isDone('de-kafka-dlq') && <CheckIcon size={12} />}
         </button>
         <button
           type="button"
           className={`tab-btn ${tab === 'dns' ? 'active' : ''}`}
           onClick={() => setTab('dns')}
         >
-          2. 4-Hop Docker DNS Trace {isDone('de-boundary-dns') ? '[Done]' : ''}
+          <span>2. 4-Hop Docker DNS Trace</span>
+          {isDone('de-boundary-dns') && <CheckIcon size={12} />}
         </button>
         <button
           type="button"
           className={`tab-btn ${tab === 'airflow-flink' ? 'active' : ''}`}
           onClick={() => setTab('airflow-flink')}
         >
-          3. Airflow &amp; Flink Watermarks {isDone('de-airflow-flink') ? '[Done]' : ''}
+          <span>3. Airflow &amp; Flink Watermarks</span>
+          {isDone('de-airflow-flink') && <CheckIcon size={12} />}
         </button>
         <button
           type="button"
           className={`tab-btn ${tab === 'lakehouse' ? 'active' : ''}`}
           onClick={() => setTab('lakehouse')}
         >
-          4. Iceberg &amp; Compute Crossover {isDone('de-lakehouse-crossover') ? '[Done]' : ''}
+          <span>4. Iceberg &amp; Compute Crossover</span>
+          {isDone('de-lakehouse-crossover') && <CheckIcon size={12} />}
         </button>
       </div>
 

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { CheckIcon } from '../components/UiIcons';
 import {
   IMBALANCED_EVAL_SAMPLES,
   analyzeManglishFertility,
@@ -92,22 +93,24 @@ export function MlOpsGenAiLab({
           className={`tab-btn ${tab === 'vram' ? 'active' : ''}`}
           onClick={() => setTab('vram')}
         >
-          1. VRAM &amp; Quantization Budgeter {isDone('mlops-vram-budget') ? '[Done]' : ''}
+          <span>1. VRAM &amp; Quantization Budgeter</span>
+          {isDone('mlops-vram-budget') && <CheckIcon size={12} />}
         </button>
         <button
           type="button"
           className={`tab-btn ${tab === 'rag' ? 'active' : ''}`}
           onClick={() => setTab('rag')}
         >
-          2. Hybrid RAG, MRL &amp; pgvector {isDone('mlops-hybrid-rag') ? '[Done]' : ''}
+          <span>2. Hybrid RAG, MRL &amp; pgvector</span>
+          {isDone('mlops-hybrid-rag') && <CheckIcon size={12} />}
         </button>
         <button
           type="button"
           className={`tab-btn ${tab === 'eval-pit' ? 'active' : ''}`}
           onClick={() => setTab('eval-pit')}
         >
-          3. Manglish, Imbalanced Eval &amp; Feast PIT{' '}
-          {isDone('mlops-manglish-eval') ? '[Done]' : ''}
+          <span>3. Manglish, Imbalanced Eval &amp; Feast PIT</span>
+          {isDone('mlops-manglish-eval') && <CheckIcon size={12} />}
         </button>
       </div>
 

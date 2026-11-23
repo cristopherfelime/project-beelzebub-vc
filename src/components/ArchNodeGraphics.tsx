@@ -169,6 +169,7 @@ export function ArchNodeSilhouette({
   isActive?: boolean;
 }) {
   const cx = x + w / 2;
+  const detailStroke = isActive ? accent : '#475569';
 
   if (kind === 'database') {
     const ry = Math.min(11, Math.max(7, h * 0.1));
@@ -261,8 +262,8 @@ export function ArchNodeSilhouette({
           height={h - 14}
           rx={Math.max(8, r - 5)}
           fill="none"
-          stroke={accent}
-          strokeOpacity={isActive ? 0.5 : 0.2}
+          stroke={detailStroke}
+          strokeOpacity={isActive ? 0.5 : 0.28}
           strokeWidth={1}
           strokeDasharray="6 4"
         />
@@ -309,8 +310,8 @@ export function ArchNodeSilhouette({
             y1={y + h * frac}
             x2={right - 14}
             y2={y + h * frac}
-            stroke={accent}
-            strokeOpacity={0.14}
+            stroke={detailStroke}
+            strokeOpacity={isActive ? 0.22 : 0.14}
             strokeWidth={1}
             strokeDasharray="5 5"
           />
@@ -349,8 +350,8 @@ export function ArchNodeSilhouette({
         <polygon
           points={innerPts}
           fill="none"
-          stroke={accent}
-          strokeOpacity={isActive ? 0.36 : 0.16}
+          stroke={detailStroke}
+          strokeOpacity={isActive ? 0.36 : 0.2}
           strokeWidth={1}
           strokeDasharray="4 4"
         />
@@ -378,8 +379,8 @@ export function ArchNodeSilhouette({
         <path d={d} fill={fill} stroke={stroke} strokeWidth={strokeWidth} strokeLinejoin="round" />
         <path
           d={`M ${x + 16} ${y + 8} L ${x + w - 16} ${y + 8}`}
-          stroke={accent}
-          strokeOpacity={isActive ? 0.55 : 0.22}
+          stroke={detailStroke}
+          strokeOpacity={isActive ? 0.55 : 0.26}
           strokeWidth={1.6}
           strokeLinecap="round"
         />
@@ -460,8 +461,8 @@ export function ArchNodeSilhouette({
           height={h - 22}
           rx={6}
           fill="none"
-          stroke={accent}
-          strokeOpacity={isActive ? 0.35 : 0.16}
+          stroke={detailStroke}
+          strokeOpacity={isActive ? 0.35 : 0.22}
           strokeWidth={1}
         />
       </g>
@@ -488,10 +489,10 @@ export function ArchNodeSilhouette({
           y1={y + 7}
           x2={x + w - 16}
           y2={y + 7}
-          stroke={accent}
+          stroke={detailStroke}
           strokeWidth={2}
           strokeDasharray="10 6"
-          strokeOpacity={isActive ? 0.85 : 0.4}
+          strokeOpacity={isActive ? 0.85 : 0.35}
         />
       </g>
     );
@@ -522,8 +523,8 @@ export function ArchNodeSilhouette({
             cx={x + w - 42 + dotIdx * 9}
             cy={y + 11}
             r={2.3}
-            fill={accent}
-            fillOpacity={0.55 - dotIdx * 0.12}
+            fill={detailStroke}
+            fillOpacity={isActive ? 0.55 - dotIdx * 0.12 : 0.35}
           />
         ))}
       </g>

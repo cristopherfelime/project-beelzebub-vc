@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useState } from 'react';
+import { AlertTriangleIcon, ArrowRightIcon, CheckIcon } from './UiIcons';
 import type { FlowEdge, FlowNode, FlowStep, FormulaId, VisualSpec } from '../curriculum/types';
 import { calcShardingReplicationSizing } from '../engines/formulaEngine';
 import { GitCloudLab } from '../labs/GitCloudLab';
@@ -36,12 +37,15 @@ const PAD_X = 118;
 const PAD_Y = 54;
 
 const LEGEND_KINDS: Array<{ kind: ArchNodeKind; label: string }> = [
+  { kind: 'client', label: 'Client / App' },
   { kind: 'database', label: 'Database / Store' },
+  { kind: 'cache', label: 'Cache / Memory' },
   { kind: 'cloud-storage', label: 'Object Bucket' },
   { kind: 'cdn-region', label: 'Regional / Edge' },
   { kind: 'stream', label: 'Stream / Broker' },
   { kind: 'container', label: 'K8s / Compute' },
   { kind: 'shield', label: 'Shield / Guardrail' },
+  { kind: 'git-pipeline', label: 'Git / CI-CD' },
   { kind: 'ai-chip', label: 'AI Engine' },
 ];
 
@@ -223,12 +227,34 @@ export function AnimatedFlowDiagram({ spec }: { spec: AnimatedFlowVisualSpec }) 
   const [stepIndex, setStepIndex] = useState<number>(0);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return false;
+    }
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  });
 
   useEffect(() => {
     setStepIndex(0);
     setIsPlaying(false);
     setSelectedNodeId(null);
   }, [spec.id]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return;
+    }
+    const mql = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const update = () => setPrefersReducedMotion(mql.matches);
+    update();
+    if (typeof mql.addEventListener === 'function') {
+      mql.addEventListener('change', update);
+      return () => mql.removeEventListener('change', update);
+    }
+    return undefined;
+  }, []);
+
+  const animateActiveFlow = isPlaying && !prefersReducedMotion;
 
   const totalSteps = spec.steps.length;
 
@@ -298,6 +324,11 @@ export function AnimatedFlowDiagram({ spec }: { spec: AnimatedFlowVisualSpec }) 
     return { svgWidth, svgHeight, boxes };
   }, [spec.nodes]);
 
+  const visibleLegendKinds = useMemo(() => {
+    const present = new Set(Array.from(layout.boxes.values(), (box) => box.shapeKind));
+    return LEGEND_KINDS.filter((item) => present.has(item.kind));
+  }, [layout.boxes]);
+
   const activeNodeSet = useMemo(() => new Set(currentStep.activeNodeIds), [currentStep.activeNodeIds]);
 
   const activeEdgeSet = useMemo(() => {
@@ -348,7 +379,7 @@ export function AnimatedFlowDiagram({ spec }: { spec: AnimatedFlowVisualSpec }) 
     <div className="visual-card">
       <div className="visual-card-head">
         <div>
-          <h4 className="panel-title">{spec.title}</h4>
+          <h2 className="panel-title">{spec.title}</h2>
           <p className="panel-subtitle">{spec.subtitle}</p>
         </div>
         <span className="badge badge-accent">
@@ -402,7 +433,7 @@ export function AnimatedFlowDiagram({ spec }: { spec: AnimatedFlowVisualSpec }) 
                     markerEnd={`url(#${isActive ? activeMarkerId : mutedMarkerId})`}
                   />
 
-                  {isActive && (
+                  {isActive && animateActiveFlow && (
                     <>
                       <path
                         d={geom.d}
@@ -425,6 +456,7 @@ export function AnimatedFlowDiagram({ spec }: { spec: AnimatedFlowVisualSpec }) 
               const { node, shapeKind } = box;
               const isActive = activeNodeSet.has(node.id);
               const isSelected = selectedNodeId === node.id;
+              const isHighlighted = isActive || isSelected;
               const style = ACCENT_STYLES[node.accent ?? 'blue'];
               const titleLines = wrapSvgLines(node.label, 22, 2);
               const subLines = wrapSvgLines(node.sublabel, 27, 2);
@@ -434,7 +466,7 @@ export function AnimatedFlowDiagram({ spec }: { spec: AnimatedFlowVisualSpec }) 
                   : node.badge
                 : null;
               const badgeWidth = badgeText
-                ? Math.min(118, Math.max(50, badgeText.length * 6.5 + 14))
+                ? Math.min(128, Math.max(54, badgeText.length * 7 + 16))
                 : 0;
 
               return (
@@ -443,7 +475,6 @@ export function AnimatedFlowDiagram({ spec }: { spec: AnimatedFlowVisualSpec }) 
                   role="button"
                   tabIndex={0}
                   aria-label={`${node.label} (${ARCH_NODE_META[shapeKind].shortLabel}). Click to inspect details.`}
-                  className={isActive ? 'svg-node-pulse' : undefined}
                   style={{ cursor: 'pointer' }}
                   onClick={() => setSelectedNodeId((prev) => (prev === node.id ? null : node.id))}
                   onKeyDown={(e) => {
@@ -459,11 +490,11 @@ export function AnimatedFlowDiagram({ spec }: { spec: AnimatedFlowVisualSpec }) 
                     y={box.y}
                     w={box.w}
                     h={box.h}
-                    fill={isActive ? style.fill : '#121722'}
-                    stroke={isSelected ? '#eef2f8' : isActive ? style.stroke : '#394863'}
-                    strokeWidth={isSelected ? 2.5 : isActive ? 2.2 : 1.35}
+                    fill={isHighlighted ? style.fill : '#121722'}
+                    stroke={isSelected ? '#eef2f8' : isActive ? style.stroke : '#334155'}
+                    strokeWidth={isSelected ? 2.5 : isActive ? 2.25 : 1.25}
                     accent={style.stroke}
-                    isActive={isActive}
+                    isActive={isHighlighted}
                   />
 
                   {/* Top-left role badge pill */}
@@ -473,18 +504,18 @@ export function AnimatedFlowDiagram({ spec }: { spec: AnimatedFlowVisualSpec }) 
                         x={0}
                         y={0}
                         width={badgeWidth}
-                        height={17}
+                        height={18}
                         rx={8}
-                        fill={style.chipBg}
-                        stroke={style.stroke}
+                        fill={isHighlighted ? style.chipBg : '#141a26'}
+                        stroke={isHighlighted ? style.stroke : '#334155'}
                         strokeWidth={1}
                       />
                       <text
                         x={badgeWidth / 2}
-                        y={11.5}
+                        y={12.5}
                         textAnchor="middle"
-                        fill={style.chipText}
-                        fontSize="9.5"
+                        fill={isHighlighted ? style.chipText : '#a8b6cc'}
+                        fontSize="10.5"
                         fontWeight="700"
                         fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
                       >
@@ -500,7 +531,7 @@ export function AnimatedFlowDiagram({ spec }: { spec: AnimatedFlowVisualSpec }) 
                       cy={0}
                       r={13}
                       fill="#0b1019"
-                      stroke={isSelected ? '#eef2f8' : isActive ? style.stroke : '#475569'}
+                      stroke={isSelected ? '#eef2f8' : isActive ? style.stroke : '#334155'}
                       strokeWidth={1.3}
                     />
                     <ArchNodeGlyph
@@ -508,37 +539,37 @@ export function AnimatedFlowDiagram({ spec }: { spec: AnimatedFlowVisualSpec }) 
                       cx={0}
                       cy={0}
                       size={15}
-                      color={isActive ? style.stroke : '#cbd5e1'}
+                      color={isHighlighted ? style.stroke : '#94a3b8'}
                     />
                   </g>
 
                   {node.gcpService && (
                     <g
-                      transform={`translate(${box.cx - 62}, ${
-                        box.y + box.h - (shapeKind === 'shield' || shapeKind === 'client' ? 30 : 24)
+                      transform={`translate(${box.cx - 68}, ${
+                        box.y + box.h - (shapeKind === 'shield' || shapeKind === 'client' ? 31 : 25)
                       })`}
                     >
                       <rect
                         x={0}
                         y={0}
-                        width={124}
-                        height={16}
+                        width={136}
+                        height={18}
                         rx={6}
-                        fill="#0f2537"
-                        stroke="#38bdf8"
+                        fill={isHighlighted ? '#0f2537' : '#141a26'}
+                        stroke={isHighlighted ? '#38bdf8' : '#334155'}
                         strokeWidth={0.9}
                       />
                       <text
-                        x={62}
-                        y={11}
+                        x={68}
+                        y={12.5}
                         textAnchor="middle"
-                        fill="#bae6fd"
-                        fontSize="9"
+                        fill={isHighlighted ? '#bae6fd' : '#a8b6cc'}
+                        fontSize="10.5"
                         fontWeight="600"
                         fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
                       >
-                        {node.gcpService.length > 18
-                          ? `${node.gcpService.slice(0, 16)}..`
+                        {node.gcpService.length > 17
+                          ? `${node.gcpService.slice(0, 15)}..`
                           : node.gcpService}
                       </text>
                     </g>
@@ -546,9 +577,9 @@ export function AnimatedFlowDiagram({ spec }: { spec: AnimatedFlowVisualSpec }) 
 
                   <text
                     x={box.cx}
-                    y={box.y + (titleLines.length > 1 ? 44 : 50)}
+                    y={box.y + (titleLines.length > 1 ? 43 : 49)}
                     textAnchor="middle"
-                    fill="#eef2f8"
+                    fill={isHighlighted ? '#eef2f8' : '#cbd5e1'}
                     fontSize="12.5"
                     fontWeight="700"
                   >
@@ -561,13 +592,13 @@ export function AnimatedFlowDiagram({ spec }: { spec: AnimatedFlowVisualSpec }) 
 
                   <text
                     x={box.cx}
-                    y={box.y + (titleLines.length > 1 ? 74 : 70)}
+                    y={box.y + (titleLines.length > 1 ? 73 : 69)}
                     textAnchor="middle"
-                    fill="#9fb0ca"
-                    fontSize="10.5"
+                    fill={isHighlighted ? '#b8c4d8' : '#94a3b8'}
+                    fontSize="11"
                   >
                     {subLines.map((line, i) => (
-                      <tspan key={i} x={box.cx} dy={i === 0 ? 0 : 12}>
+                      <tspan key={i} x={box.cx} dy={i === 0 ? 0 : 12.5}>
                         {line}
                       </tspan>
                     ))}
@@ -584,7 +615,7 @@ export function AnimatedFlowDiagram({ spec }: { spec: AnimatedFlowVisualSpec }) 
                 }
                 const isActive = activeEdgeSet.has(idx);
                 const text = edge.label.length > 28 ? `${edge.label.slice(0, 25)}...` : edge.label;
-                const pillWidth = Math.max(76, Math.min(204, text.length * 6.3 + 18));
+                const pillWidth = Math.max(80, Math.min(216, text.length * 6.6 + 20));
                 const clampedX = Math.max(
                   pillWidth / 2 + 6,
                   Math.min(layout.svgWidth - pillWidth / 2 - 6, geom.labelX),
@@ -596,7 +627,7 @@ export function AnimatedFlowDiagram({ spec }: { spec: AnimatedFlowVisualSpec }) 
                       x={-pillWidth / 2}
                       y={-10}
                       width={pillWidth}
-                      height={18}
+                      height={19}
                       rx={6}
                       fill="#080b10"
                       fillOpacity={0.96}
@@ -605,10 +636,10 @@ export function AnimatedFlowDiagram({ spec }: { spec: AnimatedFlowVisualSpec }) 
                     />
                     <text
                       x={0}
-                      y={2.5}
+                      y={3}
                       textAnchor="middle"
                       fill={isActive ? '#fed7aa' : '#94a3b8'}
-                      fontSize="10"
+                      fontSize="10.5"
                       fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
                     >
                       {text}
@@ -620,16 +651,18 @@ export function AnimatedFlowDiagram({ spec }: { spec: AnimatedFlowVisualSpec }) 
           </svg>
         </div>
 
-        <div className="visual-legend" aria-label="Architecture Symbol Legend">
-          {LEGEND_KINDS.map((item) => (
-            <span key={item.kind} className="visual-legend-item">
-              <svg width="15" height="15" viewBox="-9 -9 18 18" aria-hidden="true">
-                <ArchNodeGlyph kind={item.kind} cx={0} cy={0} size={14} color="#94a3b8" />
-              </svg>
-              <span>{item.label}</span>
-            </span>
-          ))}
-        </div>
+        {visibleLegendKinds.length > 0 && (
+          <div className="visual-legend" aria-label="Architecture Symbol Legend">
+            {visibleLegendKinds.map((item) => (
+              <span key={item.kind} className="visual-legend-item">
+                <svg width="15" height="15" viewBox="-9 -9 18 18" aria-hidden="true">
+                  <ArchNodeGlyph kind={item.kind} cx={0} cy={0} size={14} color="#94a3b8" />
+                </svg>
+                <span>{item.label}</span>
+              </span>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="visual-controls">
@@ -677,25 +710,33 @@ export function AnimatedFlowDiagram({ spec }: { spec: AnimatedFlowVisualSpec }) 
 
         {totalSteps > 0 && (
           <div className="step-dots" aria-label="Flow Steps">
-            {spec.steps.map((step, idx) => (
-              <button
-                key={`${step.title}-${idx}`}
-                type="button"
-                className={`step-dot ${idx === stepIndex ? 'active' : ''}`}
-                title={step.title}
-                onClick={() => {
-                  setIsPlaying(false);
-                  setStepIndex(idx);
-                }}
-              >
-                {idx + 1}
-              </button>
-            ))}
+            {spec.steps.map((step, idx) => {
+              const trimmedTitle = step.title.trim();
+              const stepAriaLabel = /^step\s+\d+\s*[:.-]/i.test(trimmedTitle)
+                ? trimmedTitle
+                : `Step ${idx + 1}: ${trimmedTitle.replace(/^\d+\.\s+/, '')}`;
+              return (
+                <button
+                  key={`${step.title}-${idx}`}
+                  type="button"
+                  className={`step-dot ${idx === stepIndex ? 'active' : ''}`}
+                  title={step.title}
+                  aria-label={stepAriaLabel}
+                  aria-current={idx === stepIndex ? 'step' : undefined}
+                  onClick={() => {
+                    setIsPlaying(false);
+                    setStepIndex(idx);
+                  }}
+                >
+                  {idx + 1}
+                </button>
+              );
+            })}
           </div>
         )}
       </div>
 
-      <div className="visual-caption">
+      <div className="visual-caption" aria-live="polite">
         <div className="visual-caption-title">{currentStep.title}</div>
         <div className="visual-caption-text">{currentStep.caption}</div>
       </div>
@@ -831,7 +872,7 @@ function BigQueryScanCostVisualizer() {
             SELECT * Full Scan ({naiveMonthlyTib.toFixed(1)} TiB/mo)
           </text>
           <rect x="16" y="64" width="380" height="24" rx="5" fill="#1e293b" />
-          <rect x="16" y="64" width={naiveWidth} height="24" rx="5" fill="#ef4444" className="svg-bar-animated" />
+          <rect x="16" y="64" width={naiveWidth} height="24" rx="5" fill="#ef4444" className="svg-bar-transition" />
           <text x="406" y="80" fill="#fecaca" fontSize="12" fontFamily="ui-monospace, monospace" fontWeight="700">
             ${naiveCost.toFixed(0)}/mo
           </text>
@@ -840,7 +881,7 @@ function BigQueryScanCostVisualizer() {
             Partitioned + Clustered ({optMonthlyTib.toFixed(1)} TiB/mo)
           </text>
           <rect x="16" y="122" width="380" height="24" rx="5" fill="#1e293b" />
-          <rect x="16" y="122" width={optWidth} height="24" rx="5" fill="#22c55e" className="svg-bar-animated" />
+          <rect x="16" y="122" width={optWidth} height="24" rx="5" fill="#22c55e" className="svg-bar-transition" />
           <text x="406" y="138" fill="#bbf7d0" fontSize="12" fontFamily="ui-monospace, monospace" fontWeight="700">
             ${optCost.toFixed(0)}/mo
           </text>
@@ -1026,10 +1067,14 @@ function KvCacheMemoryVisualizer() {
 
         <div className="row-wrap">
           <span className={`badge ${fits4070 ? 'badge-ok' : 'badge-err'}`}>
-            RTX 4070 (8 GB): {fits4070 ? '[FITS]' : '[OOM]'}
+            <span>RTX 4070 (8 GB):</span>
+            {fits4070 ? <CheckIcon size={12} /> : <AlertTriangleIcon size={12} />}
+            <span>{fits4070 ? 'Fits' : 'OOM'}</span>
           </span>
           <span className={`badge ${fitsL4 ? 'badge-ok' : 'badge-err'}`}>
-            Vertex AI L4 (24 GB): {fitsL4 ? '[FITS]' : '[OOM]'}
+            <span>Vertex AI L4 (24 GB):</span>
+            {fitsL4 ? <CheckIcon size={12} /> : <AlertTriangleIcon size={12} />}
+            <span>{fitsL4 ? 'Fits' : 'OOM'}</span>
           </span>
         </div>
       </div>
@@ -1395,7 +1440,7 @@ function SparkShuffleSkewVisualizer() {
                   y={chartBottom + 14}
                   textAnchor="middle"
                   fill="#94a3b8"
-                  fontSize="9.5"
+                  fontSize="10.5"
                   fontFamily="ui-monospace, monospace"
                 >
                   P{idx}
@@ -1583,7 +1628,7 @@ function StorageIoScanVisualizer() {
     datasetGb >= 85
       ? 'Spark Distributed (exceeds single-node comfortable disk/RAM envelope)'
       : format === 'csv'
-        ? 'Convert CSV -> Parquet first, then run DuckDB / Polars Lazy'
+        ? 'Convert CSV to Parquet first, then run DuckDB / Polars Lazy'
         : 'DuckDB or Polars Lazy (single-node vectorized pruning beats cluster startup)';
 
   return (
@@ -1691,21 +1736,20 @@ function K8sPodSizingVisualizer() {
   const [targetRps, setTargetRps] = useState(180);
   const [gkeMode, setGkeMode] = useState<'autopilot' | 'standard'>('autopilot');
 
-  const oomKilled = peakRssMb > limitMb;
-  const invalidLimit = limitMb < requestMb;
-  const qos =
-    invalidLimit ? 'Invalid (limit < request)' : requestMb === limitMb ? 'Guaranteed' : 'Burstable';
+  const effectiveLimitMb = Math.max(requestMb, limitMb);
+  const oomKilled = peakRssMb > effectiveLimitMb;
+  const qos = requestMb === effectiveLimitMb ? 'Guaranteed' : 'Burstable';
 
   const replicas = Math.max(2, Math.min(12, Math.ceil(targetRps / 75)));
   const autopilotMonthly = replicas * (requestMb / 1024) * 32;
   const standardMonthly = Math.ceil((replicas * requestMb) / 4096) * 72;
 
-  const scaleMax = Math.max(2048, requestMb, limitMb, peakRssMb) * 1.1;
+  const scaleMax = Math.max(2048, requestMb, effectiveLimitMb, peakRssMb) * 1.1;
   const boxX = 36;
   const boxW = 480;
   const toX = (mb: number) => boxX + Math.round((mb / scaleMax) * boxW);
   const reqX = toX(requestMb);
-  const limX = toX(limitMb);
+  const limX = toX(effectiveLimitMb);
   const rssW = Math.round((peakRssMb / scaleMax) * boxW);
 
   return (
@@ -1738,22 +1782,28 @@ function K8sPodSizingVisualizer() {
             max={3072}
             step={128}
             value={requestMb}
-            onChange={(e) => setRequestMb(Number(e.target.value))}
+            onChange={(e) => {
+              const nextReq = Number(e.target.value);
+              setRequestMb(nextReq);
+              if (limitMb < nextReq) {
+                setLimitMb(nextReq);
+              }
+            }}
           />
         </div>
         <div className="field">
           <label className="field-label" htmlFor="k8s-lim">
-            Memory Limit: {limitMb} MiB
+            Memory Limit: {effectiveLimitMb} MiB
           </label>
           <input
             id="k8s-lim"
             className="slider"
             type="range"
-            min={256}
+            min={requestMb}
             max={4096}
             step={128}
-            value={limitMb}
-            onChange={(e) => setLimitMb(Number(e.target.value))}
+            value={effectiveLimitMb}
+            onChange={(e) => setLimitMb(Math.max(requestMb, Number(e.target.value)))}
           />
         </div>
         <div className="field">
@@ -1809,17 +1859,17 @@ function K8sPodSizingVisualizer() {
           />
 
           <line x1={reqX} y1="42" x2={reqX} y2="108" stroke="#38bdf8" strokeWidth="2" strokeDasharray="4 3" />
-          <text x={Math.max(68, Math.min(492, reqX))} y="38" textAnchor="middle" fill="#bae6fd" fontSize="10.5">
+          <text x={Math.max(72, Math.min(488, reqX))} y="38" textAnchor="middle" fill="#bae6fd" fontSize="12.5">
             Req {requestMb}M
           </text>
 
           <line x1={limX} y1="42" x2={limX} y2="108" stroke="#ef4444" strokeWidth="2" />
-          <text x={Math.max(68, Math.min(492, limX))} y="122" textAnchor="middle" fill="#fecaca" fontSize="10.5">
-            Limit {limitMb}M (Exit 137)
+          <text x={Math.max(82, Math.min(478, limX))} y="124" textAnchor="middle" fill="#fecaca" fontSize="12.5">
+            Limit {effectiveLimitMb}M (Exit 137)
           </text>
 
           {/* HPA Replica Strip */}
-          <text x="16" y="152" fill="#cbd5e1" fontSize="11.5" fontWeight="600">
+          <text x="16" y="152" fill="#cbd5e1" fontSize="12" fontWeight="600">
             HPA Scaled Replicas ({replicas} pods @ ~75 RPS/pod):
           </text>
           {Array.from({ length: replicas }, (_, idx) => (
@@ -1847,7 +1897,17 @@ function K8sPodSizingVisualizer() {
 
         <div className="row-wrap">
           <span className={`badge ${oomKilled ? 'badge-err' : 'badge-ok'}`}>
-            {oomKilled ? '[OOMKilled Exit 137]' : '[HEALTHY RSS]'}
+            {oomKilled ? (
+              <>
+                <AlertTriangleIcon size={12} />
+                <span>OOMKilled (Exit 137)</span>
+              </>
+            ) : (
+              <>
+                <CheckIcon size={12} />
+                <span>Healthy RSS</span>
+              </>
+            )}
           </span>
           <span className="badge badge-accent">QoS: {qos}</span>
           <span className="badge">
@@ -2004,7 +2064,7 @@ function ShardingReplicationVisualizer() {
       <div className="formula-svg-box">
         <svg viewBox="0 0 560 220" role="img" aria-label="Database Sharding Consistent Hashing Rebalance and Quorum Safety">
           <text x="16" y="22" fill="#eef2f8" fontSize="13" fontWeight="700">
-            Keys Moved When Adding 1 Shard (Scale S={shardCount} -&gt; {shardCount + 1})
+            Keys Moved When Adding 1 Shard (Scale S={shardCount} to {shardCount + 1})
           </text>
 
           <text x="16" y="52" fill="#cbd5e1" fontSize="11.5">
@@ -2020,7 +2080,7 @@ function ShardingReplicationVisualizer() {
           <rect x="248" y="67" width={modBarW} height="16" rx="4" fill="#ef4444" />
 
           <text x="16" y="114" fill="#eef2f8" fontSize="12" fontWeight="700">
-            Shard Layout ({shardCount} shards x {metrics.perShardStorageGb} GB | W+R={clampedW + clampedR} vs N={replicationFactorN})
+            Shard Layout ({shardCount} shards &times; {metrics.perShardStorageGb} GB &middot; W+R={clampedW + clampedR} vs N={replicationFactorN})
           </text>
 
           {Array.from({ length: visibleShards }, (_, idx) => (
@@ -2035,23 +2095,35 @@ function ShardingReplicationVisualizer() {
               <text x="29" y="20" textAnchor="middle" fill="#eef2f8" fontSize="11" fontWeight="700">
                 Shard {idx + 1}
               </text>
-              <text x="29" y="36" textAnchor="middle" fill="#94a3b8" fontSize="9.5">
+              <text x="29" y="36" textAnchor="middle" fill="#a8b6cc" fontSize="10.5">
                 {metrics.perShardStorageGb.toFixed(0)} GB
               </text>
             </g>
           ))}
 
-          <text x="16" y="202" fill="#94a3b8" fontSize="11">
-            {shardCount > 8 ? `+${shardCount - 8} additional shards active | ` : ''}
-            Est. Failover RTO: ~{metrics.rtoMinutesEstimate} min | Tier: {metrics.tierLabel}
+          <text x="16" y="202" fill="#94a3b8" fontSize="11.5">
+            {shardCount > 8 ? `+${shardCount - 8} additional shards active · ` : ''}
+            Est. Failover RTO: ~{metrics.rtoMinutesEstimate} min &middot; Tier: {metrics.tierLabel}
           </text>
         </svg>
 
         <div className="row-wrap">
           <span className={`badge ${metrics.stronglyConsistentQuorum ? 'badge-ok' : 'badge-warn'}`}>
-            {metrics.stronglyConsistentQuorum
-              ? `[STRONG QUORUM: W+R=${clampedW + clampedR} > N=${replicationFactorN}]`
-              : `[EVENTUAL QUORUM: W+R=${clampedW + clampedR} <= N=${replicationFactorN}]`}
+            {metrics.stronglyConsistentQuorum ? (
+              <>
+                <CheckIcon size={12} />
+                <span>
+                  Strong Quorum: W+R={clampedW + clampedR} &gt; N={replicationFactorN}
+                </span>
+              </>
+            ) : (
+              <>
+                <AlertTriangleIcon size={12} />
+                <span>
+                  Eventual Quorum: W+R={clampedW + clampedR} &le; N={replicationFactorN}
+                </span>
+              </>
+            )}
           </span>
           <span className="badge badge-accent">RPO: {metrics.rpoMinutes} min</span>
           <span className="badge">RTO: ~{metrics.rtoMinutesEstimate} min</span>
@@ -2089,7 +2161,7 @@ export function InteractiveFormulaLab({ spec }: { spec: FormulaVisualSpec }) {
     <div className="visual-card">
       <div className="visual-card-head">
         <div>
-          <h4 className="panel-title">{spec.title}</h4>
+          <h2 className="panel-title">{spec.title}</h2>
           <p className="panel-subtitle">{spec.subtitle}</p>
         </div>
         <span className="badge badge-accent">Interactive Formula</span>
@@ -2123,7 +2195,7 @@ export function VisualSpecRenderer({
       <div className="visual-card">
         <div className="visual-card-head">
           <div>
-            <h4 className="panel-title">{spec.title}</h4>
+            <h2 className="panel-title">{spec.title}</h2>
             <p className="panel-subtitle">{spec.subtitle}</p>
           </div>
           <span className="badge badge-accent">Embedded Interactive Lab</span>
@@ -2143,9 +2215,8 @@ export function VisualSpecRenderer({
         <div className="row-wrap">
           <span className="badge badge-accent">Interactive Sandbox</span>
           <span className="badge mono">{spec.simId}</span>
-          <span className="badge mono">track:{spec.targetTrack}</span>
         </div>
-        <strong style={{ fontSize: 15 }}>{spec.title}</strong>
+        <h2 style={{ margin: 0, fontSize: 15, fontWeight: 700 }}>{spec.title}</h2>
         <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{spec.subtitle}</span>
       </div>
       <button
@@ -2153,7 +2224,8 @@ export function VisualSpecRenderer({
         className="btn btn-primary"
         onClick={() => onJumpToTrack(spec.targetTrack)}
       >
-        Launch Sandbox Simulator -&gt;
+        <span>Launch Sandbox Simulator</span>
+        <ArrowRightIcon />
       </button>
     </div>
   );

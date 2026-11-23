@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { ArrowLeftIcon } from './components/UiIcons';
 import { CapstoneHub } from './components/CapstoneHub';
 import { ChapterReader } from './components/ChapterReader';
 import { RoadmapView } from './components/RoadmapView';
@@ -102,11 +103,40 @@ export function App() {
   const [academyView, setAcademyView] = useState<AcademyViewState>({ kind: 'roadmap' });
   const [activeTrack, setActiveTrack] = useState<TrackId>('de');
   const [focusMode, setFocusMode] = useState<boolean>(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState<boolean>(false);
   const [progress, setProgress] = useState<ProgressSnapshot>(() => loadProgress());
   const [modalOpen, setModalOpen] = useState(false);
   const [importText, setImportText] = useState('');
   const [modalNotice, setModalNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+
+  const modalDialogRef = useRef<HTMLDivElement | null>(null);
+  const modalCloseBtnRef = useRef<HTMLButtonElement | null>(null);
+  const lastModalTriggerRef = useRef<HTMLElement | null>(null);
+  const mobileMenuBtnRef = useRef<HTMLButtonElement | null>(null);
+  const sidebarRef = useRef<HTMLElement | null>(null);
+  const prevMobileNavOpenRef = useRef<boolean>(false);
+
+  const openProgressModal = useCallback(() => {
+    if (typeof document !== 'undefined') {
+      lastModalTriggerRef.current = document.activeElement as HTMLElement | null;
+    }
+    setModalNotice(null);
+    setConfirmReset(false);
+    setModalOpen(true);
+  }, []);
+
+  const closeProgressModal = useCallback(() => {
+    setModalOpen(false);
+    const trigger = lastModalTriggerRef.current;
+    if (trigger && typeof window !== 'undefined') {
+      window.requestAnimationFrame(() => {
+        if (trigger.isConnected) {
+          trigger.focus();
+        }
+      });
+    }
+  }, []);
 
   useEffect(() => {
     saveProgress(progress);
@@ -119,13 +149,96 @@ export function App() {
   }, [mode, academyView, activeTrack]);
 
   useEffect(() => {
+    if (!modalOpen) {
+      return;
+    }
+    modalCloseBtnRef.current?.focus();
+
+    const onModalKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab' || !modalDialogRef.current) {
+        return;
+      }
+      const focusable = Array.from(
+        modalDialogRef.current.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      );
+      if (focusable.length === 0) {
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener('keydown', onModalKeyDown);
+    return () => document.removeEventListener('keydown', onModalKeyDown);
+  }, [modalOpen]);
+
+  useEffect(() => {
+    const wasOpen = prevMobileNavOpenRef.current;
+    prevMobileNavOpenRef.current = mobileNavOpen;
+
+    if (!mobileNavOpen) {
+      if (wasOpen && !modalOpen && mobileMenuBtnRef.current?.isConnected) {
+        window.requestAnimationFrame(() => mobileMenuBtnRef.current?.focus());
+      }
+      return;
+    }
+
+    const focusSelector =
+      'button:not([disabled]), summary, [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    const firstSidebarItem = sidebarRef.current?.querySelector<HTMLElement>(focusSelector);
+    firstSidebarItem?.focus();
+
+    const onDrawerKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab' || !sidebarRef.current) {
+        return;
+      }
+      const focusable = Array.from(
+        sidebarRef.current.querySelectorAll<HTMLElement>(focusSelector),
+      ).filter((el) => el.offsetParent !== null);
+      if (mobileMenuBtnRef.current && mobileMenuBtnRef.current.offsetParent !== null) {
+        focusable.unshift(mobileMenuBtnRef.current);
+      }
+      if (focusable.length === 0) {
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener('keydown', onDrawerKeyDown);
+    return () => document.removeEventListener('keydown', onDrawerKeyDown);
+  }, [mobileNavOpen, modalOpen]);
+
+  useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey) {
         return;
       }
-      if (event.key === 'Escape' && modalOpen) {
-        setModalOpen(false);
-        return;
+      if (event.key === 'Escape') {
+        if (modalOpen) {
+          closeProgressModal();
+          return;
+        }
+        if (mobileNavOpen) {
+          setMobileNavOpen(false);
+          return;
+        }
       }
       const target = event.target as HTMLElement | null;
       if (
@@ -147,7 +260,7 @@ export function App() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [modalOpen, mode]);
+  }, [modalOpen, mobileNavOpen, mode, closeProgressModal]);
 
   const handleCompleteActivity = useCallback((activityId: string) => {
     setProgress((prev) => {
@@ -205,6 +318,7 @@ export function App() {
   const handleOpenChapter = useCallback((chapterId: string) => {
     setMode('academy');
     setAcademyView({ kind: 'chapter', chapterId });
+    setMobileNavOpen(false);
     setProgress((prev) => ({
       ...prev,
       lastChapterId: chapterId,
@@ -215,11 +329,13 @@ export function App() {
   const handleOpenCapstone = useCallback((capstoneId?: string) => {
     setMode('academy');
     setAcademyView({ kind: 'capstone', capstoneId });
+    setMobileNavOpen(false);
   }, []);
 
   const handleBackToRoadmap = useCallback(() => {
     setMode('academy');
     setAcademyView({ kind: 'roadmap' });
+    setMobileNavOpen(false);
   }, []);
 
   const handleOpenSandbox = useCallback((track?: TrackId) => {
@@ -227,11 +343,13 @@ export function App() {
       setActiveTrack(track);
     }
     setMode('sandbox');
+    setMobileNavOpen(false);
   }, []);
 
   const handleJumpToTrack = useCallback((trackId: TrackId) => {
     setActiveTrack(trackId);
     setMode('sandbox');
+    setMobileNavOpen(false);
   }, []);
 
   const handlePassQuiz = useCallback((chapterId: string, score: number, total: number) => {
@@ -350,6 +468,23 @@ export function App() {
     };
   }, [mode, activeLab, academyView, activeChapterEntry]);
 
+  const quietProgressSummary = hasCurriculumChapters
+    ? `${completedChaptersCount}/${ALL_CHAPTERS.length} Ch · ${passedCapstonesCount}/${CAPSTONES.length} Cap · ${stats.drillsSolvedCount}/${CHAOS_DRILLS.length} Drills`
+    : `${stats.drillsSolvedCount}/${CHAOS_DRILLS.length} Drills · ${stats.masteredCardsCount}/${visibleFlashcards.length || FLASHCARDS.length} Cards`;
+
+  const quietProgressTitle = `${stats.activitiesCount}/${TOTAL_LAB_ACTIVITIES} lab activities | ${stats.masteredCardsCount}/${visibleFlashcards.length || FLASHCARDS.length} flashcards mastered`;
+
+  const showTopbar =
+    mode === 'sandbox' ||
+    academyView.kind === 'chapter' ||
+    academyView.kind === 'capstone' ||
+    focusMode;
+
+  const isViewingLastChapter =
+    academyView.kind === 'chapter' &&
+    lastChapterEntry !== undefined &&
+    academyView.chapterId === lastChapterEntry.chapter.id;
+
   const handleCopyJson = async () => {
     try {
       if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
@@ -415,7 +550,49 @@ export function App() {
 
   return (
     <div className={`app-shell ${focusMode ? 'focus-mode' : ''}`}>
-      <aside className="sidebar" aria-label="Primary Navigation">
+      <div className="mobile-nav-bar">
+        <div className="mobile-brand">
+          <div className="brand-mark brand-mark-sm" aria-hidden="true">
+            B
+          </div>
+          <span className="brand-title">Beelzebub</span>
+        </div>
+        <span className="mobile-nav-progress mono" title={quietProgressTitle}>
+          {hasCurriculumChapters
+            ? `${completedChaptersCount}/${ALL_CHAPTERS.length} Ch`
+            : `${stats.drillsSolvedCount}/${CHAOS_DRILLS.length} Drills`}
+        </span>
+        <div className="row" style={{ gap: 8 }}>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={openProgressModal}>
+            Progress JSON
+          </button>
+          <button
+            ref={mobileMenuBtnRef}
+            type="button"
+            className="btn btn-secondary btn-sm"
+            aria-expanded={mobileNavOpen}
+            aria-controls="primary-sidebar"
+            onClick={() => setMobileNavOpen((prev) => !prev)}
+          >
+            {mobileNavOpen ? 'Close' : 'Menu'}
+          </button>
+        </div>
+      </div>
+
+      {mobileNavOpen && (
+        <div
+          className="mobile-drawer-backdrop"
+          aria-hidden="true"
+          onClick={() => setMobileNavOpen(false)}
+        />
+      )}
+
+      <aside
+        ref={sidebarRef}
+        id="primary-sidebar"
+        className={`sidebar ${mobileNavOpen ? 'mobile-open' : ''}`}
+        aria-label="Primary Navigation"
+      >
         <div className="brand">
           <div className="brand-mark" aria-hidden="true">
             B
@@ -433,7 +610,10 @@ export function App() {
             role="tab"
             aria-selected={mode === 'academy'}
             className={`pill ${mode === 'academy' ? 'active' : ''}`}
-            onClick={() => setMode('academy')}
+            onClick={() => {
+              setMode('academy');
+              setMobileNavOpen(false);
+            }}
           >
             Academy Roadmap
           </button>
@@ -442,7 +622,10 @@ export function App() {
             role="tab"
             aria-selected={mode === 'sandbox'}
             className={`pill ${mode === 'sandbox' ? 'active' : ''}`}
-            onClick={() => setMode('sandbox')}
+            onClick={() => {
+              setMode('sandbox');
+              setMobileNavOpen(false);
+            }}
           >
             Free Sandbox
           </button>
@@ -462,11 +645,11 @@ export function App() {
                   <span className="nav-item-title">Roadmap Overview</span>
                   <span className="nav-item-subtitle">
                     {hasCurriculumChapters
-                      ? `${completedChaptersCount}/${ALL_CHAPTERS.length} chapters cleared`
+                      ? 'Guided 8-Act learning path'
                       : 'Curriculum stub ready'}
                   </span>
                 </span>
-                <span className="kbd-chip">8 Acts</span>
+                <span className="nav-meta-tag">8 Acts</span>
               </button>
 
               <button
@@ -486,18 +669,13 @@ export function App() {
                     Local bare-remote sim &amp; AI grader reports
                   </span>
                 </span>
-                <span className="kbd-chip">PR</span>
+                <span className="nav-meta-tag">PR</span>
               </button>
 
-              {lastChapterEntry && (
+              {lastChapterEntry && !isViewingLastChapter && (
                 <button
                   type="button"
-                  className={`nav-item ${
-                    academyView.kind === 'chapter' &&
-                    academyView.chapterId === lastChapterEntry.chapter.id
-                      ? 'active'
-                      : ''
-                  }`}
+                  className="nav-item"
                   onClick={() => handleOpenChapter(lastChapterEntry.chapter.id)}
                 >
                   <span className="nav-item-main">
@@ -506,7 +684,7 @@ export function App() {
                       {lastChapterEntry.chapter.number} {lastChapterEntry.chapter.title}
                     </span>
                   </span>
-                  <span className="kbd-chip">Go</span>
+                  <span className="nav-meta-tag">Go</span>
                 </button>
               )}
 
@@ -524,7 +702,7 @@ export function App() {
                   </span>
                   <span className="nav-item-subtitle">SM-2 active-recall flashcards</span>
                 </span>
-                <span className="kbd-chip">6</span>
+                <span className="nav-meta-tag">Lab 6</span>
               </button>
             </nav>
 
@@ -532,7 +710,7 @@ export function App() {
               <details className="sidebar-acts-drawer">
                 <summary className="sidebar-acts-summary">
                   <span>Jump to Unit (0-7)</span>
-                  <span className="kbd-chip">{CURRICULUM_ACTS.length}</span>
+                  <span className="nav-meta-tag">{CURRICULUM_ACTS.length}</span>
                 </summary>
                 <nav className="nav-list sidebar-acts-list" aria-label="Curriculum Acts">
                   {CURRICULUM_ACTS.map((act) => {
@@ -570,7 +748,7 @@ export function App() {
                             {completedInAct}/{act.chapters.length} chapters
                           </span>
                         </span>
-                        <span className="kbd-chip">U{act.number}</span>
+                        <span className="nav-meta-tag">U{act.number}</span>
                       </button>
                     );
                   })}
@@ -592,7 +770,10 @@ export function App() {
                     type="button"
                     className={`nav-item ${isActive ? 'active' : ''}`}
                     style={style}
-                    onClick={() => setActiveTrack(lab.id)}
+                    onClick={() => {
+                      setActiveTrack(lab.id);
+                      setMobileNavOpen(false);
+                    }}
                     aria-current={isActive ? 'page' : undefined}
                   >
                     <span className="nav-item-main">
@@ -613,78 +794,164 @@ export function App() {
         )}
 
         <div className="sidebar-footer">
-          <div className="row-wrap">
-            <span className="badge badge-ok">Offline Engine</span>
-            <span className="badge">{stats.reviewedCardsCount} cards seen</span>
-            {hasCurriculumChapters && (
-              <span className="badge">
-                {completedChaptersCount}/{ALL_CHAPTERS.length} chapters
-              </span>
-            )}
+          <div className="sidebar-status-line mono" title={quietProgressTitle}>
+            {quietProgressSummary}
           </div>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => {
-              setModalNotice(null);
-              setConfirmReset(false);
-              setModalOpen(true);
-            }}
-          >
-            Progress JSON / Reset
-          </button>
-        </div>
-      </aside>
-
-      <div className="main-area">
-        <header className="topbar">
-          <div className="row-wrap" style={{ gap: 12 }}>
+          <div className="sidebar-footer-actions">
             <button
               type="button"
-              className="btn btn-secondary btn-sm"
+              className="btn btn-secondary btn-sm desktop-focus-btn"
               aria-pressed={focusMode}
               onClick={() => setFocusMode((prev) => !prev)}
             >
               {focusMode ? 'Show Sidebar' : 'Focus Mode'}
             </button>
-            <div className="topbar-title-group">
-              <h1 className="topbar-title">{topbarMeta.title}</h1>
-              {topbarMeta.subtitle && <p className="topbar-subtitle">{topbarMeta.subtitle}</p>}
-            </div>
-          </div>
-
-          <div className="topbar-actions">
-            {hasCurriculumChapters && (
-              <span className="badge mono">
-                {completedChaptersCount}/{ALL_CHAPTERS.length} Ch
-              </span>
-            )}
-            <span className="badge mono">
-              {passedCapstonesCount}/{CAPSTONES.length} Cap
-            </span>
-            <span className="badge mono">
-              {stats.drillsSolvedCount}/{CHAOS_DRILLS.length} Drills
-            </span>
-            <span
-              className="badge mono"
-              title={`${stats.activitiesCount}/${TOTAL_LAB_ACTIVITIES} lab activities | ${stats.masteredCardsCount}/${visibleFlashcards.length || FLASHCARDS.length} flashcards mastered`}
-            >
-              {stats.masteredCardsCount}/{visibleFlashcards.length || FLASHCARDS.length} Cards
-            </span>
-
             <button
               type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => {
-                setModalNotice(null);
-                setConfirmReset(false);
-                setModalOpen(true);
-              }}
+              className="btn btn-secondary btn-sm desktop-backup-btn"
+              onClick={openProgressModal}
             >
               Progress JSON
             </button>
           </div>
-        </header>
+        </div>
+      </aside>
+
+      <div className="main-area">
+        {showTopbar &&
+          (mode === 'academy' && academyView.kind === 'chapter' && activeChapterEntry ? (
+            <header className="topbar topbar-minimal">
+              <div className="row-wrap" style={{ gap: 10 }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={handleBackToRoadmap}
+                >
+                  <ArrowLeftIcon />
+                  <span>Roadmap</span>
+                </button>
+                <span className="topbar-sep" aria-hidden="true">
+                  /
+                </span>
+                <span className="topbar-breadcrumb">
+                  Unit {activeChapterEntry.act.number}: {activeChapterEntry.act.title}
+                </span>
+              </div>
+              {focusMode && (
+                <div className="topbar-actions">
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm desktop-backup-btn"
+                    onClick={openProgressModal}
+                  >
+                    Progress JSON
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm desktop-focus-btn"
+                    aria-pressed={true}
+                    onClick={() => setFocusMode(false)}
+                  >
+                    Show Sidebar
+                  </button>
+                </div>
+              )}
+            </header>
+          ) : mode === 'academy' && academyView.kind === 'capstone' ? (
+            <header className="topbar topbar-minimal">
+              <div className="row-wrap" style={{ gap: 10 }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={handleBackToRoadmap}
+                >
+                  <ArrowLeftIcon />
+                  <span>Roadmap</span>
+                </button>
+                <span className="topbar-sep" aria-hidden="true">
+                  /
+                </span>
+                <span className="topbar-breadcrumb">Capstone Hub</span>
+              </div>
+              {focusMode && (
+                <div className="topbar-actions">
+                  <span className="topbar-progress-line mono" title={quietProgressTitle}>
+                    {quietProgressSummary}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm desktop-backup-btn"
+                    onClick={openProgressModal}
+                  >
+                    Progress JSON
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm desktop-focus-btn"
+                    aria-pressed={true}
+                    onClick={() => setFocusMode(false)}
+                  >
+                    Show Sidebar
+                  </button>
+                </div>
+              )}
+            </header>
+          ) : mode === 'academy' && academyView.kind === 'roadmap' && focusMode ? (
+            <header className="topbar topbar-minimal">
+              <div className="row-wrap" style={{ gap: 10 }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm desktop-focus-btn"
+                  aria-pressed={true}
+                  onClick={() => setFocusMode(false)}
+                >
+                  Show Sidebar
+                </button>
+                <span className="topbar-breadcrumb">Academy Roadmap</span>
+              </div>
+              <div className="topbar-actions">
+                <span className="topbar-progress-line mono" title={quietProgressTitle}>
+                  {quietProgressSummary}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm desktop-backup-btn"
+                  onClick={openProgressModal}
+                >
+                  Progress JSON
+                </button>
+              </div>
+            </header>
+          ) : (
+            <header className="topbar topbar-minimal">
+              <div className="topbar-title-group">
+                <h1 className="topbar-title">{topbarMeta.title}</h1>
+                {topbarMeta.subtitle && <p className="topbar-subtitle">{topbarMeta.subtitle}</p>}
+              </div>
+              {focusMode && (
+                <div className="topbar-actions">
+                  <span className="topbar-progress-line mono" title={quietProgressTitle}>
+                    {quietProgressSummary}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm desktop-backup-btn"
+                    onClick={openProgressModal}
+                  >
+                    Progress JSON
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm desktop-focus-btn"
+                    aria-pressed={true}
+                    onClick={() => setFocusMode(false)}
+                  >
+                    Show Sidebar
+                  </button>
+                </div>
+              )}
+            </header>
+          ))}
 
         <main className="content-container">
           {mode === 'academy' ? (
@@ -738,9 +1005,6 @@ export function App() {
                 chapter={activeChapterEntry.chapter}
                 allActs={CURRICULUM_ACTS}
                 progress={progress}
-                focusMode={focusMode}
-                onToggleFocusMode={() => setFocusMode((prev) => !prev)}
-                onBackToRoadmap={handleBackToRoadmap}
                 onSelectChapter={handleOpenChapter}
                 onOpenCapstone={handleOpenCapstone}
                 onPassQuiz={handlePassQuiz}
@@ -825,9 +1089,9 @@ export function App() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="progress-modal-title"
-          onClick={() => setModalOpen(false)}
+          onClick={closeProgressModal}
         >
-          <div className="modal-dialog" onClick={(e) => e.stopPropagation()}>
+          <div ref={modalDialogRef} className="modal-dialog" onClick={(e) => e.stopPropagation()}>
             <div className="panel-header">
               <div>
                 <h2 id="progress-modal-title" className="panel-title">
@@ -839,16 +1103,22 @@ export function App() {
                 </p>
               </div>
               <button
+                ref={modalCloseBtnRef}
                 type="button"
                 className="btn btn-secondary btn-sm"
-                onClick={() => setModalOpen(false)}
+                onClick={closeProgressModal}
               >
-                Close (Esc)
+                <span>Close</span>
+                <span className="kbd-chip">Esc</span>
               </button>
             </div>
 
             {modalNotice && (
-              <div className={`callout ${modalNotice.kind === 'ok' ? 'callout-ok' : 'callout-err'}`}>
+              <div
+                role={modalNotice.kind === 'err' ? 'alert' : 'status'}
+                aria-live={modalNotice.kind === 'err' ? 'assertive' : 'polite'}
+                className={`callout ${modalNotice.kind === 'ok' ? 'callout-ok' : 'callout-err'}`}
+              >
                 {modalNotice.text}
               </div>
             )}

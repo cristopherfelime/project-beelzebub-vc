@@ -1,4 +1,10 @@
-import { useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import {
+  ArrowRightIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronUpIcon,
+} from './UiIcons';
 import type {
   ActDefinition,
   CapstoneDefinition,
@@ -37,14 +43,18 @@ const PROFESSION_LABELS: Record<ProfessionTag, string> = {
 const PATH_OFFSETS = [0, -72, -104, -52, 46, 98, 52, 0];
 const STAGE_CENTER_X = 280;
 
+function formatCountLabel(count: number, singular: string, plural = `${singular}s`): string {
+  return `${count} ${count === 1 ? singular : plural}`;
+}
+
 function formatCapstoneModeBadge(mode: CapstoneDefinition['mode']): string {
   switch (mode) {
     case 'solo':
-      return '[SOLO]';
+      return 'Solo';
     case 'collab-1':
-      return '[1 AI TEAMMATE]';
+      return '1 AI Teammate';
     case 'collab-2':
-      return '[2 AI TEAMMATES]';
+      return '2 AI Teammates';
   }
 }
 
@@ -152,18 +162,27 @@ export function RoadmapView({
   const [selectedCapstoneId, setSelectedCapstoneId] = useState<string | null>(null);
   const [openGuidebookActId, setOpenGuidebookActId] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!selectedChapterId && !selectedCapstoneId) {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setSelectedChapterId(null);
+        setSelectedCapstoneId(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedChapterId, selectedCapstoneId]);
+
   const completedChapterSet = useMemo(
     () => new Set(progress.completedChapters),
     [progress.completedChapters],
   );
 
   const allChapters = useMemo(() => acts.flatMap((act) => act.chapters), [acts]);
-  const totalChapters = allChapters.length;
   const completedChaptersCount = allChapters.filter((ch) => completedChapterSet.has(ch.id)).length;
-  const passedCapstonesCount = capstones.filter(
-    (cap) => progress.capstoneGrades[cap.id]?.passed === true,
-  ).length;
-  const solvedDrillsCount = Object.keys(progress.solvedDrills).length;
 
   const nextActiveChapter = useMemo(
     () => allChapters.find((ch) => !completedChapterSet.has(ch.id)) ?? allChapters[0],
@@ -215,27 +234,13 @@ export function RoadmapView({
     <div className="stack">
       <section className="roadmap-hero" aria-label="Continue Learning">
         <div className="roadmap-hero-main">
-          <div className="row-wrap">
-            <span className="roadmap-hero-kicker">
-              {progress.lastChapterId && completedChaptersCount > 0
-                ? 'CONTINUE WHERE YOU LEFT OFF'
-                : 'BEELZEBUB ENGINEERING ACADEMY'}
-            </span>
-            <span className="badge mono">
-              {completedChaptersCount}/{totalChapters} Chapters
-            </span>
-            <span className="badge mono">
-              {passedCapstonesCount}/{capstones.length} Capstones
-            </span>
-            <span className="badge mono">{solvedDrillsCount} Drills</span>
-          </div>
           {resumeChapter ? (
             <>
               <h2 style={{ margin: 0, fontSize: 19, fontWeight: 800 }}>
-                {resumeChapter.number} - {resumeChapter.title}
+                {resumeChapter.number}: {resumeChapter.title}
               </h2>
               <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: 13 }}>
-                {resumeAct ? `Unit ${resumeAct.number}: ${resumeAct.title}` : 'Curriculum'} | ~
+                {resumeAct ? `Unit ${resumeAct.number}: ${resumeAct.title}` : 'Curriculum'} · ~
                 {resumeChapter.estimatedMinutes} min
               </p>
             </>
@@ -259,10 +264,13 @@ export function RoadmapView({
               className="btn btn-primary"
               onClick={() => onOpenChapter(resumeChapter.id)}
             >
-              {completedChaptersCount > 0 ||
-              (progress.lastChapterId && resumeChapter.id === progress.lastChapterId)
-                ? `Resume ${resumeChapter.number} ->`
-                : `Start ${resumeChapter.number} ->`}
+              <span>
+                {completedChaptersCount > 0 ||
+                (progress.lastChapterId && resumeChapter.id === progress.lastChapterId)
+                  ? `Resume ${resumeChapter.number}`
+                  : `Start ${resumeChapter.number}`}
+              </span>
+              <ArrowRightIcon />
             </button>
           )}
         </div>
@@ -296,7 +304,8 @@ export function RoadmapView({
           aria-expanded={filtersExpanded}
           onClick={() => setFiltersExpanded((prev) => !prev)}
         >
-          Filter Track: {activeFilterLabel} {filtersExpanded ? '[-]' : '[+]'}
+          <span>Filter Track: {activeFilterLabel}</span>
+          {filtersExpanded ? <ChevronUpIcon /> : <ChevronDownIcon />}
         </button>
       </div>
 
@@ -317,11 +326,17 @@ export function RoadmapView({
       )}
 
       {filteredActs.length === 0 ? (
-        <div className="panel">
-          <p className="panel-subtitle">
-            No units matched filter &ldquo;{professionFilter}&rdquo;. Switch back to All Tracks to
-            view the full roadmap.
+        <div className="panel row-wrap" style={{ justifyContent: 'space-between' }}>
+          <p className="panel-subtitle" style={{ margin: 0 }}>
+            No units matched filter &ldquo;{activeFilterLabel}&rdquo;.
           </p>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => setProfessionFilter('all')}
+          >
+            Reset to All Tracks
+          </button>
         </div>
       ) : layoutMode === 'grid' ? (
         <div className="act-timeline">
@@ -370,7 +385,7 @@ export function RoadmapView({
                         onClick={() => onOpenChapter(ch.id)}
                       >
                         <div className="chapter-tile-head">
-                          <span className="kbd-chip">{ch.number}</span>
+                          <span className="chapter-num-tag mono">{ch.number}</span>
                           <div className="row-wrap">
                             {quiz && (
                               <span className="badge badge-accent">
@@ -378,7 +393,14 @@ export function RoadmapView({
                               </span>
                             )}
                             <span className={`badge ${isDone ? 'badge-ok' : ''}`}>
-                              {isDone ? '[DONE]' : '[OPEN]'}
+                              {isDone ? (
+                                <>
+                                  <CheckIcon size={12} />
+                                  <span>Done</span>
+                                </>
+                              ) : (
+                                'Open'
+                              )}
                             </span>
                           </div>
                         </div>
@@ -411,12 +433,19 @@ export function RoadmapView({
                           <span
                             className={`badge ${capstoneGrade.passed ? 'badge-ok' : 'badge-warn'}`}
                           >
-                            {capstoneGrade.passed
-                              ? `[PASS ${capstoneGrade.totalScore}/${capstoneGrade.maxScore}]`
-                              : `[NEEDS REVISION ${capstoneGrade.totalScore}/${capstoneGrade.maxScore}]`}
+                            {capstoneGrade.passed ? (
+                              <>
+                                <CheckIcon size={12} />
+                                <span>
+                                  Pass {capstoneGrade.totalScore}/{capstoneGrade.maxScore}
+                                </span>
+                              </>
+                            ) : (
+                              `Needs Revision ${capstoneGrade.totalScore}/${capstoneGrade.maxScore}`
+                            )}
                           </span>
                         ) : (
-                          <span className="badge">[NOT GRADED]</span>
+                          <span className="badge">Not Graded</span>
                         )}
                       </div>
                       <strong style={{ fontSize: 13.5 }}>
@@ -429,7 +458,8 @@ export function RoadmapView({
                       className="btn btn-secondary btn-sm"
                       onClick={() => onOpenCapstone(capstone.id)}
                     >
-                      Open Capstone -&gt;
+                      <span>Open Capstone</span>
+                      <ArrowRightIcon />
                     </button>
                   </div>
                 )}
@@ -451,9 +481,10 @@ export function RoadmapView({
                 <header className="unit-banner">
                   <div className="unit-banner-main">
                     <div className="row-wrap">
+                      <span className="unit-accent-dot" aria-hidden="true" />
                       <span className="unit-kicker">UNIT {act.number}</span>
-                      <span className="unit-progress-pill">
-                        {actDoneCount}/{act.chapters.length} Cleared
+                      <span className="unit-progress-text">
+                        {actDoneCount}/{act.chapters.length} cleared
                       </span>
                       {act.professions.slice(0, 4).map((prof) => (
                         <span key={prof} className="unit-prof-chip">
@@ -534,6 +565,7 @@ export function RoadmapView({
 
                             <button
                               type="button"
+                              data-impeccable-ignore="hard-offset-shadow"
                               className={`duo-node-btn duo-node-${nodeState} ${
                                 isPopoverOpen ? 'selected' : ''
                               }`}
@@ -574,7 +606,7 @@ export function RoadmapView({
                               <div className="duo-popover-head">
                                 <div>
                                   <div className="row-wrap">
-                                    <span className="kbd-chip">{ch.number}</span>
+                                    <span className="chapter-num-tag mono">{ch.number}</span>
                                     <span className="badge">~{ch.estimatedMinutes} min</span>
                                     {ch.professions.slice(0, 3).map((prof) => (
                                       <span key={prof} className="badge">
@@ -603,9 +635,13 @@ export function RoadmapView({
                               </div>
 
                               <div className="row-wrap" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                                <span>{ch.sections.length} study sections</span>
-                                <span>| {ch.visuals.length} animated/formula visual(s)</span>
-                                <span>| {ch.unlocksFlashcardIds.length} flashcards unlocked</span>
+                                <span>{formatCountLabel(ch.sections.length, 'study section')}</span>
+                                <span>
+                                  &middot; {formatCountLabel(ch.visuals.length, 'animated/formula visual')}
+                                </span>
+                                <span>
+                                  &middot; {formatCountLabel(ch.unlocksFlashcardIds.length, 'flashcard unlocked', 'flashcards unlocked')}
+                                </span>
                               </div>
 
                               <div className="row-wrap">
@@ -614,7 +650,10 @@ export function RoadmapView({
                                   className="btn btn-primary"
                                   onClick={() => onOpenChapter(ch.id)}
                                 >
-                                  {isDone ? 'Review Chapter Material ->' : 'Open Chapter Study Material ->'}
+                                  <span>
+                                    {isDone ? 'Review Chapter Material' : 'Open Chapter Study Material'}
+                                  </span>
+                                  <ArrowRightIcon />
                                 </button>
                                 {ch.relatedLabTrack && (
                                   <button
@@ -657,6 +696,7 @@ export function RoadmapView({
                         <div className="duo-node-anchor">
                           <button
                             type="button"
+                            data-impeccable-ignore="hard-offset-shadow"
                             className={`duo-node-btn duo-node-capstone ${
                               capstoneGrade?.passed ? 'duo-node-completed' : ''
                             } ${selectedCapstoneId === capstone.id ? 'selected' : ''}`}
@@ -733,7 +773,8 @@ export function RoadmapView({
                                 className="btn btn-primary"
                                 onClick={() => onOpenCapstone(capstone.id)}
                               >
-                                Open Capstone &amp; AI Grader -&gt;
+                                <span>Open Capstone &amp; AI Grader</span>
+                                <ArrowRightIcon />
                               </button>
                             </div>
                           </div>
