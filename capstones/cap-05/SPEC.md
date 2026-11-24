@@ -7,27 +7,30 @@
 
 ## Mission Overview
 
-Ship a production-hardened FastAPI + ONNX model-serving system into Kubernetes & Cloud Run manifests across a choreographed **3-person team simulation** (`Jeremie`, `Ezra Sim` as Feature Dev, `Jasmin Reviewer` as Strict SRE Reviewer)—and survive an intentional broken canary deployment on `main` using **forward-only `git revert -m 1`**, a reviewed **hotfix PR**, an **annotated SemVer release tag (`v1.0.1`)**, and a **blameless postmortem**.
+Ship a production-hardened FastAPI + ONNX model-serving system into Kubernetes & Cloud Run manifests across a choreographed **multi-agent team simulation** (default 3-person cast: `Jeremie`, `Ezra Sim` as Feature Dev, `Jasmin Reviewer` as Strict SRE Reviewer, customizable via `--teammates` / `--member`)—and survive an intentional broken canary deployment on `main` using **forward-only `git revert -m 1`**, a reviewed **hotfix PR**, an **annotated SemVer release tag (`v1.0.1`)**, and a **blameless postmortem**.
 
 ---
 
 ## Provision the Offline 2-Teammate Git Simulation
 
 ```bash
-python3 capstones/tools/setup_team_sim.py --capstone cap-05 --out ~/beelzebub-capstones/cap-05 --teammates 2
+python3 capstones/tools/setup_team_sim.py --capstone cap-05 --out ~/beelzebub-capstones/cap-05 --teammates 2 --seed-datasets --strict-hooks
 ```
 
 Provisioned workspaces under `~/beelzebub-capstones/cap-05`:
-- `origin.git/` — bare central remote with `hooks/pre-receive` blocking direct pushes to `main`
-- `workspace-you/` — `Jeremie <jeremie@sim.local>` (Tech Lead / On-Call Incident Commander)
-- `workspace-teammate/` — `Ezra Sim <ezra@sim.local>` (Feature Dev)
-- `workspace-reviewer/` — `Jasmin Reviewer <jasmin@sim.local>` (Strict SRE Reviewer)
-- `PR_BOARD.md` — shared offline pull-request review & incident board
+- `origin.git/` — bare central remote with `hooks/pre-receive` blocking direct pushes to `main` (and force-pushes/deletes/secrets with `--strict-hooks`)
+- `workspace-you/` — `Jeremie <jeremie@sim.local>` (Tech Lead / On-Call Incident Commander, containing tracked `PR_BOARD.md` and `data/` drift CSVs when `--seed-datasets` is passed)
+- `workspace-teammate/` — `Ezra Sim <ezra@sim.local>` (Feature Dev, or custom `--member` #1)
+- `workspace-reviewer/` — `Jasmin Reviewer <jasmin@sim.local>` (Strict SRE Reviewer, or custom `--member` #2)
 
-Optional scaffold inside `workspace-you/`:
+Primary standalone Python 3.12 setup inside `workspace-you/` (100% offline-ready):
 ```bash
-asmodeus new cap-05-k8s-ml-ops --flavor python-hex
+cd ~/beelzebub-capstones/cap-05/workspace-you
+uv init --python 3.12
+uv add fastapi uvicorn onnxruntime prometheus-client pydantic
+uv add --dev pytest httpx pyyaml
 ```
+*(Optional external tooling: if you separately have `asmodeus` installed, you may scaffold with `asmodeus new cap-05-k8s-ml-ops --flavor python-hex`.)*
 
 ---
 
@@ -74,34 +77,57 @@ asmodeus new cap-05-k8s-ml-ops --flavor python-hex
 - Include `deploy/scorer.service` demonstrating `StartLimitIntervalSec`, `StartLimitBurst`, `MemoryHigh`, `MemoryMax`, and positive `OOMScoreAdjust=+500` for 1 GB `e2-micro` safety.
 
 ### 3. Kubernetes (`k8s/`) & Cloud Run (`cloudrun/`) Manifests
-- `k8s/deployment.yaml` sets `resources.requests` (`cpu`, `memory`) and `resources.limits.memory` safely above measured peak RSS (for example `512Mi` request / `1Gi` limit — NOT `128Mi` that causes `OOMKilled` Exit 137), and omits tight `limits.cpu` to prevent 100ms CFS worker stalls.
-- Defines `startupProbe`, `readinessProbe` (`/ready`), and `livenessProbe` (`/live`).
+- `k8s/deployment.yaml` sets `spec.selector`, `spec.template.metadata.labels`, `resources.requests` (`cpu`, `memory`), and `resources.limits.memory >= 256Mi` safely above measured peak RSS (for example `512Mi` request / `1Gi` limit) to avoid Linux `OOMKilled` Exit 137, while omitting tight `limits.cpu` to prevent 100ms CFS worker stalls.
+- Defines `startupProbe`, `readinessProbe` (`/ready`), `livenessProbe` (`/live`), and `lifecycle.preStop` graceful connection-drain hook (`exec: command: ["sh", "-c", "sleep 2"]` or HTTP drain) so rolling updates drain in-flight HTTP requests before `SIGTERM`.
 - `k8s/hpa.yaml` scales `minReplicas >= 2` up to `maxReplicas` using `averageUtilization: 65` backed by `requests.cpu`.
-- `cloudrun/service.yaml` configures `autoscaling.knative.dev/minScale: "0"` so zero traffic incurs $0 compute spend.
+- `cloudrun/service.yaml` configures `autoscaling.knative.dev/minScale: "0"`, `run.googleapis.com/cpu-throttling: "true"`, and `run.googleapis.com/ingress: "all"` so zero traffic incurs $0 compute and $0 LB spend.
+- Bundled drift verification fixtures live at `capstones/datasets/cap-05/baseline_features.csv` and `drifted_features.csv` (deterministic `compute_psi > 0.25` + feature nulls).
 
 ---
 
 ## Mandatory Canary Outage & Safe Git Recovery Choreography
 
-Follow [TEAMMATE_PROMPT.md](./TEAMMATE_PROMPT.md) strictly so the Git history in `origin.git` captures authentic multi-author release operations:
+Follow [TEAMMATE_PROMPT.md](./TEAMMATE_PROMPT.md) strictly so the Git history in `origin.git` captures authentic multi-author release operations (planted defect specifics live only inside `TEAMMATE_PROMPT.md` so you triage the outage authentically):
 
-1. **Initial Feature PRs -> Tag `v1.0.0`**: Land initial API + Dockerfile + K8s manifests across `Jeremie` (`workspace-you`) and `Ezra Sim` (`workspace-teammate`), reviewed by `Jasmin Reviewer` (`workspace-reviewer`), merged `--no-ff`, and tagged `v1.0.0`.
-2. **Intentional Broken Canary (`feat/canary-v2-broken`)**: `Ezra Sim` introduces a canary Deployment manifest omitting `readinessProbe` and setting `limits.memory: 128Mi` (simulating Exit 137 + 502 outage) and merges `--no-ff` onto `main` as `v1.1.0-canary`.
-3. **Incident Triage & Safe `git revert -m 1`**: `Jasmin Reviewer` logs the staging outage on `PR_BOARD.md`. `Jeremie` NEVER runs `git reset --hard` or force-pushes `main`! Instead, create a rollback branch (`revert/canary-rollback`), run `git revert -m 1 --no-commit <bad-merge-sha>`, commit with Conventional prefix `revert(canary): rollback broken canary manifest (#3)`, get `Jasmin Reviewer` approval, and merge `--no-ff` onto `main`.
-4. **Hotfix PR + `POSTMORTEM.md` + `v1.0.1` Annotated Tag**: Open `hotfix/canary-probes-memory`, restore `readinessProbe`/`startupProbe` + `1Gi` memory limit, add regression test in `tests/test_k8s_manifests.py` that catches `<256Mi` limits or missing `readinessProbe`, author `POSTMORTEM.md`, merge `--no-ff` onto `main`, and push annotated SemVer tag:
+1. **Initial Feature PRs -> Tag `v1.0.0`**: Land initial API + Dockerfile + K8s manifests across your team roster, review on tracked `PR_BOARD.md`, merge `--no-ff`, and tag `v1.0.0`.
+2. **Canary Incident Drill (`feat/canary-v2-broken`)**: Your teammate agent runs Phase B from `TEAMMATE_PROMPT.md`, introducing a realistic production canary regression onto `main`.
+3. **Incident Triage & Safe `git revert -m 1`**: Inspect the failing canary diff, runtime service behavior, and `PR_BOARD.md` alerts. You MUST NEVER run `git reset --hard` or force-push `main`! Instead, create a rollback branch (`revert/canary-rollback`), run `git revert -m 1 --no-commit <bad-merge-sha>`, commit with Conventional prefix `revert(canary): rollback broken canary manifest (#3)`, get reviewer approval in `PR_BOARD.md`, and merge `--no-ff` onto `main`.
+4. **Hotfix PR + `POSTMORTEM.md` + `v1.0.1` Annotated Tag**: Open `hotfix/canary-remediation`, remediate all root causes, add automated regression checks in `tests/test_k8s_manifests.py`, author `POSTMORTEM.md`, merge `--no-ff` onto `main`, and push annotated SemVer tag:
    ```bash
-   git tag -a v1.0.1 -m "release(v1.0.1): restore readinessProbe and 1Gi memory limit"
+   git tag -a v1.0.1 -m "release(v1.0.1): remediate canary regression and add manifest guardrails"
    git push origin v1.0.1
    ```
 
 ---
 
+## Local Offline Container & Manifest Verification ($0 Local Track)
+
+Copy `capstones/cap-05/docker-compose.yml` and `capstones/cap-05/prometheus.yml` into `workspace-you/` (or adapt them to your build context) to verify multi-stage container serving, `/ready` health gating, and `/metrics` scraping locally without cloud spend:
+
+```bash
+docker compose up --build -d
+curl -i http://127.0.0.1:8000/live
+curl -i http://127.0.0.1:8000/ready
+curl -s http://127.0.0.1:8000/metrics | head -n 25
+# Inspect Prometheus targets at http://127.0.0.1:9090/targets
+docker compose down --volumes
+```
+
+Validate Kubernetes manifest schema locally offline (no live cluster required):
+
+```bash
+kubectl apply --dry-run=client -f k8s/
+```
+
+---
+
 ## Deterministic Git Hygiene Audit Command
 
-Run against the central bare remote (`origin.git`) before grading:
+Run against the central bare remote (`origin.git`) and run the Capstone verifier against `workspace-you/` before grading:
 
 ```bash
 python3 capstones/tools/git_audit.py ~/beelzebub-capstones/cap-05/origin.git --json --require-tag --require-revert --max-direct-main 2 > GIT_AUDIT.json
+python3 capstones/tools/verify_capstone.py --capstone cap-05 --repo ~/beelzebub-capstones/cap-05/workspace-you --json --out VERIFY_REPORT.json
 ```
 
 All policy checks MUST pass:

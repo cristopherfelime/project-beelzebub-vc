@@ -1,32 +1,39 @@
-[
-  {
-    "id": "medallion-lazy-pipeline",
-    "label": "Bronze-Silver-Gold Lazy Pushdown Pipeline",
-    "maxScore": 25,
-    "description": "Uses Polars LazyFrame (`scan_parquet`/`scan_ndjson`) and DuckDB vectorized SQL with projection/predicate pushdown (no eager pre-filter `.collect()`), writing Parquet Bronze/Silver and Hive-partitioned Gold outputs."
-  },
-  {
-    "id": "scd2-idempotency",
-    "label": "SCD Type 2 History & True Replay Idempotency",
-    "maxScore": 25,
-    "description": "Tracks `valid_from`, `valid_to`, `is_current`, and content `row_hash` across entity updates; repeated runs or correction backfills converge deterministically without duplicates or `DO NOTHING` starvation."
-  },
-  {
-    "id": "dq-assertions-tests",
-    "label": "Data Quality Assertions & Offline Pytest Suite",
-    "maxScore": 20,
-    "description": "Enforces schema, non-null PK, exact monetary `Decimal`/minor-unit, single-active-SCD2-row invariants, quarantine routing, and passes `pytest` offline."
-  },
-  {
-    "id": "storage-sql-diagnostics",
-    "label": "Execution Plan, Partitioning & Cost Guardrails",
-    "maxScore": 15,
-    "description": "Includes DuckDB/Polars `EXPLAIN` partition-pruning evidence and (when optional BigQuery/GCS SQL is present) strict `PARTITION BY`, `CLUSTER BY`, `require_partition_filter = true`, and `--dry_run` / `maximum_bytes_billed` guards."
-  },
-  {
-    "id": "git-hygiene-audit",
-    "label": "Solo Git Hygiene & `git_audit.py` Pass",
-    "maxScore": 15,
-    "description": "Conventional Commits on feature branches merged `--no-ff`, annotated release tag, ignored data/Parquet/venv artifacts, zero secrets, and `audit_passed: true`."
-  }
-]
+{
+  "capstoneId": "cap-01",
+  "title": "Idempotent DuckDB + Polars Medallion SCD-2 Lakehouse",
+  "mode": "solo",
+  "maxScore": 100,
+  "passingScore": 80,
+  "criteria": [
+    {
+      "id": "medallion-lazy-pipeline",
+      "label": "Bronze-Silver-Gold Lazy Pushdown Pipeline",
+      "maxScore": 25,
+      "description": "Uses Polars LazyFrame (`scan_parquet`/`scan_ndjson`) and DuckDB vectorized SQL with projection/predicate pushdown (no eager pre-filter `.collect()`), writing Parquet Bronze/Silver and Hive-partitioned Gold outputs."
+    },
+    {
+      "id": "scd2-idempotency",
+      "label": "SCD Type 2 History & True Replay Idempotency",
+      "maxScore": 25,
+      "description": "Tracks `valid_from`, `valid_to`, `is_current`, and content `row_hash` across entity updates; repeated runs or correction backfills converge deterministically without duplicates or `DO NOTHING` starvation."
+    },
+    {
+      "id": "dq-assertions-tests",
+      "label": "Data Quality Assertions & Offline Pytest Suite",
+      "maxScore": 20,
+      "description": "Enforces schema, non-null PK, exact monetary `Decimal`/minor-unit, single-active-SCD2-row invariants, quarantine routing, and passes `pytest` offline."
+    },
+    {
+      "id": "storage-sql-diagnostics",
+      "label": "Execution Plan, Partitioning & Cost Guardrails",
+      "maxScore": 15,
+      "description": "Includes DuckDB/Polars `EXPLAIN` partition-pruning evidence and (when optional BigQuery/GCS SQL is present) strict `PARTITION BY`, `CLUSTER BY`, `require_partition_filter = true`, and `--dry_run` / `maximum_bytes_billed` guards."
+    },
+    {
+      "id": "git-hygiene-audit",
+      "label": "Solo Git Hygiene & `git_audit.py` Pass",
+      "maxScore": 15,
+      "description": "Conventional Commits on feature branches merged `--no-ff`, annotated release tag, ignored data/Parquet/venv artifacts, zero secrets, and `audit_passed: true`."
+    }
+  ]
+}

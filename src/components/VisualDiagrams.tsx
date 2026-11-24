@@ -1,9 +1,32 @@
-import { useEffect, useId, useMemo, useState } from 'react';
+import { Suspense, lazy, useEffect, useId, useMemo, useState } from 'react';
 import { AlertTriangleIcon, ArrowRightIcon, CheckIcon } from './UiIcons';
-import type { FlowEdge, FlowNode, FlowStep, FormulaId, VisualSpec } from '../curriculum/types';
-import { calcShardingReplicationSizing } from '../engines/formulaEngine';
-import { GitCloudLab } from '../labs/GitCloudLab';
-import type { TrackId } from '../types/sandbox';
+import { InlineText } from './InlineText';
+import type {
+  EmbeddedSimId,
+  FlowEdge,
+  FlowNode,
+  FlowStep,
+  FormulaId,
+  VisualSpec,
+} from '../curriculum/types';
+import {
+  DEFAULT_RRF_CANDIDATES,
+  calcBigQueryScanCost,
+  calcK8sPodSizing,
+  calcKvCacheMemory,
+  calcLittlesLawQueue,
+  calcPrThresholdMatrix,
+  calcRrfHybridFusion,
+  calcShardingReplicationSizing,
+  calcSparkShuffleSkew,
+  calcStorageIoScan,
+  type KvCacheInput,
+} from '../engines/formulaEngine';
+import type { GcpBudgetMode, TrackId } from '../types/sandbox';
+
+const GitCloudLab = lazy(() =>
+  import('../labs/GitCloudLab').then((m) => ({ default: m.GitCloudLab })),
+);
 import {
   ARCH_NODE_META,
   ArchNodeGlyph,
@@ -15,6 +38,33 @@ import {
 export type AnimatedFlowVisualSpec = Extract<VisualSpec, { kind: 'animated-flow' }>;
 export type FormulaVisualSpec = Extract<VisualSpec, { kind: 'formula-explorer' }>;
 export type EmbeddedSimVisualSpec = Extract<VisualSpec, { kind: 'embedded-sim' }>;
+
+export interface VisualJumpTarget {
+  tab?: string;
+  drillId?: string;
+  simId?: EmbeddedSimId;
+}
+
+const EMBEDDED_SIM_TARGET_TAB: Record<EmbeddedSimId, string> = {
+  'git-dag': 'git',
+  'gcp-blueprint': 'gcp',
+  'gcp-net-iam': 'net-iam',
+  'de-kafka': 'kafka',
+  'de-dns': 'dns',
+  'de-airflow-flink': 'airflow-flink',
+  'de-lakehouse': 'lakehouse',
+  'mlops-vram': 'vram',
+  'mlops-rag': 'rag',
+  'mlops-manglish': 'eval-pit',
+  'mlops-ab-cuped': 'ab-cuped',
+  'mlops-drift-slo': 'drift-slo',
+  'mlops-rag-eval': 'rag-eval',
+  'rust-ownership': 'rust',
+  'go-concurrency': 'go',
+  'spark-dag': 'spark',
+  'scala-types': 'scala',
+  'dist-systems': 'theory',
+};
 
 interface NodeBox {
   node: FlowNode;
@@ -149,7 +199,8 @@ function buildEdgePath(
     };
   }
 
-  const offsetShift = (pairOffsetIndex % 2 === 0 ? 1 : -1) * Math.floor((pairOffsetIndex + 1) / 2) * 14;
+  const offsetShift =
+    (pairOffsetIndex % 2 === 0 ? 1 : -1) * Math.floor((pairOffsetIndex + 1) / 2) * 14;
 
   if (from.laneIndex === to.laneIndex) {
     if (to.col > from.col) {
@@ -362,7 +413,15 @@ export function AnimatedFlowDiagram({ spec }: { spec: AnimatedFlowVisualSpec }) 
         const geom = buildEdgePath(fromBox, toBox, seenCount);
         return { edge, idx, geom };
       })
-      .filter((item): item is { edge: FlowEdge; idx: number; geom: { d: string; labelX: number; labelY: number } } => item !== null);
+      .filter(
+        (
+          item,
+        ): item is {
+          edge: FlowEdge;
+          idx: number;
+          geom: { d: string; labelX: number; labelY: number };
+        } => item !== null,
+      );
   }, [spec.edges, layout.boxes]);
 
   const selectedNode = useMemo(() => {
@@ -380,7 +439,9 @@ export function AnimatedFlowDiagram({ spec }: { spec: AnimatedFlowVisualSpec }) 
       <div className="visual-card-head">
         <div>
           <h2 className="panel-title">{spec.title}</h2>
-          <p className="panel-subtitle">{spec.subtitle}</p>
+          <p className="panel-subtitle">
+            <InlineText text={spec.subtitle} />
+          </p>
         </div>
         <span className="badge badge-accent">
           Step {totalSteps > 0 ? Math.min(stepIndex + 1, totalSteps) : 1}/{Math.max(1, totalSteps)}
@@ -622,7 +683,10 @@ export function AnimatedFlowDiagram({ spec }: { spec: AnimatedFlowVisualSpec }) 
                 );
                 const clampedY = Math.max(12, Math.min(layout.svgHeight - 12, geom.labelY));
                 return (
-                  <g key={`lbl-${edge.from}-${edge.to}-${idx}`} transform={`translate(${clampedX}, ${clampedY})`}>
+                  <g
+                    key={`lbl-${edge.from}-${edge.to}-${idx}`}
+                    transform={`translate(${clampedX}, ${clampedY})`}
+                  >
                     <rect
                       x={-pillWidth / 2}
                       y={-10}
@@ -652,7 +716,7 @@ export function AnimatedFlowDiagram({ spec }: { spec: AnimatedFlowVisualSpec }) 
         </div>
 
         {visibleLegendKinds.length > 0 && (
-          <div className="visual-legend" aria-label="Architecture Symbol Legend">
+          <div className="visual-legend" role="group" aria-label="Architecture Symbol Legend">
             {visibleLegendKinds.map((item) => (
               <span key={item.kind} className="visual-legend-item">
                 <svg width="15" height="15" viewBox="-9 -9 18 18" aria-hidden="true">
@@ -709,7 +773,7 @@ export function AnimatedFlowDiagram({ spec }: { spec: AnimatedFlowVisualSpec }) 
         </button>
 
         {totalSteps > 0 && (
-          <div className="step-dots" aria-label="Flow Steps">
+          <div className="step-dots" role="group" aria-label="Flow Steps">
             {spec.steps.map((step, idx) => {
               const trimmedTitle = step.title.trim();
               const stepAriaLabel = /^step\s+\d+\s*[:.-]/i.test(trimmedTitle)
@@ -777,31 +841,112 @@ export function AnimatedFlowDiagram({ spec }: { spec: AnimatedFlowVisualSpec }) 
 }
 
 /* ============================================================================
-   Interactive Formula Explorer (All 8 FormulaIds, Pure SVG + Interactive Math)
+   Interactive Formula Explorer (All 9 FormulaIds, Powered by formulaEngine.ts)
    ============================================================================ */
 
-function BigQueryScanCostVisualizer() {
-  const [tableTb, setTableTb] = useState(12);
-  const [queriesPerDay, setQueriesPerDay] = useState(40);
-  const [partitionPct, setPartitionPct] = useState(8);
-  const [clusterPct, setClusterPct] = useState(25);
+function BigQueryScanCostVisualizer({
+  initialBudgetMode,
+  onBudgetModeChange,
+}: {
+  initialBudgetMode?: GcpBudgetMode;
+  onBudgetModeChange?: (mode: GcpBudgetMode) => void;
+}) {
+  const [tableTb, setTableTb] = useState(4);
+  const [queriesPerDay, setQueriesPerDay] = useState(10);
+  const [selectedColumns, setSelectedColumns] = useState(4);
+  const [partitionDaysQueried, setPartitionDaysQueried] = useState(7);
+  const [selectStar, setSelectStar] = useState(false);
+  const [partitionFilterApplied, setPartitionFilterApplied] = useState(true);
+  const [creditBudgetUsd, setCreditBudgetUsd] = useState<10 | 300>(
+    initialBudgetMode === 'trial-300-onetime' ? 300 : 10,
+  );
 
-  const naiveMonthlyTib = tableTb * queriesPerDay * 30;
-  const optMonthlyTib = naiveMonthlyTib * (partitionPct / 100) * (clusterPct / 100);
-  const billable = (tib: number) => Math.max(0, tib - 1) * 6.25;
-  const naiveCost = billable(naiveMonthlyTib);
-  const optCost = billable(optMonthlyTib);
-  const savingsPct = naiveCost > 0 ? Math.max(0, Math.round(((naiveCost - optCost) / naiveCost) * 100)) : 0;
-  const burnPctOf300 = Math.min(100, Math.round((optCost / 300) * 100));
-  const runwayDays = optCost > 0 ? Math.round((300 / optCost) * 30) : 999;
+  useEffect(() => {
+    if (initialBudgetMode) {
+      setCreditBudgetUsd(initialBudgetMode === 'trial-300-onetime' ? 300 : 10);
+    }
+  }, [initialBudgetMode]);
 
-  const maxTib = Math.max(1, naiveMonthlyTib);
+  const res = useMemo(
+    () =>
+      calcBigQueryScanCost({
+        tableSizeTb: tableTb,
+        totalColumns: 40,
+        selectedColumns,
+        selectStar,
+        partitionDaysTotal: 365,
+        partitionDaysQueried,
+        partitionFilterApplied,
+        queriesPerMonth: queriesPerDay * 30,
+        creditBudgetUsd,
+      }),
+    [
+      tableTb,
+      queriesPerDay,
+      selectedColumns,
+      partitionDaysQueried,
+      selectStar,
+      partitionFilterApplied,
+      creditBudgetUsd,
+    ],
+  );
+
+  const maxTib = Math.max(1, res.unoptimizedMonthlyTb);
   const naiveWidth = 380;
-  const optWidth = Math.max(6, Math.round((optMonthlyTib / maxTib) * 380));
+  const optWidth = Math.max(6, Math.round((res.monthlyScannedTb / maxTib) * 380));
+  const clampedBurnPct = Math.min(100, Math.round(res.budgetBurnPct));
 
   return (
     <div className="formula-layout">
       <div className="formula-controls">
+        <div className="field">
+          <span className="field-label">GCP Credit Guardrail Tier</span>
+          <div className="mode-switch" role="group" aria-label="BigQuery Credit Budget Tier">
+            <button
+              type="button"
+              aria-pressed={creditBudgetUsd === 10}
+              className={`mode-btn ${creditBudgetUsd === 10 ? 'active' : ''}`}
+              onClick={() => {
+                setCreditBudgetUsd(10);
+                onBudgetModeChange?.('gdp-10-monthly');
+              }}
+            >
+              $10/mo GDP
+            </button>
+            <button
+              type="button"
+              aria-pressed={creditBudgetUsd === 300}
+              className={`mode-btn ${creditBudgetUsd === 300 ? 'active' : ''}`}
+              onClick={() => {
+                setCreditBudgetUsd(300);
+                onBudgetModeChange?.('trial-300-onetime');
+              }}
+            >
+              $300 Trial
+            </button>
+          </div>
+        </div>
+        <div className="field">
+          <span className="field-label">Query Anti-Pattern Toggles</span>
+          <div className="row-wrap">
+            <button
+              type="button"
+              className={`pill ${selectStar ? 'active' : ''}`}
+              aria-pressed={selectStar}
+              onClick={() => setSelectStar((prev) => !prev)}
+            >
+              {selectStar ? 'SELECT * (All 40 cols)' : `Projected (${selectedColumns}/40 cols)`}
+            </button>
+            <button
+              type="button"
+              className={`pill ${partitionFilterApplied ? 'active' : ''}`}
+              aria-pressed={partitionFilterApplied}
+              onClick={() => setPartitionFilterApplied((prev) => !prev)}
+            >
+              {partitionFilterApplied ? 'Partition Filter ON' : 'No Partition Filter'}
+            </button>
+          </div>
+        </div>
         <div className="field">
           <label className="field-label" htmlFor="bq-table-tb">
             Table Size: {tableTb} TiB
@@ -818,7 +963,7 @@ function BigQueryScanCostVisualizer() {
         </div>
         <div className="field">
           <label className="field-label" htmlFor="bq-qpd">
-            Analytical Queries / Day: {queriesPerDay}
+            Analytical Queries / Day: {queriesPerDay} ({queriesPerDay * 30}/mo)
           </label>
           <input
             id="bq-qpd"
@@ -832,89 +977,110 @@ function BigQueryScanCostVisualizer() {
           />
         </div>
         <div className="field">
-          <label className="field-label" htmlFor="bq-part-pct">
-            Partition Window Scanned: {partitionPct}%
+          <label className="field-label" htmlFor="bq-cols">
+            Columns Selected: {selectStar ? '40 (SELECT *)' : `${selectedColumns} / 40`}
           </label>
           <input
-            id="bq-part-pct"
+            id="bq-cols"
             className="slider"
             type="range"
             min={1}
-            max={100}
-            value={partitionPct}
-            onChange={(e) => setPartitionPct(Number(e.target.value))}
+            max={40}
+            value={selectedColumns}
+            disabled={selectStar}
+            onChange={(e) => setSelectedColumns(Number(e.target.value))}
           />
         </div>
         <div className="field">
-          <label className="field-label" htmlFor="bq-clust-pct">
-            Clustering Key Selectivity: {clusterPct}%
+          <label className="field-label" htmlFor="bq-part-days">
+            Partition Days Queried: {partitionFilterApplied ? `${partitionDaysQueried} / 365d` : '365 / 365d'}
           </label>
           <input
-            id="bq-clust-pct"
+            id="bq-part-days"
             className="slider"
             type="range"
-            min={5}
-            max={100}
-            step={5}
-            value={clusterPct}
-            onChange={(e) => setClusterPct(Number(e.target.value))}
+            min={1}
+            max={365}
+            value={partitionDaysQueried}
+            disabled={!partitionFilterApplied}
+            onChange={(e) => setPartitionDaysQueried(Number(e.target.value))}
           />
         </div>
       </div>
 
       <div className="formula-svg-box">
-        <svg viewBox="0 0 560 215" role="img" aria-label="BigQuery Full Scan versus Partitioned and Clustered cost comparison">
+        <svg
+          viewBox="0 0 560 215"
+          role="img"
+          aria-label="BigQuery Full Scan versus Partitioned and Column-Pruned cost comparison"
+        >
           <text x="16" y="24" fill="#eef2f8" fontSize="13" fontWeight="700">
-            Monthly BigQuery Scan Volume ($6.25/TiB after 1 TiB Free Tier)
+            Monthly BigQuery Scan Volume ($6.25/TiB after {res.freeTierTb} TiB Free Tier)
           </text>
 
           <text x="16" y="56" fill="#fca5a5" fontSize="11.5" fontWeight="600">
-            SELECT * Full Scan ({naiveMonthlyTib.toFixed(1)} TiB/mo)
+            SELECT * Full Scan ({res.unoptimizedMonthlyTb.toFixed(1)} TiB/mo)
           </text>
           <rect x="16" y="64" width="380" height="24" rx="5" fill="#1e293b" />
-          <rect x="16" y="64" width={naiveWidth} height="24" rx="5" fill="#ef4444" className="svg-bar-transition" />
+          <rect
+            x="16"
+            y="64"
+            width={naiveWidth}
+            height="24"
+            rx="5"
+            fill="#ef4444"
+            className="svg-bar-transition"
+          />
           <text x="406" y="80" fill="#fecaca" fontSize="12" fontFamily="ui-monospace, monospace" fontWeight="700">
-            ${naiveCost.toFixed(0)}/mo
+            ${res.unoptimizedMonthlyCostUsd.toFixed(0)}/mo
           </text>
 
           <text x="16" y="114" fill="#bbf7d0" fontSize="11.5" fontWeight="600">
-            Partitioned + Clustered ({optMonthlyTib.toFixed(1)} TiB/mo)
+            Active Query Plan ({res.monthlyScannedTb.toFixed(1)} TiB/mo, {res.billableTb.toFixed(1)} TiB billable)
           </text>
           <rect x="16" y="122" width="380" height="24" rx="5" fill="#1e293b" />
-          <rect x="16" y="122" width={optWidth} height="24" rx="5" fill="#22c55e" className="svg-bar-transition" />
+          <rect
+            x="16"
+            y="122"
+            width={optWidth}
+            height="24"
+            rx="5"
+            fill={res.budgetBurnPct > 100 ? '#eab308' : '#22c55e'}
+            className="svg-bar-transition"
+          />
           <text x="406" y="138" fill="#bbf7d0" fontSize="12" fontFamily="ui-monospace, monospace" fontWeight="700">
-            ${optCost.toFixed(0)}/mo
+            ${res.monthlyCostUsd.toFixed(2)}/mo
           </text>
 
           <text x="16" y="174" fill="#b6c2d6" fontSize="11.5" fontWeight="600">
-            $300 GCP Free-Trial Credit Monthly Burn ({burnPctOf300}% of $300 cap)
+            ${res.creditBudgetUsd} {res.creditBudgetUsd === 10 ? 'GDP Monthly' : 'Trial'} Budget Burn ({res.budgetBurnPct.toFixed(1)}%)
           </text>
           <rect x="16" y="182" width="380" height="16" rx="8" fill="#111827" stroke="#394863" />
           <rect
             x="16"
             y="182"
-            width={Math.max(4, Math.round((burnPctOf300 / 100) * 380))}
+            width={Math.max(4, Math.round((clampedBurnPct / 100) * 380))}
             height="16"
             rx="8"
-            fill={burnPctOf300 >= 90 ? '#ef4444' : burnPctOf300 >= 50 ? '#eab308' : '#38bdf8'}
+            fill={res.budgetBurnPct >= 90 ? '#ef4444' : res.budgetBurnPct >= 50 ? '#eab308' : '#38bdf8'}
           />
           <text x="406" y="194" fill="#e2e8f0" fontSize="11.5" fontFamily="ui-monospace, monospace">
-            {runwayDays >= 999 ? 'Within 1 TiB Free' : `${runwayDays}d runway`}
+            {res.creditRunwayDays === null ? 'Within 1 TiB Free' : `${res.creditRunwayDays}d runway`}
           </text>
         </svg>
 
         <div className="formula-metrics">
           <div className="metric-card">
-            <span className="metric-value">{savingsPct}%</span>
-            <span className="metric-label">Cost Reduction</span>
+            <span className="metric-value">{res.savingsPct.toFixed(1)}%</span>
+            <span className="metric-label">Scan Reduction</span>
           </div>
           <div className="metric-card">
-            <span className="metric-value">${optCost.toFixed(0)}</span>
-            <span className="metric-label">Optimized / Month</span>
+            <span className="metric-value">{res.budgetBurnPct.toFixed(1)}%</span>
+            <span className="metric-label">Of ${res.creditBudgetUsd} Budget</span>
           </div>
           <div className="metric-card">
-            <span className="metric-value">${naiveCost.toFixed(0)}</span>
-            <span className="metric-label">Naive Scan / Month</span>
+            <span className="metric-value">${res.monthlyCostUsd.toFixed(2)}</span>
+            <span className="metric-label">Active / Month</span>
           </div>
         </div>
       </div>
@@ -922,67 +1088,144 @@ function BigQueryScanCostVisualizer() {
   );
 }
 
+interface KvPresetModel {
+  id: 'qwen-7b' | 'llama-8b' | 'qwen-14b' | 'llama-70b';
+  label: string;
+  layers: number;
+  queryHeads: number;
+  kvHeads: number;
+  headDim: number;
+  weightsByPrecisionGb: Record<'FP16' | 'INT8' | 'Q4_K_M', number>;
+}
+
+const KV_MODEL_PRESETS: KvPresetModel[] = [
+  {
+    id: 'qwen-7b',
+    label: 'Qwen2.5 7B (GQA 4)',
+    layers: 28,
+    queryHeads: 28,
+    kvHeads: 4,
+    headDim: 128,
+    weightsByPrecisionGb: { FP16: 15.2, INT8: 8.1, Q4_K_M: 4.7 },
+  },
+  {
+    id: 'llama-8b',
+    label: 'Llama-3 8B (GQA 8)',
+    layers: 32,
+    queryHeads: 32,
+    kvHeads: 8,
+    headDim: 128,
+    weightsByPrecisionGb: { FP16: 16.0, INT8: 8.5, Q4_K_M: 4.9 },
+  },
+  {
+    id: 'qwen-14b',
+    label: 'Qwen2.5 14B (GQA 8)',
+    layers: 48,
+    queryHeads: 40,
+    kvHeads: 8,
+    headDim: 128,
+    weightsByPrecisionGb: { FP16: 29.4, INT8: 15.4, Q4_K_M: 9.0 },
+  },
+  {
+    id: 'llama-70b',
+    label: 'Llama-3 70B (GQA 8)',
+    layers: 80,
+    queryHeads: 64,
+    kvHeads: 8,
+    headDim: 128,
+    weightsByPrecisionGb: { FP16: 140.0, INT8: 72.0, Q4_K_M: 41.0 },
+  },
+];
+
 function KvCacheMemoryVisualizer() {
-  const [paramsB, setParamsB] = useState(8);
+  const [presetId, setPresetId] = useState<KvPresetModel['id']>('llama-8b');
   const [precision, setPrecision] = useState<'FP16' | 'INT8' | 'Q4_K_M'>('Q4_K_M');
+  const [kvDtypeBytes, setKvDtypeBytes] = useState<1 | 2>(2);
   const [contextLen, setContextLen] = useState(8192);
   const [batchSize, setBatchSize] = useState(2);
 
-  const bytesPerParam = precision === 'FP16' ? 2.0 : precision === 'INT8' ? 1.05 : 0.58;
-  const weightsGb = Number((paramsB * bytesPerParam).toFixed(2));
-  const kvCacheGb = Number(((paramsB / 7) * 0.00013 * contextLen * batchSize).toFixed(2));
-  const overheadGb = Number((0.65 + 0.14 * batchSize + (contextLen / 32768) * 0.85).toFixed(2));
-  const totalGb = Number((weightsGb + kvCacheGb + overheadGb).toFixed(2));
+  const preset = KV_MODEL_PRESETS.find((p) => p.id === presetId) ?? KV_MODEL_PRESETS[1];
+  const modelWeightsGb = preset.weightsByPrecisionGb[precision];
 
-  const maxScaleGb = Math.max(32, Math.ceil(totalGb * 1.15));
+  const res = useMemo(() => {
+    const kvInput: KvCacheInput & { queryHeads?: number } = {
+      layers: preset.layers,
+      kvHeads: preset.kvHeads,
+      queryHeads: preset.queryHeads,
+      headDim: preset.headDim,
+      contextLength: contextLen,
+      batchSize,
+      kvDtypeBytes,
+      targetGpuVramGb: 24,
+      modelWeightsGb,
+    };
+    return calcKvCacheMemory(kvInput);
+  }, [preset, contextLen, batchSize, kvDtypeBytes, modelWeightsGb]);
+
+  const maxScaleGb = Math.max(32, Math.ceil(res.totalVramGb * 1.15));
   const barX = 18;
   const barW = 500;
   const toPx = (gb: number) => Math.round((gb / maxScaleGb) * barW);
-  const wPx = toPx(weightsGb);
-  const kvPx = toPx(kvCacheGb);
-  const ohPx = Math.max(4, toPx(overheadGb));
+  const wPx = toPx(res.modelWeightsGb);
+  const kvPx = toPx(res.totalKvGb);
+  const ohPx = Math.max(4, toPx(res.cudaOverheadGb));
   const rtxPx = barX + toPx(8);
   const l4Px = barX + toPx(24);
-
-  const fits4070 = totalGb <= 8;
-  const fitsL4 = totalGb <= 24;
 
   return (
     <div className="formula-layout">
       <div className="formula-controls">
         <div className="field">
-          <span className="field-label">Model Parameters</span>
-          <div className="row-wrap">
-            {[3, 7, 8, 14, 32, 70].map((size) => (
+          <span className="field-label">Transformer Architecture Preset</span>
+          <div className="row-wrap" role="group" aria-label="Transformer Architecture Preset">
+            {KV_MODEL_PRESETS.map((item) => (
               <button
-                key={size}
+                key={item.id}
                 type="button"
-                className={`pill ${paramsB === size ? 'active' : ''}`}
-                onClick={() => setParamsB(size)}
+                aria-pressed={presetId === item.id}
+                className={`pill ${presetId === item.id ? 'active' : ''}`}
+                onClick={() => setPresetId(item.id)}
               >
-                {size}B
+                {item.label}
               </button>
             ))}
           </div>
         </div>
         <div className="field">
-          <span className="field-label">Weight Precision</span>
-          <div className="row-wrap">
+          <span className="field-label">Weight Precision &amp; KV Cache Dtype</span>
+          <div className="row-wrap" role="group" aria-label="Weight Precision and KV Cache Dtype">
             {(['FP16', 'INT8', 'Q4_K_M'] as const).map((prec) => (
               <button
                 key={prec}
                 type="button"
+                aria-pressed={precision === prec}
                 className={`pill ${precision === prec ? 'active' : ''}`}
                 onClick={() => setPrecision(prec)}
               >
                 {prec}
               </button>
             ))}
+            <button
+              type="button"
+              aria-pressed={kvDtypeBytes === 2}
+              className={`pill ${kvDtypeBytes === 2 ? 'active' : ''}`}
+              onClick={() => setKvDtypeBytes(2)}
+            >
+              KV FP16 (2B)
+            </button>
+            <button
+              type="button"
+              aria-pressed={kvDtypeBytes === 1}
+              className={`pill ${kvDtypeBytes === 1 ? 'active' : ''}`}
+              onClick={() => setKvDtypeBytes(1)}
+            >
+              KV FP8 (1B)
+            </button>
           </div>
         </div>
         <div className="field">
           <label className="field-label" htmlFor="kv-ctx">
-            Context Window: {contextLen.toLocaleString()} tokens
+            Context Window: {contextLen.toLocaleString()} tokens ({res.kvPerSequenceMb} MiB/seq)
           </label>
           <input
             id="kv-ctx"
@@ -1012,9 +1255,13 @@ function KvCacheMemoryVisualizer() {
       </div>
 
       <div className="formula-svg-box">
-        <svg viewBox="0 0 560 195" role="img" aria-label="Model Weights plus KV Cache VRAM Footprint versus 8GB RTX 4070 and 24GB L4">
+        <svg
+          viewBox="0 0 560 195"
+          role="img"
+          aria-label="Model Weights plus exact GQA KV Cache VRAM Footprint versus 8 GiB RTX 4070 and 24 GiB L4"
+        >
           <text x="18" y="24" fill="#eef2f8" fontSize="13" fontWeight="700">
-            Total VRAM Footprint: {totalGb.toFixed(2)} GB (Scale 0-{maxScaleGb} GB)
+            Total VRAM: {res.totalVramGb.toFixed(2)} GiB (2 x {preset.layers}L x {preset.kvHeads}kv / {preset.queryHeads}q x {preset.headDim}d)
           </text>
 
           <rect x={barX} y="66" width={barW} height="38" rx="6" fill="#111827" stroke="#283246" />
@@ -1022,7 +1269,7 @@ function KvCacheMemoryVisualizer() {
           <rect x={barX + wPx} y="66" width={kvPx} height="38" fill="#f97316" />
           <rect x={barX + wPx + kvPx} y="66" width={ohPx} height="38" rx="3" fill="#a855f7" />
 
-          {/* 8GB RTX 4070 ceiling */}
+          {/* 8 GiB RTX 4070 ceiling */}
           <line x1={rtxPx} y1="42" x2={rtxPx} y2="128" stroke="#eab308" strokeWidth="2" strokeDasharray="4 3" />
           <text
             x={Math.max(50, Math.min(510, rtxPx))}
@@ -1032,10 +1279,10 @@ function KvCacheMemoryVisualizer() {
             fontSize="10.5"
             fontFamily="ui-monospace, monospace"
           >
-            8GB RTX 4070
+            8 GiB RTX 4070
           </text>
 
-          {/* 24GB Vertex L4 ceiling */}
+          {/* 24 GiB Vertex L4 ceiling */}
           <line x1={l4Px} y1="42" x2={l4Px} y2="128" stroke="#22c55e" strokeWidth="2" strokeDasharray="4 3" />
           <text
             x={Math.max(54, Math.min(506, l4Px))}
@@ -1045,36 +1292,42 @@ function KvCacheMemoryVisualizer() {
             fontSize="10.5"
             fontFamily="ui-monospace, monospace"
           >
-            24GB Vertex L4
+            24 GiB Vertex L4
           </text>
 
           {/* Legend */}
           <rect x="18" y="148" width="12" height="12" rx="3" fill="#38bdf8" />
           <text x="36" y="158" fill="#cbd5e1" fontSize="11.5">
-            Weights: {weightsGb} GB
+            Weights: {res.modelWeightsGb} GiB
           </text>
 
           <rect x="175" y="148" width="12" height="12" rx="3" fill="#f97316" />
           <text x="193" y="158" fill="#cbd5e1" fontSize="11.5">
-            KV Cache: {kvCacheGb} GB
+            KV Cache: {res.totalKvGb} GiB
           </text>
 
           <rect x="342" y="148" width="12" height="12" rx="3" fill="#a855f7" />
           <text x="360" y="158" fill="#cbd5e1" fontSize="11.5">
-            CUDA/Act: {overheadGb} GB
+            CUDA Overhead: {res.cudaOverheadGb} GiB
           </text>
         </svg>
 
         <div className="row-wrap">
-          <span className={`badge ${fits4070 ? 'badge-ok' : 'badge-err'}`}>
-            <span>RTX 4070 (8 GB):</span>
-            {fits4070 ? <CheckIcon size={12} /> : <AlertTriangleIcon size={12} />}
-            <span>{fits4070 ? 'Fits' : 'OOM'}</span>
+          <span className={`badge ${res.fitsRtx4070_8Gb ? 'badge-ok' : 'badge-err'}`}>
+            <span>RTX 4070 (8 GiB):</span>
+            {res.fitsRtx4070_8Gb ? <CheckIcon size={12} /> : <AlertTriangleIcon size={12} />}
+            <span>{res.fitsRtx4070_8Gb ? 'Fits' : 'OOM'}</span>
           </span>
-          <span className={`badge ${fitsL4 ? 'badge-ok' : 'badge-err'}`}>
-            <span>Vertex AI L4 (24 GB):</span>
-            {fitsL4 ? <CheckIcon size={12} /> : <AlertTriangleIcon size={12} />}
-            <span>{fitsL4 ? 'Fits' : 'OOM'}</span>
+          <span className={`badge ${res.fitsVertexL4_24Gb ? 'badge-ok' : 'badge-err'}`}>
+            <span>Vertex AI L4 (24 GiB):</span>
+            {res.fitsVertexL4_24Gb ? <CheckIcon size={12} /> : <AlertTriangleIcon size={12} />}
+            <span>{res.fitsVertexL4_24Gb ? 'Fits' : 'OOM'}</span>
+          </span>
+          <span className="badge badge-accent">
+            GQA + KV Savings vs MHA: {res.gqaSavingsPct}%
+          </span>
+          <span className="badge">
+            Max Seqs on L4: {res.maxSequencesInTargetGpu}
           </span>
         </div>
       </div>
@@ -1083,16 +1336,21 @@ function KvCacheMemoryVisualizer() {
 }
 
 function LittlesLawQueueVisualizer() {
-  const [arrivalRps, setArrivalRps] = useState(140);
-  const [capacityRps, setCapacityRps] = useState(200);
+  const [arrivalRatePerSec, setArrivalRatePerSec] = useState(140);
+  const [serviceTimeMs, setServiceTimeMs] = useState(25);
+  const [workerCount, setWorkerCount] = useState(5);
   const [batchSize, setBatchSize] = useState(4);
 
-  const rho = Math.min(0.98, arrivalRps / Math.max(1, capacityRps));
-  const baseServiceMs = 1000 / Math.max(1, capacityRps) * 3.5;
-  const queueDelayMs = baseServiceMs * (rho / Math.max(0.02, 1 - rho));
-  const batchWaitMs = batchSize > 1 ? ((batchSize - 1) / (2 * Math.max(1, arrivalRps))) * 1000 : 0;
-  const totalWaitMs = baseServiceMs + queueDelayMs + batchWaitMs;
-  const queueDepthL = (arrivalRps * totalWaitMs) / 1000;
+  const res = useMemo(
+    () =>
+      calcLittlesLawQueue({
+        arrivalRatePerSec,
+        serviceTimeMs,
+        workerCount,
+        microBatchSize: batchSize,
+      }),
+    [arrivalRatePerSec, serviceTimeMs, workerCount, batchSize],
+  );
 
   const plotLeft = 48;
   const plotRight = 532;
@@ -1100,20 +1358,33 @@ function LittlesLawQueueVisualizer() {
   const plotBottom = 176;
   const plotW = plotRight - plotLeft;
   const plotH = plotBottom - plotTop;
-  const maxLatencyChart = 280;
+  const maxLatencyChart = Math.max(280, Math.round(serviceTimeMs * 10));
 
-  const curvePoints: string[] = [];
-  for (let i = 2; i <= 96; i += 2) {
-    const r = i / 100;
-    const ms = Math.min(maxLatencyChart, baseServiceMs + baseServiceMs * (r / (1 - r)));
-    const x = plotLeft + r * plotW;
-    const y = plotBottom - (ms / maxLatencyChart) * plotH;
-    curvePoints.push(`${x.toFixed(1)},${y.toFixed(1)}`);
-  }
+  const curvePoints = useMemo(() => {
+    const pts: string[] = [];
+    for (let i = 2; i <= 96; i += 2) {
+      const r = i / 100;
+      const sample = calcLittlesLawQueue({
+        arrivalRatePerSec: res.totalCapacityPerSec * r,
+        serviceTimeMs,
+        workerCount,
+        microBatchSize: batchSize,
+      });
+      const ms = Math.min(maxLatencyChart, sample.totalWaitMs ?? maxLatencyChart);
+      const x = plotLeft + r * plotW;
+      const y = plotBottom - (ms / maxLatencyChart) * plotH;
+      pts.push(`${x.toFixed(1)},${y.toFixed(1)}`);
+    }
+    return pts;
+  }, [res.totalCapacityPerSec, serviceTimeMs, workerCount, batchSize, maxLatencyChart, plotW, plotH]);
 
-  const markerX = plotLeft + rho * plotW;
-  const clampedMarkerMs = Math.min(maxLatencyChart, baseServiceMs + queueDelayMs);
-  const markerY = plotBottom - (clampedMarkerMs / maxLatencyChart) * plotH;
+  const clampedRho = Math.min(0.98, res.utilizationRho);
+  const markerX = plotLeft + clampedRho * plotW;
+  const markerWaitMs =
+    res.isUnstable || res.totalWaitMs === null
+      ? maxLatencyChart
+      : Math.min(maxLatencyChart, res.totalWaitMs);
+  const markerY = plotBottom - (markerWaitMs / maxLatencyChart) * plotH;
   const dangerX = plotLeft + 0.8 * plotW;
 
   return (
@@ -1121,7 +1392,7 @@ function LittlesLawQueueVisualizer() {
       <div className="formula-controls">
         <div className="field">
           <label className="field-label" htmlFor="ll-lambda">
-            Arrival Rate (lambda): {arrivalRps} req/s
+            Arrival Rate (lambda): {arrivalRatePerSec} req/s
           </label>
           <input
             id="ll-lambda"
@@ -1130,23 +1401,37 @@ function LittlesLawQueueVisualizer() {
             min={10}
             max={480}
             step={10}
-            value={arrivalRps}
-            onChange={(e) => setArrivalRps(Number(e.target.value))}
+            value={arrivalRatePerSec}
+            onChange={(e) => setArrivalRatePerSec(Number(e.target.value))}
           />
         </div>
         <div className="field">
-          <label className="field-label" htmlFor="ll-mu">
-            Service Capacity (mu): {capacityRps} req/s
+          <label className="field-label" htmlFor="ll-svc">
+            Service Time per Item (W_svc): {serviceTimeMs} ms
           </label>
           <input
-            id="ll-mu"
+            id="ll-svc"
             className="slider"
             type="range"
-            min={50}
-            max={500}
-            step={10}
-            value={capacityRps}
-            onChange={(e) => setCapacityRps(Number(e.target.value))}
+            min={5}
+            max={100}
+            step={5}
+            value={serviceTimeMs}
+            onChange={(e) => setServiceTimeMs(Number(e.target.value))}
+          />
+        </div>
+        <div className="field">
+          <label className="field-label" htmlFor="ll-workers">
+            Consumer Workers: {workerCount} (cap {res.totalCapacityPerSec} req/s)
+          </label>
+          <input
+            id="ll-workers"
+            className="slider"
+            type="range"
+            min={1}
+            max={12}
+            value={workerCount}
+            onChange={(e) => setWorkerCount(Number(e.target.value))}
           />
         </div>
         <div className="field">
@@ -1166,8 +1451,18 @@ function LittlesLawQueueVisualizer() {
       </div>
 
       <div className="formula-svg-box">
-        <svg viewBox="0 0 560 210" role="img" aria-label="M/M/1 queueing latency elbow and Little's Law queue depth">
-          <rect x={dangerX} y={plotTop} width={plotRight - dangerX} height={plotH} fill="rgba(239,68,68,0.12)" />
+        <svg
+          viewBox="0 0 560 210"
+          role="img"
+          aria-label="M/M/1 queueing latency elbow and Little's Law queue depth"
+        >
+          <rect
+            x={dangerX}
+            y={plotTop}
+            width={plotRight - dangerX}
+            height={plotH}
+            fill="rgba(239,68,68,0.12)"
+          />
           <line x1={plotLeft} y1={plotBottom} x2={plotRight} y2={plotBottom} stroke="#475569" strokeWidth="1.2" />
           <line x1={plotLeft} y1={plotTop} x2={plotLeft} y2={plotBottom} stroke="#475569" strokeWidth="1.2" />
 
@@ -1176,35 +1471,48 @@ function LittlesLawQueueVisualizer() {
             80%+ Saturation Elbow
           </text>
 
-          <polyline
-            fill="none"
-            stroke="#38bdf8"
-            strokeWidth="2.6"
-            points={curvePoints.join(' ')}
-          />
+          <polyline fill="none" stroke="#38bdf8" strokeWidth="2.6" points={curvePoints.join(' ')} />
 
           <line x1={markerX} y1={plotTop} x2={markerX} y2={plotBottom} stroke="#f97316" strokeDasharray="3 3" />
-          <circle cx={markerX} cy={markerY} r="6" fill="#f97316" stroke="#0b0e14" strokeWidth="2" />
+          <circle
+            cx={markerX}
+            cy={markerY}
+            r="6"
+            fill={res.isUnstable ? '#ef4444' : '#f97316'}
+            stroke="#0b0e14"
+            strokeWidth="2"
+          />
 
           <text x={plotLeft} y="196" fill="#94a3b8" fontSize="10.5">0% Util</text>
-          <text x={plotRight - 46} y="196" fill="#94a3b8" fontSize="10.5">98% Util</text>
+          <text x={plotRight - 52} y="196" fill="#94a3b8" fontSize="10.5">100% Util</text>
           <text x={plotLeft + 8} y={plotTop + 14} fill="#eef2f8" fontSize="12" fontWeight="700">
-            rho = {(rho * 100).toFixed(0)}% | L = lambda * W = {queueDepthL.toFixed(1)} in-flight
+            rho = {(res.utilizationRho * 100).toFixed(0)}% |{' '}
+            {res.isUnstable || res.wipItemsL === null
+              ? `UNSTABLE (+${res.lagGrowthPerSec}/s lag)`
+              : `L = ${res.wipItemsL.toFixed(1)} in-flight`}
           </text>
         </svg>
 
         <div className="formula-metrics">
           <div className="metric-card">
-            <span className="metric-value">{(rho * 100).toFixed(0)}%</span>
+            <span className="metric-value">{(res.utilizationRho * 100).toFixed(0)}%</span>
             <span className="metric-label">Utilization (rho)</span>
           </div>
           <div className="metric-card">
-            <span className="metric-value">{totalWaitMs.toFixed(1)} ms</span>
-            <span className="metric-label">Mean Wait W (incl. {batchWaitMs.toFixed(1)}ms batch)</span>
+            <span className="metric-value">
+              {res.totalWaitMs === null ? 'Unbounded' : `${res.totalWaitMs.toFixed(1)} ms`}
+            </span>
+            <span className="metric-label">Mean Wait W (incl. {res.batchWaitMs}ms batch)</span>
           </div>
           <div className="metric-card">
-            <span className="metric-value">{queueDepthL.toFixed(1)}</span>
-            <span className="metric-label">Queue Depth (L)</span>
+            <span className="metric-value">
+              {res.wipItemsL === null ? `+${res.lagGrowthPerSec}/s` : res.wipItemsL.toFixed(1)}
+            </span>
+            <span className="metric-label">
+              {res.isUnstable
+                ? `Lag Growth (Need >= ${res.recommendedWorkers} workers)`
+                : 'In-Flight WIP (L)'}
+            </span>
           </div>
         </div>
       </div>
@@ -1214,31 +1522,36 @@ function LittlesLawQueueVisualizer() {
 
 function PrThresholdMatrixVisualizer() {
   const [threshold, setThreshold] = useState(0.5);
-  const [baseRatePct, setBaseRatePct] = useState(2);
+  const [positiveRatePct, setPositiveRatePct] = useState(2);
+  const [fpCostUsd, setFpCostUsd] = useState(5);
+  const [fnCostUsd, setFnCostUsd] = useState(120);
 
-  const total = 10_000;
-  const positives = Math.round((total * baseRatePct) / 100);
-  const negatives = total - positives;
+  const res = useMemo(
+    () =>
+      calcPrThresholdMatrix({
+        totalSamples: 10_000,
+        positiveRatePct,
+        threshold,
+        falsePositiveCostUsd: fpCostUsd,
+        falseNegativeCostUsd: fnCostUsd,
+      }),
+    [positiveRatePct, threshold, fpCostUsd, fnCostUsd],
+  );
 
-  const recallRate = 1 / (1 + Math.exp((threshold - 0.56) * 6.8));
-  const fpr = Math.min(0.6, Math.exp(-threshold * 6.5) * 0.42);
-
-  const tp = Math.min(positives, Math.round(positives * recallRate));
-  const fn = positives - tp;
-  const fp = Math.min(negatives, Math.round(negatives * fpr));
-  const tn = negatives - fp;
-
-  const accuracy = ((tp + tn) / total) * 100;
-  const precision = tp + fp > 0 ? (tp / (tp + fp)) * 100 : 0;
-  const recall = positives > 0 ? (tp / positives) * 100 : 0;
-  const f1 = precision + recall > 0 ? (2 * precision * recall) / (precision + recall) : 0;
-  const accuracyTrap = baseRatePct <= 5 && recall < 40 && accuracy >= 93;
+  const accuracyPct = res.accuracy * 100;
+  const precisionPct = res.precision * 100;
+  const recallPct = res.recall * 100;
+  const f1Pct = res.f1 * 100;
 
   const bars = [
-    { label: 'Accuracy', value: accuracy, color: accuracyTrap ? '#eab308' : '#38bdf8' },
-    { label: 'Precision', value: precision, color: '#a855f7' },
-    { label: 'Recall', value: recall, color: '#22c55e' },
-    { label: 'F1 Score', value: f1, color: '#f97316' },
+    {
+      label: 'Accuracy',
+      value: accuracyPct,
+      color: res.accuracyTrapTriggered ? '#eab308' : '#38bdf8',
+    },
+    { label: 'Precision', value: precisionPct, color: '#a855f7' },
+    { label: 'Recall', value: recallPct, color: '#22c55e' },
+    { label: 'F1 Score', value: f1Pct, color: '#f97316' },
   ];
 
   return (
@@ -1246,7 +1559,7 @@ function PrThresholdMatrixVisualizer() {
       <div className="formula-controls">
         <div className="field">
           <label className="field-label" htmlFor="pr-thresh">
-            Decision Threshold: {threshold.toFixed(2)}
+            Decision Threshold: {res.threshold.toFixed(2)}
           </label>
           <input
             id="pr-thresh"
@@ -1261,7 +1574,7 @@ function PrThresholdMatrixVisualizer() {
         </div>
         <div className="field">
           <label className="field-label" htmlFor="pr-base-rate">
-            Positive Base Rate (Fraud / Defect): {baseRatePct}%
+            Positive Base Rate (Fraud / Defect): {positiveRatePct}%
           </label>
           <input
             id="pr-base-rate"
@@ -1270,26 +1583,57 @@ function PrThresholdMatrixVisualizer() {
             min={0.5}
             max={25}
             step={0.5}
-            value={baseRatePct}
-            onChange={(e) => setBaseRatePct(Number(e.target.value))}
+            value={positiveRatePct}
+            onChange={(e) => setPositiveRatePct(Number(e.target.value))}
           />
+        </div>
+        <div className="grid-2">
+          <div className="field">
+            <label className="field-label" htmlFor="pr-fp-cost">
+              FP Cost: ${fpCostUsd}
+            </label>
+            <input
+              id="pr-fp-cost"
+              className="slider"
+              type="range"
+              min={1}
+              max={50}
+              value={fpCostUsd}
+              onChange={(e) => setFpCostUsd(Number(e.target.value))}
+            />
+          </div>
+          <div className="field">
+            <label className="field-label" htmlFor="pr-fn-cost">
+              FN Cost: ${fnCostUsd}
+            </label>
+            <input
+              id="pr-fn-cost"
+              className="slider"
+              type="range"
+              min={10}
+              max={500}
+              step={10}
+              value={fnCostUsd}
+              onChange={(e) => setFnCostUsd(Number(e.target.value))}
+            />
+          </div>
         </div>
 
         <div className="confusion-grid">
           <div className="slot-box free">
-            <strong>TP: {tp}</strong>
+            <strong>TP: {res.tp}</strong>
             <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>Caught positives</div>
           </div>
           <div className="slot-box occupied">
-            <strong>FP: {fp}</strong>
+            <strong>FP: {res.fp}</strong>
             <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>False alarms</div>
           </div>
           <div className="slot-box" style={{ borderColor: 'var(--warn)', background: 'var(--warn-soft)' }}>
-            <strong>FN: {fn}</strong>
+            <strong>FN: {res.fn}</strong>
             <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>Missed incidents</div>
           </div>
           <div className="slot-box">
-            <strong>TN: {tn}</strong>
+            <strong>TN: {res.tn}</strong>
             <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>Clean negatives</div>
           </div>
         </div>
@@ -1298,7 +1642,7 @@ function PrThresholdMatrixVisualizer() {
       <div className="formula-svg-box">
         <svg viewBox="0 0 560 190" role="img" aria-label="Precision Recall Accuracy F1 bar comparison">
           <text x="16" y="24" fill="#eef2f8" fontSize="13" fontWeight="700">
-            Threshold Trade-Off Over {total.toLocaleString()} Events ({positives} positives)
+            Threshold Trade-Off (10,000 Events, {res.positives} positives) | Total Cost (10k events): ${res.expectedCostUsd.toLocaleString()}
           </text>
           {bars.map((bar, idx) => {
             const y = 44 + idx * 34;
@@ -1318,11 +1662,11 @@ function PrThresholdMatrixVisualizer() {
           })}
         </svg>
 
-        {accuracyTrap && (
+        {res.accuracyTrapTriggered && (
           <div className="callout callout-warn">
-            <strong>Accuracy Trap Triggered:</strong> Accuracy looks healthy ({accuracy.toFixed(1)}%)
-            only because {100 - baseRatePct}% of samples are negative, while Recall dropped to{' '}
-            {recall.toFixed(1)}%! Tune threshold with PR-AUC / F-beta instead of Accuracy.
+            <strong>Accuracy Trap Triggered:</strong> Accuracy looks healthy ({accuracyPct.toFixed(1)}%)
+            near the always-negative baseline ({(res.alwaysNegativeAccuracy * 100).toFixed(1)}%), while
+            Recall dropped to {recallPct.toFixed(1)}%! Tune threshold with PR-AUC &amp; asymmetric cost.
           </div>
         )}
       </div>
@@ -1331,41 +1675,74 @@ function PrThresholdMatrixVisualizer() {
 }
 
 function SparkShuffleSkewVisualizer() {
+  const [datasetGb, setDatasetGb] = useState(32);
   const [partitions, setPartitions] = useState(12);
-  const [hotSharePct, setHotSharePct] = useState(60);
-  const [saltFactor, setSaltFactor] = useState(1);
+  const [skewFactor, setSkewFactor] = useState(12);
+  const [combineMode, setCombineMode] = useState<'groupByKey' | 'reduceByKey'>('groupByKey');
+  const [saltBuckets, setSaltBuckets] = useState(1);
+  const [executorRamGb, setExecutorRamGb] = useState(8);
 
-  const totalWorkSec = 1000;
-  const hotWork = (totalWorkSec * hotSharePct) / 100;
-  const normalWork = totalWorkSec - hotWork;
-  const saltedCount = Math.min(partitions, saltFactor);
-  const nonSaltedCount = Math.max(1, partitions - saltedCount);
+  const res = useMemo(
+    () =>
+      calcSparkShuffleSkew({
+        datasetGb,
+        partitions,
+        skewFactor,
+        combineMode,
+        saltBuckets,
+        executorRamGb,
+      }),
+    [datasetGb, partitions, skewFactor, combineMode, saltBuckets, executorRamGb],
+  );
 
-  const durations = Array.from({ length: partitions }, (_, idx) => {
-    if (idx < saltedCount) {
-      return hotWork / saltedCount + normalWork / partitions;
-    }
-    return normalWork / Math.max(1, nonSaltedCount) * (nonSaltedCount === partitions ? 1 : (partitions - saltedCount) / partitions);
-  });
-
-  const sorted = [...durations].sort((a, b) => a - b);
-  const medianSec = sorted[Math.floor(sorted.length / 2)] ?? 1;
-  const maxSec = Math.max(...durations, 1);
-  const skewRatio = maxSec / Math.max(1, medianSec);
-  const avgSec = durations.reduce((acc, v) => acc + v, 0) / durations.length;
-  const idleWastePct = Math.max(0, Math.round((1 - avgSec / maxSec) * 100));
-
+  const maxMb = Math.max(1, res.maxPartitionMb);
   const chartX = 36;
   const chartW = 500;
   const chartBottom = 166;
   const chartTop = 34;
   const chartH = chartBottom - chartTop;
-  const slotW = chartW / partitions;
-  const medianY = chartBottom - (medianSec / maxSec) * chartH;
+  const slotW = chartW / Math.max(1, res.partitionSizesMb.length);
+  const medianY = chartBottom - (res.medianPartitionMb / maxMb) * chartH;
 
   return (
     <div className="formula-layout">
       <div className="formula-controls">
+        <div className="field">
+          <span className="field-label">Aggregation Strategy</span>
+          <div className="mode-switch" role="group" aria-label="Spark Aggregation Strategy">
+            <button
+              type="button"
+              aria-pressed={combineMode === 'groupByKey'}
+              className={`mode-btn ${combineMode === 'groupByKey' ? 'active' : ''}`}
+              onClick={() => setCombineMode('groupByKey')}
+            >
+              groupByKey
+            </button>
+            <button
+              type="button"
+              aria-pressed={combineMode === 'reduceByKey'}
+              className={`mode-btn ${combineMode === 'reduceByKey' ? 'active' : ''}`}
+              onClick={() => setCombineMode('reduceByKey')}
+            >
+              reduceByKey (Map Combine)
+            </button>
+          </div>
+        </div>
+        <div className="field">
+          <label className="field-label" htmlFor="spark-dataset">
+            Input Dataset Size: {datasetGb} GB ({res.shuffleGb} GB shuffled)
+          </label>
+          <input
+            id="spark-dataset"
+            className="slider"
+            type="range"
+            min={4}
+            max={128}
+            step={4}
+            value={datasetGb}
+            onChange={(e) => setDatasetGb(Number(e.target.value))}
+          />
+        </div>
         <div className="field">
           <label className="field-label" htmlFor="spark-parts">
             Shuffle Partitions: {partitions}
@@ -1382,28 +1759,44 @@ function SparkShuffleSkewVisualizer() {
         </div>
         <div className="field">
           <label className="field-label" htmlFor="spark-hot">
-            Hot-Key Data Share: {hotSharePct}%
+            Hot-Key Skew Multiplier: {skewFactor}x
           </label>
           <input
             id="spark-hot"
             className="slider"
             type="range"
-            min={10}
-            max={85}
-            step={5}
-            value={hotSharePct}
-            onChange={(e) => setHotSharePct(Number(e.target.value))}
+            min={1}
+            max={30}
+            step={1}
+            value={skewFactor}
+            onChange={(e) => setSkewFactor(Number(e.target.value))}
+          />
+        </div>
+        <div className="field">
+          <label className="field-label" htmlFor="spark-ram">
+            Executor RAM: {executorRamGb} GB
+          </label>
+          <input
+            id="spark-ram"
+            className="slider"
+            type="range"
+            min={2}
+            max={32}
+            step={2}
+            value={executorRamGb}
+            onChange={(e) => setExecutorRamGb(Number(e.target.value))}
           />
         </div>
         <div className="field">
           <span className="field-label">Key Salting Factor (N sub-keys)</span>
-          <div className="row-wrap">
+          <div className="row-wrap" role="group" aria-label="Key Salting Factor">
             {[1, 2, 4, 8].map((s) => (
               <button
                 key={s}
                 type="button"
-                className={`pill ${saltFactor === s ? 'active' : ''}`}
-                onClick={() => setSaltFactor(s)}
+                aria-pressed={saltBuckets === s}
+                className={`pill ${saltBuckets === s ? 'active' : ''}`}
+                onClick={() => setSaltBuckets(s)}
               >
                 {s === 1 ? 'No Salt (1x)' : `Salt ${s}x`}
               </button>
@@ -1413,18 +1806,18 @@ function SparkShuffleSkewVisualizer() {
       </div>
 
       <div className="formula-svg-box">
-        <svg viewBox="0 0 560 205" role="img" aria-label="Spark shuffle partition task duration skew histogram">
+        <svg viewBox="0 0 560 205" role="img" aria-label="Spark shuffle partition size skew histogram">
           <text x="16" y="22" fill="#eef2f8" fontSize="13" fontWeight="700">
-            Stage Task Duration by Partition (Wall-Clock Ceiling = {maxSec.toFixed(0)}s)
+            Partition Shuffle Payload (Max Task = {res.maxPartitionMb.toFixed(0)} MB)
           </text>
 
           <line x1={chartX} y1={chartBottom} x2={chartX + chartW} y2={chartBottom} stroke="#475569" />
-          {durations.map((dur, idx) => {
-            const barH = Math.max(6, (dur / maxSec) * chartH);
+          {res.partitionSizesMb.map((sizeMb, idx) => {
+            const barH = Math.max(6, (sizeMb / maxMb) * chartH);
             const x = chartX + idx * slotW + 2;
             const w = Math.max(6, slotW - 4);
             const y = chartBottom - barH;
-            const isStraggler = dur > medianSec * 1.8;
+            const isStraggler = sizeMb > res.medianPartitionMb * 1.8;
             return (
               <g key={idx}>
                 <rect
@@ -1458,22 +1851,57 @@ function SparkShuffleSkewVisualizer() {
             strokeDasharray="4 3"
             strokeWidth="1.6"
           />
-          <text x={chartX + chartW - 4} y={Math.max(chartTop + 10, medianY - 6)} textAnchor="end" fill="#bae6fd" fontSize="10.5">
-            Median: {medianSec.toFixed(0)}s
+          <text
+            x={chartX + chartW - 4}
+            y={Math.max(chartTop + 10, medianY - 6)}
+            textAnchor="end"
+            fill="#bae6fd"
+            fontSize="10.5"
+          >
+            Median: {res.medianPartitionMb.toFixed(0)} MB
           </text>
         </svg>
 
+        <div className="row-wrap">
+          <span
+            className={`badge ${
+              res.oomRisk === 'oom'
+                ? 'badge-err'
+                : res.oomRisk === 'spill'
+                  ? 'badge-warn'
+                  : 'badge-ok'
+            }`}
+          >
+            {res.oomRisk === 'oom' ? (
+              <>
+                <AlertTriangleIcon size={12} />
+                <span>OOM Risk (Spill {res.spillRiskMb.toFixed(0)} MB)</span>
+              </>
+            ) : res.oomRisk === 'spill' ? (
+              <>
+                <AlertTriangleIcon size={12} />
+                <span>Disk Spill ({res.spillRiskMb.toFixed(0)} MB)</span>
+              </>
+            ) : (
+              <>
+                <CheckIcon size={12} />
+                <span>Fits In Execution Memory</span>
+              </>
+            )}
+          </span>
+        </div>
+
         <div className="formula-metrics">
           <div className="metric-card">
-            <span className="metric-value">{skewRatio.toFixed(1)}x</span>
+            <span className="metric-value">{res.stragglerSlowdownX.toFixed(1)}x</span>
             <span className="metric-label">Max / Median Skew</span>
           </div>
           <div className="metric-card">
-            <span className="metric-value">{maxSec.toFixed(0)}s</span>
-            <span className="metric-label">Stage Wall Time</span>
+            <span className="metric-value">{res.maxPartitionMb.toFixed(0)} MB</span>
+            <span className="metric-label">Max Partition</span>
           </div>
           <div className="metric-card">
-            <span className="metric-value">{idleWastePct}%</span>
+            <span className="metric-value">{res.idleExecutorWastePct}%</span>
             <span className="metric-label">Idle Executor Waste</span>
           </div>
         </div>
@@ -1486,39 +1914,25 @@ function RrfHybridFusionVisualizer() {
   const [rrfK, setRrfK] = useState(60);
   const [denseWeightPct, setDenseWeightPct] = useState(50);
 
-  const docs = useMemo(() => {
-    const corpus = [
-      { id: 'doc-sku', title: 'FPX-504 Gateway Error Code Runbook', bm25Rank: 1, denseRank: 7 },
-      { id: 'doc-hybrid', title: 'DuitNow Timeout + FPX-504 Retry Policy', bm25Rank: 2, denseRank: 2 },
-      { id: 'doc-semantic', title: 'Instant Transfer Latency Root Cause', bm25Rank: 9, denseRank: 1 },
-      { id: 'doc-spam', title: 'Release Notes Mentioning FPX-504 Twice', bm25Rank: 3, denseRank: 14 },
-      { id: 'doc-legacy', title: 'Settlement Reconciliation Checklist', bm25Rank: 5, denseRank: 5 },
-    ];
-    const wDense = denseWeightPct / 100;
-    const wBm25 = 1 - wDense;
+  const res = useMemo(
+    () =>
+      calcRrfHybridFusion(
+        DEFAULT_RRF_CANDIDATES,
+        rrfK,
+        denseWeightPct / 100,
+        (100 - denseWeightPct) / 100,
+      ),
+    [rrfK, denseWeightPct],
+  );
 
-    return corpus
-      .map((doc) => {
-        const bm25Part = wBm25 / (rrfK + doc.bm25Rank);
-        const densePart = wDense / (rrfK + doc.denseRank);
-        return {
-          ...doc,
-          bm25Part,
-          densePart,
-          total: bm25Part + densePart,
-        };
-      })
-      .sort((a, b) => b.total - a.total);
-  }, [rrfK, denseWeightPct]);
-
-  const maxScore = Math.max(0.0001, ...docs.map((d) => d.total));
+  const maxScore = Math.max(0.0001, res.maxRrfScore);
 
   return (
     <div className="formula-layout">
       <div className="formula-controls">
         <div className="field">
           <label className="field-label" htmlFor="rrf-k">
-            RRF Smoothing Constant (k): {rrfK}
+            RRF Smoothing Constant (k): {res.k}
           </label>
           <input
             id="rrf-k"
@@ -1546,33 +1960,33 @@ function RrfHybridFusionVisualizer() {
           />
         </div>
         <div className="callout">
-          Formula: <code>score(d) = w_bm25/(k + r_bm25) + w_dense/(k + r_dense)</code>. Lower{' '}
-          <code>k</code> exaggerates top-1 ranks; higher <code>k</code> favors multi-signal consensus.
+          Formula: <code>score(d) = w_dense/(k + r_dense) + w_lex/(k + r_lex)</code>. Score spread:{' '}
+          <strong>{res.scoreSpreadPct.toFixed(1)}%</strong>.
         </div>
       </div>
 
       <div className="formula-svg-box">
-        <svg viewBox="0 0 560 225" role="img" aria-label="Reciprocal Rank Fusion combined ranking chart">
+        <svg viewBox="0 0 560 195" role="img" aria-label="Reciprocal Rank Fusion combined ranking chart">
           <text x="16" y="22" fill="#eef2f8" fontSize="13" fontWeight="700">
-            Live Fused Rank Order (BM25 Exact SKU + Dense Semantic)
+            Live Fused Rank Order (BM25 Exact Code + Dense Semantic)
           </text>
-          {docs.map((doc, idx) => {
+          {res.rankings.map((doc, idx) => {
             const y = 38 + idx * 36;
-            const bm25W = Math.round((doc.bm25Part / maxScore) * 240);
-            const denseW = Math.round((doc.densePart / maxScore) * 240);
+            const bm25W = Math.round((doc.lexicalContribution / maxScore) * 240);
+            const denseW = Math.round((doc.denseContribution / maxScore) * 240);
             return (
               <g key={doc.id}>
                 <text x="16" y={y + 15} fill="#eef2f8" fontSize="11.5" fontWeight="700">
-                  #{idx + 1} {doc.title.slice(0, 29)}
+                  #{doc.finalRank} {doc.label.slice(0, 29)}
                 </text>
                 <text x="16" y={y + 28} fill="#7b89a2" fontSize="10" fontFamily="ui-monospace, monospace">
-                  BM25 r={doc.bm25Rank} | Dense r={doc.denseRank}
+                  BM25 r={doc.lexicalRank} | Dense r={doc.denseRank}
                 </text>
                 <rect x="242" y={y + 5} width="240" height="18" rx="4" fill="#1e293b" />
                 <rect x="242" y={y + 5} width={bm25W} height="18" rx="3" fill="#f97316" />
                 <rect x={242 + bm25W} y={y + 5} width={denseW} height="18" rx="3" fill="#38bdf8" />
                 <text x="490" y={y + 18} fill="#cbd5e1" fontSize="11" fontFamily="ui-monospace, monospace">
-                  {doc.total.toFixed(4)}
+                  {doc.rrfScore.toFixed(4)}
                 </text>
               </g>
             );
@@ -1584,63 +1998,70 @@ function RrfHybridFusionVisualizer() {
 }
 
 function StorageIoScanVisualizer() {
-  const [datasetGb, setDatasetGb] = useState(18);
+  const [datasetGb, setDatasetGb] = useState(48);
   const [colsSelected, setColsSelected] = useState(5);
   const [rowSelectivityPct, setRowSelectivityPct] = useState(15);
+  const [availableRamGb, setAvailableRamGb] = useState(16);
   const [format, setFormat] = useState<'parquet' | 'csv'>('parquet');
+  const [executionMode, setExecutionMode] = useState<'streaming' | 'eager'>('streaming');
 
-  const colRatio = colsSelected / 40;
-  const rowRatio = rowSelectivityPct / 100;
-  const pruningFactor = format === 'parquet' ? colRatio * Math.max(0.12, rowRatio) : 1;
+  const scanResult = useMemo(
+    () =>
+      calcStorageIoScan({
+        rawDatasetGb: datasetGb,
+        format,
+        totalColumns: 40,
+        selectedColumns: colsSelected,
+        predicateSelectivityPct: rowSelectivityPct,
+        availableRamGb,
+        executionMode,
+      }),
+    [datasetGb, format, colsSelected, rowSelectivityPct, availableRamGb, executionMode],
+  );
 
-  const engines = [
-    {
-      name: 'Pandas (Eager)',
-      scannedGb: datasetGb,
-      peakRamGb: datasetGb * (format === 'csv' ? 2.6 : 1.7),
-      color: '#ef4444',
-    },
-    {
-      name: 'Polars (Lazy)',
-      scannedGb: datasetGb * pruningFactor,
-      peakRamGb: Math.max(0.2, datasetGb * pruningFactor * 1.35),
-      color: '#38bdf8',
-    },
-    {
-      name: 'DuckDB (Vec)',
-      scannedGb: datasetGb * pruningFactor,
-      peakRamGb: Math.min(24, Math.max(0.2, datasetGb * pruningFactor * 1.15)),
-      color: '#22c55e',
-    },
-    {
-      name: 'Spark (Cluster)',
-      scannedGb: datasetGb * pruningFactor,
-      peakRamGb: 4.0 + datasetGb * pruningFactor * 0.45,
-      color: '#a855f7',
-    },
-  ];
+  const colorByEngine: Record<string, string> = {
+    pandas: '#ef4444',
+    'polars-lazy': '#38bdf8',
+    duckdb: '#22c55e',
+    spark: '#a855f7',
+  };
 
-  const maxRam = Math.max(36, ...engines.map((e) => e.peakRamGb));
-  const ioBarW = 280;
-  const laptopLineX = 152 + Math.round((32 / maxRam) * ioBarW);
+  const shortLabelByEngine: Record<string, string> = {
+    pandas: 'Pandas (Eager)',
+    'polars-lazy': executionMode === 'eager' ? 'Polars (.collect())' : 'Polars (Streaming)',
+    duckdb: executionMode === 'eager' ? 'DuckDB (.fetchall())' : 'DuckDB (Vec)',
+    spark: 'Spark (Cluster)',
+  };
 
-  const recommended =
-    datasetGb >= 85
-      ? 'Spark Distributed (exceeds single-node comfortable disk/RAM envelope)'
-      : format === 'csv'
-        ? 'Convert CSV to Parquet first, then run DuckDB / Polars Lazy'
-        : 'DuckDB or Polars Lazy (single-node vectorized pruning beats cluster startup)';
+  const maxRam = Math.max(availableRamGb * 1.25, 36, ...scanResult.benchmarks.map((b) => b.peakRamGb));
+  const ioBarX = 160;
+  const ioBarW = 246;
+  const ramCeilingX = ioBarX + Math.round((availableRamGb / maxRam) * ioBarW);
+  const clampedCeilingLabelX = Math.max(ioBarX + 44, Math.min(504, ramCeilingX));
+
+  const polarsBench = scanResult.benchmarks.find((b) => b.engine === 'polars-lazy');
+  const duckdbBench = scanResult.benchmarks.find((b) => b.engine === 'duckdb');
+  const eagerEngineOom =
+    executionMode === 'eager' && Boolean(polarsBench?.willOom || duckdbBench?.willOom);
+  const recommendedBench =
+    scanResult.benchmarks.find((b) => b.engine === scanResult.recommendedEngine) ??
+    scanResult.benchmarks[0];
+
+  const oomEnginesList = scanResult.benchmarks
+    .filter((b) => b.willOom)
+    .map((b) => shortLabelByEngine[b.engine] ?? b.label);
 
   return (
     <div className="formula-layout">
       <div className="formula-controls">
         <div className="field">
           <span className="field-label">File Format</span>
-          <div className="row-wrap">
+          <div className="row-wrap" role="group" aria-label="File Format">
             {(['parquet', 'csv'] as const).map((fmt) => (
               <button
                 key={fmt}
                 type="button"
+                aria-pressed={format === fmt}
                 className={`pill ${format === fmt ? 'active' : ''}`}
                 onClick={() => setFormat(fmt)}
               >
@@ -1650,8 +2071,29 @@ function StorageIoScanVisualizer() {
           </div>
         </div>
         <div className="field">
+          <span className="field-label">Execution Mode (Polars / DuckDB)</span>
+          <div className="row-wrap" role="group" aria-label="Execution Mode">
+            <button
+              type="button"
+              aria-pressed={executionMode === 'streaming'}
+              className={`pill ${executionMode === 'streaming' ? 'active' : ''}`}
+              onClick={() => setExecutionMode('streaming')}
+            >
+              Streaming (engine=&quot;streaming&quot;)
+            </button>
+            <button
+              type="button"
+              aria-pressed={executionMode === 'eager'}
+              className={`pill ${executionMode === 'eager' ? 'active' : ''}`}
+              onClick={() => setExecutionMode('eager')}
+            >
+              Eager (.collect() OOM risk)
+            </button>
+          </div>
+        </div>
+        <div className="field">
           <label className="field-label" htmlFor="io-gb">
-            Dataset Size: {datasetGb} GB
+            Raw Dataset Size: {datasetGb} GB
           </label>
           <input
             id="io-gb"
@@ -1661,6 +2103,21 @@ function StorageIoScanVisualizer() {
             max={150}
             value={datasetGb}
             onChange={(e) => setDatasetGb(Number(e.target.value))}
+          />
+        </div>
+        <div className="field">
+          <label className="field-label" htmlFor="io-ram">
+            Workstation RAM Limit: {availableRamGb} GB
+          </label>
+          <input
+            id="io-ram"
+            className="slider"
+            type="range"
+            min={8}
+            max={64}
+            step={8}
+            value={availableRamGb}
+            onChange={(e) => setAvailableRamGb(Number(e.target.value))}
           />
         </div>
         <div className="field">
@@ -1694,35 +2151,126 @@ function StorageIoScanVisualizer() {
       </div>
 
       <div className="formula-svg-box">
-        <svg viewBox="0 0 560 205" role="img" aria-label="Pandas, Polars, DuckDB, and Spark Peak RAM and Bytes Scanned comparison">
+        <svg
+          viewBox="0 0 560 212"
+          role="img"
+          aria-label="Pandas, Polars, DuckDB, and Spark Peak RAM and Bytes Scanned comparison"
+        >
           <text x="16" y="22" fill="#eef2f8" fontSize="13" fontWeight="700">
-            Peak RAM Footprint vs 32 GB Workstation Ceiling
+            Peak RAM Footprint vs {availableRamGb} GB Workstation Ceiling ({executionMode})
           </text>
-          <line x1={laptopLineX} y1="32" x2={laptopLineX} y2="178" stroke="#eab308" strokeDasharray="4 3" strokeWidth="1.6" />
-          <text x={laptopLineX} y="194" textAnchor="middle" fill="#fef08a" fontSize="10.5">
-            32 GB Workstation Limit
+          <line
+            x1={ramCeilingX}
+            y1="32"
+            x2={ramCeilingX}
+            y2="182"
+            stroke="#eab308"
+            strokeDasharray="4 3"
+            strokeWidth="1.6"
+          />
+          <text
+            x={clampedCeilingLabelX}
+            y="198"
+            textAnchor="middle"
+            fill="#fef08a"
+            fontSize="10.5"
+          >
+            {availableRamGb} GB RAM Limit
           </text>
 
-          {engines.map((eng, idx) => {
+          {scanResult.benchmarks.map((eng, idx) => {
             const y = 42 + idx * 34;
-            const w = Math.max(4, Math.round((eng.peakRamGb / maxRam) * ioBarW));
+            const w = Math.max(4, Math.min(ioBarW, Math.round((eng.peakRamGb / maxRam) * ioBarW)));
+            const barFill = eng.willOom ? '#ef4444' : (colorByEngine[eng.engine] ?? '#38bdf8');
             return (
-              <g key={eng.name}>
+              <g key={eng.engine}>
                 <text x="16" y={y + 16} fill="#cbd5e1" fontSize="11.5" fontWeight="600">
-                  {eng.name}
+                  {shortLabelByEngine[eng.engine] ?? eng.label}
                 </text>
-                <rect x="152" y={y + 2} width={ioBarW} height="20" rx="5" fill="#1e293b" />
-                <rect x="152" y={y + 2} width={w} height="20" rx="5" fill={eng.color} />
-                <text x="442" y={y + 16} fill="#eef2f8" fontSize="10.5" fontFamily="ui-monospace, monospace">
-                  {eng.peakRamGb.toFixed(1)}G / {eng.scannedGb.toFixed(1)}G
+                <rect x={ioBarX} y={y + 2} width={ioBarW} height="20" rx="5" fill="#1e293b" />
+                <rect x={ioBarX} y={y + 2} width={w} height="20" rx="5" fill={barFill} />
+                <text
+                  x={ioBarX + ioBarW + 8}
+                  y={y + 16}
+                  fill={eng.willOom ? '#fecaca' : '#eef2f8'}
+                  fontSize="10.5"
+                  fontFamily="ui-monospace, monospace"
+                >
+                  {eng.peakRamGb.toFixed(1)}G / {eng.bytesScannedGb.toFixed(1)}G
+                  {eng.willOom ? ' OOM' : ''}
                 </text>
               </g>
             );
           })}
         </svg>
 
-        <div className="callout callout-ok">
-          <strong>Engine Selection:</strong> {recommended}
+        <div className="row-wrap">
+          {eagerEngineOom ? (
+            <span className="badge badge-err">
+              <AlertTriangleIcon size={12} />
+              <span>
+                OOM Risk (Exit 137): Eager mode exceeds {availableRamGb} GB RAM
+              </span>
+            </span>
+          ) : oomEnginesList.length > 0 ? (
+            <span className="badge badge-warn">
+              <AlertTriangleIcon size={12} />
+              <span>OOM Exceeds {availableRamGb} GB: {oomEnginesList.join(', ')}</span>
+            </span>
+          ) : (
+            <span className="badge badge-ok">
+              <CheckIcon size={12} />
+              <span>All Engines Within {availableRamGb} GB RAM</span>
+            </span>
+          )}
+          <span className="badge badge-accent">
+            Recommended: {recommendedBench.label}
+          </span>
+          {format === 'parquet' && (
+            <span className="badge">
+              Parquet vs CSV Speedup: {scanResult.parquetSpeedupVsCsv}x
+            </span>
+          )}
+        </div>
+
+        <div className={`callout ${eagerEngineOom ? 'callout-err' : 'callout-ok'}`}>
+          {eagerEngineOom ? (
+            polarsBench?.willOom && duckdbBench?.willOom ? (
+              <>
+                <strong>OOMKilled (Exit 137) &mdash; Eager Materialization Trap:</strong> Polars{' '}
+                <code>.collect()</code> materializes {polarsBench.peakRamGb.toFixed(1)} GB against
+                your {availableRamGb} GB ceiling without streaming (keep the plan lazy and use{' '}
+                <code>engine=&quot;streaming&quot;</code>), while DuckDB{' '}
+                <code>.fetchall()</code> still applies Parquet projection/predicate pushdown (
+                {duckdbBench.bytesScannedGb.toFixed(1)} GB scanned) but inflates result rows into{' '}
+                {duckdbBench.peakRamGb.toFixed(1)} GB of Python tuples (stream out via{' '}
+                <code>COPY ... TO</code> or <code>.fetch_record_batch()</code>).
+              </>
+            ) : polarsBench?.willOom ? (
+              <>
+                <strong>OOMKilled (Exit 137) &mdash; Polars Eager Materialization Trap:</strong>{' '}
+                Polars <code>.collect()</code> materializes {polarsBench.peakRamGb.toFixed(1)} GB
+                against your {availableRamGb} GB ceiling because eager materialization buffers full
+                intermediates in RAM instead of streaming chunked batches. Keep the plan lazy and
+                sink or stream via <code>engine=&quot;streaming&quot;</code>.
+              </>
+            ) : (
+              <>
+                <strong>OOMKilled (Exit 137) &mdash; DuckDB Python Materialization Trap:</strong>{' '}
+                DuckDB <code>.fetchall()</code> materializes{' '}
+                {duckdbBench?.peakRamGb.toFixed(1)} GB against your {availableRamGb} GB ceiling
+                &mdash; Parquet projection/predicate pushdown still runs inside DuckDB (
+                {duckdbBench?.bytesScannedGb.toFixed(1)} GB scanned), but pulling rows into Python
+                tuples OOMs the host heap. Stream results via <code>COPY ... TO</code> or{' '}
+                <code>.fetch_record_batch()</code>.
+              </>
+            )
+          ) : (
+            <>
+              <strong>Engine Selection:</strong> {recommendedBench.label} ({recommendedBench.estimatedSeconds}s
+              est., {recommendedBench.peakRamGb.toFixed(1)} GB peak RAM) &mdash; {recommendedBench.note}
+            </>
+          )}
         </div>
       </div>
     </div>
@@ -1730,85 +2278,177 @@ function StorageIoScanVisualizer() {
 }
 
 function K8sPodSizingVisualizer() {
-  const [requestMb, setRequestMb] = useState(512);
-  const [limitMb, setLimitMb] = useState(1024);
-  const [peakRssMb, setPeakRssMb] = useState(768);
-  const [targetRps, setTargetRps] = useState(180);
-  const [gkeMode, setGkeMode] = useState<'autopilot' | 'standard'>('autopilot');
+  const [cpuRequestMillicores, setCpuRequestMillicores] = useState(500);
+  const [cpuLimitMillicores, setCpuLimitMillicores] = useState(1000);
+  const [memoryRequestMiB, setMemoryRequestMiB] = useState(512);
+  const [memoryLimitMiB, setMemoryLimitMiB] = useState(1024);
+  const [peakAppMemoryMiB, setPeakAppMemoryMiB] = useState(768);
+  const [currentCpuUtilizationPct, setCurrentCpuUtilizationPct] = useState(140);
+  const [gkeTier, setGkeTier] = useState<'autopilot' | 'standard'>('autopilot');
 
-  const effectiveLimitMb = Math.max(requestMb, limitMb);
-  const oomKilled = peakRssMb > effectiveLimitMb;
-  const qos = requestMb === effectiveLimitMb ? 'Guaranteed' : 'Burstable';
+  const effectiveCpuLimit =
+    cpuLimitMillicores > 0 ? Math.max(cpuRequestMillicores, cpuLimitMillicores) : 0;
+  const effectiveMemLimit =
+    memoryLimitMiB > 0 ? Math.max(memoryRequestMiB, memoryLimitMiB) : 0;
 
-  const replicas = Math.max(2, Math.min(12, Math.ceil(targetRps / 75)));
-  const autopilotMonthly = replicas * (requestMb / 1024) * 32;
-  const standardMonthly = Math.ceil((replicas * requestMb) / 4096) * 72;
+  const res = useMemo(
+    () =>
+      calcK8sPodSizing({
+        cpuRequestMillicores,
+        cpuLimitMillicores: effectiveCpuLimit,
+        memoryRequestMiB,
+        memoryLimitMiB: effectiveMemLimit,
+        peakAppMemoryMiB,
+        currentReplicas: 2,
+        minReplicas: 2,
+        maxReplicas: 12,
+        currentCpuUtilizationPct,
+        targetCpuUtilizationPct: 70,
+        gkeTier,
+        hoursPerDay: 24,
+      }),
+    [
+      cpuRequestMillicores,
+      effectiveCpuLimit,
+      memoryRequestMiB,
+      effectiveMemLimit,
+      peakAppMemoryMiB,
+      currentCpuUtilizationPct,
+      gkeTier,
+    ],
+  );
 
-  const scaleMax = Math.max(2048, requestMb, effectiveLimitMb, peakRssMb) * 1.1;
+  const hpaBlocked = res.hpaBlocked;
+  const allNotes = useMemo(() => {
+    const items = [...res.notes];
+    if (hpaBlocked && !items.some((note) => note.toLowerCase().includes('hpa'))) {
+      items.push(
+        'HPA blocked (<unknown>): requests.cpu=0 prevents HorizontalPodAutoscaler from computing utilization percentage.',
+      );
+    }
+    return items;
+  }, [res.notes, hpaBlocked]);
+
+  const scaleMax = Math.max(
+    2048,
+    res.effectiveMemoryRequestMiB,
+    res.effectiveMemoryLimitMiB,
+    peakAppMemoryMiB,
+  ) * 1.1;
   const boxX = 36;
   const boxW = 480;
   const toX = (mb: number) => boxX + Math.round((mb / scaleMax) * boxW);
-  const reqX = toX(requestMb);
-  const limX = toX(effectiveLimitMb);
-  const rssW = Math.round((peakRssMb / scaleMax) * boxW);
+  const reqX = toX(res.effectiveMemoryRequestMiB);
+  const limX = toX(res.effectiveMemoryLimitMiB);
+  const rssW = Math.round((peakAppMemoryMiB / scaleMax) * boxW);
 
   return (
     <div className="formula-layout">
       <div className="formula-controls">
         <div className="field">
           <span className="field-label">GKE Cluster Mode</span>
-          <div className="row-wrap">
-            {(['autopilot', 'standard'] as const).map((mode) => (
+          <div className="mode-switch" role="group" aria-label="GKE Cluster Tier">
+            {(['autopilot', 'standard'] as const).map((tier) => (
               <button
-                key={mode}
+                key={tier}
                 type="button"
-                className={`pill ${gkeMode === mode ? 'active' : ''}`}
-                onClick={() => setGkeMode(mode)}
+                aria-pressed={gkeTier === tier}
+                className={`mode-btn ${gkeTier === tier ? 'active' : ''}`}
+                onClick={() => setGkeTier(tier)}
               >
-                {mode === 'autopilot' ? 'GKE Autopilot' : 'GKE Standard'}
+                {tier === 'autopilot' ? 'GKE Autopilot' : 'GKE Standard'}
               </button>
             ))}
           </div>
         </div>
-        <div className="field">
-          <label className="field-label" htmlFor="k8s-req">
-            Memory Request: {requestMb} MiB
-          </label>
-          <input
-            id="k8s-req"
-            className="slider"
-            type="range"
-            min={256}
-            max={3072}
-            step={128}
-            value={requestMb}
-            onChange={(e) => {
-              const nextReq = Number(e.target.value);
-              setRequestMb(nextReq);
-              if (limitMb < nextReq) {
-                setLimitMb(nextReq);
-              }
-            }}
-          />
+
+        <div className="grid-2">
+          <div className="field">
+            <label className="field-label" htmlFor="k8s-cpu-req">
+              CPU Request: {cpuRequestMillicores}m
+            </label>
+            <input
+              id="k8s-cpu-req"
+              className="slider"
+              type="range"
+              min={0}
+              max={2000}
+              step={250}
+              value={cpuRequestMillicores}
+              onChange={(e) => {
+                const nextReq = Number(e.target.value);
+                setCpuRequestMillicores(nextReq);
+                if (cpuLimitMillicores > 0 && cpuLimitMillicores < nextReq) {
+                  setCpuLimitMillicores(nextReq);
+                }
+              }}
+            />
+          </div>
+          <div className="field">
+            <label className="field-label" htmlFor="k8s-cpu-lim">
+              CPU Limit: {effectiveCpuLimit === 0 ? 'Unset (0)' : `${effectiveCpuLimit}m`}
+            </label>
+            <input
+              id="k8s-cpu-lim"
+              className="slider"
+              type="range"
+              min={0}
+              max={4000}
+              step={250}
+              value={effectiveCpuLimit}
+              onChange={(e) => {
+                const raw = Number(e.target.value);
+                setCpuLimitMillicores(raw === 0 ? 0 : Math.max(cpuRequestMillicores, raw));
+              }}
+            />
+          </div>
         </div>
-        <div className="field">
-          <label className="field-label" htmlFor="k8s-lim">
-            Memory Limit: {effectiveLimitMb} MiB
-          </label>
-          <input
-            id="k8s-lim"
-            className="slider"
-            type="range"
-            min={requestMb}
-            max={4096}
-            step={128}
-            value={effectiveLimitMb}
-            onChange={(e) => setLimitMb(Math.max(requestMb, Number(e.target.value)))}
-          />
+
+        <div className="grid-2">
+          <div className="field">
+            <label className="field-label" htmlFor="k8s-req">
+              Memory Request: {memoryRequestMiB} MiB
+            </label>
+            <input
+              id="k8s-req"
+              className="slider"
+              type="range"
+              min={0}
+              max={3072}
+              step={128}
+              value={memoryRequestMiB}
+              onChange={(e) => {
+                const nextReq = Number(e.target.value);
+                setMemoryRequestMiB(nextReq);
+                if (memoryLimitMiB > 0 && memoryLimitMiB < nextReq) {
+                  setMemoryLimitMiB(nextReq);
+                }
+              }}
+            />
+          </div>
+          <div className="field">
+            <label className="field-label" htmlFor="k8s-lim">
+              Memory Limit: {effectiveMemLimit === 0 ? 'Unset (0)' : `${effectiveMemLimit} MiB`}
+            </label>
+            <input
+              id="k8s-lim"
+              className="slider"
+              type="range"
+              min={0}
+              max={4096}
+              step={128}
+              value={effectiveMemLimit}
+              onChange={(e) => {
+                const raw = Number(e.target.value);
+                setMemoryLimitMiB(raw === 0 ? 0 : Math.max(memoryRequestMiB, raw));
+              }}
+            />
+          </div>
         </div>
+
         <div className="field">
           <label className="field-label" htmlFor="k8s-rss">
-            Actual Peak RSS: {peakRssMb} MiB
+            Actual Peak RSS: {peakAppMemoryMiB} MiB
           </label>
           <input
             id="k8s-rss"
@@ -1817,69 +2457,101 @@ function K8sPodSizingVisualizer() {
             min={128}
             max={4096}
             step={64}
-            value={peakRssMb}
-            onChange={(e) => setPeakRssMb(Number(e.target.value))}
+            value={peakAppMemoryMiB}
+            onChange={(e) => setPeakAppMemoryMiB(Number(e.target.value))}
           />
         </div>
         <div className="field">
-          <label className="field-label" htmlFor="k8s-rps">
-            HPA Target Traffic: {targetRps} req/s
+          <label className="field-label" htmlFor="k8s-cpu-util">
+            Current CPU Utilization (Target 70%): {currentCpuUtilizationPct}%
           </label>
           <input
-            id="k8s-rps"
+            id="k8s-cpu-util"
             className="slider"
             type="range"
-            min={40}
-            max={600}
-            step={20}
-            value={targetRps}
-            onChange={(e) => setTargetRps(Number(e.target.value))}
+            min={10}
+            max={300}
+            step={10}
+            value={currentCpuUtilizationPct}
+            onChange={(e) => setCurrentCpuUtilizationPct(Number(e.target.value))}
           />
         </div>
       </div>
 
       <div className="formula-svg-box">
-        <svg viewBox="0 0 560 205" role="img" aria-label="Kubernetes Pod Memory Request versus Limit and OOMKilled Exit 137 Meter">
+        <svg
+          viewBox="0 0 560 205"
+          role="img"
+          aria-label="Kubernetes Pod Memory Request versus Limit, QoS Class, and OOMKilled Exit 137 Meter"
+        >
           <text x="16" y="22" fill="#eef2f8" fontSize="13" fontWeight="700">
-            Pod cgroup Memory Box (QoS: {qos})
+            Pod cgroup Sizing (QoS: {res.qosClass} | CPU {res.effectiveCpuRequestMillicores}m/{effectiveCpuLimit || 'inf'} | Mem {res.effectiveMemoryRequestMiB}/{res.effectiveMemoryLimitMiB || 'inf'} MiB)
           </text>
 
           <rect x={boxX} y="56" width={boxW} height="38" rx="6" fill="#111827" stroke="#283246" />
-          {/* OOM Danger zone beyond limit */}
-          <rect x={limX} y="56" width={Math.max(0, boxX + boxW - limX)} height="38" fill="rgba(239,68,68,0.22)" />
+          {res.effectiveMemoryLimitMiB > 0 && (
+            <rect
+              x={limX}
+              y="56"
+              width={Math.max(0, boxX + boxW - limX)}
+              height="38"
+              fill="rgba(239,68,68,0.22)"
+            />
+          )}
 
-          {/* Live RSS bar */}
           <rect
             x={boxX}
             y="63"
             width={Math.min(boxW, rssW)}
             height="24"
             rx="4"
-            fill={oomKilled ? '#ef4444' : peakRssMb > requestMb ? '#eab308' : '#22c55e'}
+            fill={
+              res.oomKilledRisk
+                ? '#ef4444'
+                : res.effectiveMemoryRequestMiB > 0 && peakAppMemoryMiB > res.effectiveMemoryRequestMiB
+                  ? '#eab308'
+                  : '#22c55e'
+            }
           />
 
-          <line x1={reqX} y1="42" x2={reqX} y2="108" stroke="#38bdf8" strokeWidth="2" strokeDasharray="4 3" />
-          <text x={Math.max(72, Math.min(488, reqX))} y="38" textAnchor="middle" fill="#bae6fd" fontSize="12.5">
-            Req {requestMb}M
-          </text>
+          {res.effectiveMemoryRequestMiB > 0 && (
+            <>
+              <line x1={reqX} y1="42" x2={reqX} y2="108" stroke="#38bdf8" strokeWidth="2" strokeDasharray="4 3" />
+              <text x={Math.max(72, Math.min(488, reqX))} y="38" textAnchor="middle" fill="#bae6fd" fontSize="12.5">
+                Req {res.effectiveMemoryRequestMiB}M
+              </text>
+            </>
+          )}
 
-          <line x1={limX} y1="42" x2={limX} y2="108" stroke="#ef4444" strokeWidth="2" />
-          <text x={Math.max(82, Math.min(478, limX))} y="124" textAnchor="middle" fill="#fecaca" fontSize="12.5">
-            Limit {effectiveLimitMb}M (Exit 137)
-          </text>
+          {res.effectiveMemoryLimitMiB > 0 && (
+            <>
+              <line x1={limX} y1="42" x2={limX} y2="108" stroke="#ef4444" strokeWidth="2" />
+              <text x={Math.max(82, Math.min(478, limX))} y="124" textAnchor="middle" fill="#fecaca" fontSize="12.5">
+                Limit {res.effectiveMemoryLimitMiB}M (Exit 137)
+              </text>
+            </>
+          )}
 
           {/* HPA Replica Strip */}
-          <text x="16" y="152" fill="#cbd5e1" fontSize="12" fontWeight="600">
-            HPA Scaled Replicas ({replicas} pods @ ~75 RPS/pod):
+          <text
+            x="16"
+            y="152"
+            fill={hpaBlocked ? '#fecaca' : '#cbd5e1'}
+            fontSize="12"
+            fontWeight="600"
+          >
+            {hpaBlocked
+              ? 'HPA Status: <unknown> — requests.cpu=0 blocks HPA!'
+              : `HPA Scaled Replicas (${res.desiredReplicas} pods | ${res.totalRequestedVcpu} vCPU / ${res.totalRequestedMemGb} GiB RAM):`}
           </text>
-          {Array.from({ length: replicas }, (_, idx) => (
+          {Array.from({ length: res.desiredReplicas }, (_, idx) => (
             <g key={idx} transform={`translate(${16 + idx * 42}, 162)`}>
               <rect
                 width="36"
                 height="24"
                 rx="4"
-                fill={oomKilled ? '#3d171c' : '#143321'}
-                stroke={oomKilled ? '#ef4444' : '#22c55e'}
+                fill={res.oomKilledRisk ? '#3d171c' : hpaBlocked ? '#3a2e10' : '#143321'}
+                stroke={res.oomKilledRisk ? '#ef4444' : hpaBlocked ? '#eab308' : '#22c55e'}
               />
               <text
                 x="18"
@@ -1896,26 +2568,70 @@ function K8sPodSizingVisualizer() {
         </svg>
 
         <div className="row-wrap">
-          <span className={`badge ${oomKilled ? 'badge-err' : 'badge-ok'}`}>
-            {oomKilled ? (
+          <span className={`badge ${res.oomKilledRisk ? 'badge-err' : 'badge-ok'}`}>
+            {res.oomKilledRisk ? (
               <>
                 <AlertTriangleIcon size={12} />
-                <span>OOMKilled (Exit 137)</span>
+                <span>OOMKilled (Exit {res.exitCode})</span>
               </>
             ) : (
               <>
                 <CheckIcon size={12} />
-                <span>Healthy RSS</span>
+                <span>Exit {res.exitCode} (Healthy RSS)</span>
               </>
             )}
           </span>
-          <span className="badge badge-accent">QoS: {qos}</span>
+          <span
+            className={`badge ${
+              res.qosClass === 'Guaranteed'
+                ? 'badge-ok'
+                : res.qosClass === 'BestEffort'
+                  ? 'badge-err'
+                  : 'badge-accent'
+            }`}
+          >
+            QoS: {res.qosClass}
+          </span>
+          {hpaBlocked && (
+            <span className="badge badge-err">
+              <AlertTriangleIcon size={12} />
+              <span>HPA: &lt;unknown&gt; &mdash; requests.cpu=0 blocks HPA!</span>
+            </span>
+          )}
+          {res.cpuThrottlingRisk && (
+            <span className="badge badge-warn">
+              <AlertTriangleIcon size={12} />
+              <span>CFS CPU Throttling Risk</span>
+            </span>
+          )}
           <span className="badge">
-            {gkeMode === 'autopilot'
-              ? `Autopilot Est: ~$${autopilotMonthly.toFixed(0)}/mo`
-              : `Standard Node Pool Est: ~$${standardMonthly.toFixed(0)}/mo`}
+            {gkeTier === 'autopilot'
+              ? `Autopilot Est: ~$${res.monthlyAutopilotUsd.toFixed(0)}/mo`
+              : `Standard Pool Est: ~$${res.monthlyStandardUsd.toFixed(0)}/mo`}
           </span>
         </div>
+
+        {allNotes.length > 0 && (
+          <div
+            className={`callout ${
+              res.oomKilledRisk || hpaBlocked
+                ? 'callout-err'
+                : res.qosClass === 'Guaranteed'
+                  ? 'callout-ok'
+                  : 'callout-warn'
+            }`}
+          >
+            {allNotes.length === 1 ? (
+              allNotes[0]
+            ) : (
+              <ul className="lesson-bullets" style={{ margin: 0, paddingLeft: 18 }}>
+                {allNotes.map((note, idx) => (
+                  <li key={idx}>{note}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -1954,7 +2670,7 @@ function ShardingReplicationVisualizer() {
       <div className="formula-controls">
         <div className="field">
           <label className="field-label" htmlFor="sr-tb">
-            Total Dataset Size: {totalDatasetTb} TB
+            Total Dataset Size: {totalDatasetTb} TiB
           </label>
           <input
             id="sr-tb"
@@ -1969,7 +2685,7 @@ function ShardingReplicationVisualizer() {
         </div>
         <div className="field">
           <label className="field-label" htmlFor="sr-shards">
-            Horizontal Shards (S): {shardCount} shards ({metrics.perShardStorageGb} GB/shard)
+            Horizontal Shards (S): {shardCount} shards ({metrics.perShardStorageGb} GiB/shard)
           </label>
           <input
             id="sr-shards"
@@ -2009,7 +2725,12 @@ function ShardingReplicationVisualizer() {
             min={1}
             max={5}
             value={replicationFactorN}
-            onChange={(e) => setReplicationFactorN(Number(e.target.value))}
+            onChange={(e) => {
+              const nextN = Number(e.target.value);
+              setReplicationFactorN(nextN);
+              setWriteQuorumW((prev) => Math.min(prev, nextN));
+              setReadQuorumR((prev) => Math.min(prev, nextN));
+            }}
           />
         </div>
         <div className="grid-2">
@@ -2080,7 +2801,7 @@ function ShardingReplicationVisualizer() {
           <rect x="248" y="67" width={modBarW} height="16" rx="4" fill="#ef4444" />
 
           <text x="16" y="114" fill="#eef2f8" fontSize="12" fontWeight="700">
-            Shard Layout ({shardCount} shards &times; {metrics.perShardStorageGb} GB &middot; W+R={clampedW + clampedR} vs N={replicationFactorN})
+            Shard Layout ({shardCount} shards &times; {metrics.perShardStorageGb} GiB &middot; W+R={clampedW + clampedR} vs N={replicationFactorN})
           </text>
 
           {Array.from({ length: visibleShards }, (_, idx) => (
@@ -2096,7 +2817,7 @@ function ShardingReplicationVisualizer() {
                 Shard {idx + 1}
               </text>
               <text x="29" y="36" textAnchor="middle" fill="#a8b6cc" fontSize="10.5">
-                {metrics.perShardStorageGb.toFixed(0)} GB
+                {metrics.perShardStorageGb.toFixed(0)} GiB
               </text>
             </g>
           ))}
@@ -2133,10 +2854,19 @@ function ShardingReplicationVisualizer() {
   );
 }
 
-function renderFormulaBody(formulaId: FormulaId) {
+function renderFormulaBody(
+  formulaId: FormulaId,
+  gcpBudgetMode?: GcpBudgetMode,
+  onBudgetModeChange?: (mode: GcpBudgetMode) => void,
+) {
   switch (formulaId) {
     case 'bigquery-scan-cost':
-      return <BigQueryScanCostVisualizer />;
+      return (
+        <BigQueryScanCostVisualizer
+          initialBudgetMode={gcpBudgetMode}
+          onBudgetModeChange={onBudgetModeChange}
+        />
+      );
     case 'kv-cache-memory':
       return <KvCacheMemoryVisualizer />;
     case 'littles-law-queue':
@@ -2156,17 +2886,27 @@ function renderFormulaBody(formulaId: FormulaId) {
   }
 }
 
-export function InteractiveFormulaLab({ spec }: { spec: FormulaVisualSpec }) {
+export function InteractiveFormulaLab({
+  spec,
+  gcpBudgetMode,
+  onBudgetModeChange,
+}: {
+  spec: FormulaVisualSpec;
+  gcpBudgetMode?: GcpBudgetMode;
+  onBudgetModeChange?: (mode: GcpBudgetMode) => void;
+}) {
   return (
     <div className="visual-card">
       <div className="visual-card-head">
         <div>
           <h2 className="panel-title">{spec.title}</h2>
-          <p className="panel-subtitle">{spec.subtitle}</p>
+          <p className="panel-subtitle">
+            <InlineText text={spec.subtitle} />
+          </p>
         </div>
         <span className="badge badge-accent">Interactive Formula</span>
       </div>
-      {renderFormulaBody(spec.formulaId)}
+      {renderFormulaBody(spec.formulaId, gcpBudgetMode, onBudgetModeChange)}
     </div>
   );
 }
@@ -2176,19 +2916,31 @@ export function VisualSpecRenderer({
   completedActivities,
   onCompleteActivity,
   onJumpToTrack,
+  gcpBudgetMode,
+  onBudgetModeChange,
 }: {
   spec: VisualSpec;
   completedActivities: string[];
   onCompleteActivity: (id: string) => void;
-  onJumpToTrack: (track: TrackId) => void;
+  onJumpToTrack: (track: TrackId, target?: VisualJumpTarget) => void;
+  gcpBudgetMode?: GcpBudgetMode;
+  onBudgetModeChange?: (mode: GcpBudgetMode) => void;
 }) {
   if (spec.kind === 'animated-flow') {
     return <AnimatedFlowDiagram spec={spec} />;
   }
 
   if (spec.kind === 'formula-explorer') {
-    return <InteractiveFormulaLab spec={spec} />;
+    return (
+      <InteractiveFormulaLab
+        spec={spec}
+        gcpBudgetMode={gcpBudgetMode}
+        onBudgetModeChange={onBudgetModeChange}
+      />
+    );
   }
+
+  const targetTab = EMBEDDED_SIM_TARGET_TAB[spec.simId];
 
   if (spec.simId === 'git-dag' || spec.simId === 'gcp-blueprint') {
     return (
@@ -2196,15 +2948,31 @@ export function VisualSpecRenderer({
         <div className="visual-card-head">
           <div>
             <h2 className="panel-title">{spec.title}</h2>
-            <p className="panel-subtitle">{spec.subtitle}</p>
+            <p className="panel-subtitle">
+              <InlineText text={spec.subtitle} />
+            </p>
           </div>
-          <span className="badge badge-accent">Embedded Interactive Lab</span>
+          <div className="row-wrap">
+            <span className="badge badge-accent">Embedded Interactive Lab</span>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => onJumpToTrack(spec.targetTrack, { tab: targetTab, simId: spec.simId })}
+            >
+              <span>Open Full Lab</span>
+              <ArrowRightIcon />
+            </button>
+          </div>
         </div>
-        <GitCloudLab
-          completedActivities={completedActivities}
-          onCompleteActivity={onCompleteActivity}
-          initialTab={spec.simId === 'gcp-blueprint' ? 'gcp' : 'git'}
-        />
+        <Suspense fallback={<div className="panel">Loading Git &amp; Cloud Lab...</div>}>
+          <GitCloudLab
+            completedActivities={completedActivities}
+            onCompleteActivity={onCompleteActivity}
+            initialTab={spec.simId === 'gcp-blueprint' ? 'gcp' : 'git'}
+            initialBudgetMode={gcpBudgetMode}
+            onBudgetModeChange={onBudgetModeChange}
+          />
+        </Suspense>
       </div>
     );
   }
@@ -2217,12 +2985,14 @@ export function VisualSpecRenderer({
           <span className="badge mono">{spec.simId}</span>
         </div>
         <h2 style={{ margin: 0, fontSize: 15, fontWeight: 700 }}>{spec.title}</h2>
-        <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{spec.subtitle}</span>
+        <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
+          <InlineText text={spec.subtitle} />
+        </span>
       </div>
       <button
         type="button"
         className="btn btn-primary"
-        onClick={() => onJumpToTrack(spec.targetTrack)}
+        onClick={() => onJumpToTrack(spec.targetTrack, { tab: targetTab, simId: spec.simId })}
       >
         <span>Launch Sandbox Simulator</span>
         <ArrowRightIcon />

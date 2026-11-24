@@ -1,0 +1,8 @@
+merchant_id,tier,settlement_country,fee_bps,effective_ts,payload_version
+M-001,growth,MY,180,2026-11-21T02:00:00Z,2
+M-001,enterprise,MY,125,2026-11-21T14:30:00Z,3
+M-002,growth,MY,185,2026-11-20T00:00:00Z,1
+M-003,growth,SG,190,2026-11-21T05:00:00Z,2
+M-003,vip,SG,110,2026-11-21T16:00:00Z,3
+M-006,enterprise,MY,120,2026-11-21T09:00:00Z,2
+M-009,starter,MY,215,2026-11-21T08:00:00Z,1

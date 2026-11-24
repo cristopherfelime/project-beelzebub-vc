@@ -1,0 +1,35 @@
+== Capture 1: SQLite EXPLAIN QUERY PLAN (2026-11-23T22:14:08Z) ==
+SQL:
+  SELECT order_id, amount_cents, created_at
+  FROM orders
+  WHERE merchant_id = 'm-102'
+    AND substr(created_at, 1, 10) = '2026-11-23'
+  ORDER BY created_at;
+
+QUERY PLAN:
+`--SCAN orders
+   `--USE TEMP B-TREE FOR ORDER BY
+
+== Capture 2: Postgres Staging Replica EXPLAIN ANALYZE (equivalent pattern) ==
+Sort  (cost=184921.14..185042.88 rows=48695 width=44) (actual time=2840.912..2841.304 rows=128 loops=1)
+  Sort Key: created_at
+  Sort Method: quicksort  Memory: 31kB
+  ->  Seq Scan on orders  (cost=0.00..181204.00 rows=48695 width=44) (actual time=12.441..2839.884 rows=128 loops=1)
+        Filter: ((merchant_id = 'm-102'::text) AND (to_char(created_at, 'YYYY-MM-DD') = '2026-11-23'::text))
+        Rows Removed by Filter: 4999872
+Planning Time: 0.214 ms
+Execution Time: 2841.488 ms
+
+== Capture 3: SCD Type 2 Integrity Audit Query ==
+SQL:
+  SELECT merchant_id, COUNT(*) AS current_rows
+  FROM dim_merchant_scd2
+  WHERE is_current = 1
+  GROUP BY merchant_id
+  HAVING COUNT(*) > 1;
+
+merchant_id | current_rows
+------------+-------------
+m-102       | 3
+m-103       | 2
+m-118       | 2

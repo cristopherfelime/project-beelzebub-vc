@@ -97,28 +97,48 @@ async def retry_with_deadline[T](
     deadline_s: float,
     sleep_fn: Callable[[float], Awaitable[None]] = asyncio.sleep,
     clock_fn: Callable[[], float] | None = None,
+    jitter_fn: Callable[[float], float] | None = None,
+    retryable_exceptions: tuple[type[BaseException], ...] = (
+        TimeoutError,
+        ConnectionError,
+        RuntimeError,
+    ),
 ) -> T:
-    """Retry async operations with capped exponential backoff bounded by a deadline."""
-    # STUDY CHALLENGE: implement retry loop respecting remaining deadline budget.
+    """Retry async operations with deterministic/jittered exponential backoff and strict deadline guard."""
+    # STUDY CHALLENGE: implement retry loop with pre-call deadline guard, retryable filter, and jitter_fn.
     if max_attempts <= 0:
         raise ValueError("max_attempts must be > 0")
+    if base_delay_s < 0:
+        raise ValueError("base_delay_s must be >= 0")
     if deadline_s <= 0:
         raise ValueError("deadline_s must be > 0")
+    if not retryable_exceptions:
+        raise ValueError("retryable_exceptions must not be empty")
 
     get_clock = clock_fn if clock_fn is not None else asyncio.get_running_loop().time
     start_time = get_clock()
-    last_exc: Exception | None = None
+    last_exc: BaseException | None = None
 
     for attempt in range(1, max_attempts + 1):
+        elapsed = get_clock() - start_time
+        if elapsed >= deadline_s:
+            if last_exc is not None:
+                raise last_exc
+            raise TimeoutError(f"deadline {deadline_s}s exceeded before attempt {attempt}")
+
         try:
             return await op()
-        except Exception as exc:
+        except retryable_exceptions as exc:
             last_exc = exc
             elapsed = get_clock() - start_time
             remaining = deadline_s - elapsed
             if attempt >= max_attempts or remaining <= 0:
                 break
-            delay = min(base_delay_s * (2 ** (attempt - 1)), remaining)
+
+            raw_delay = base_delay_s * (2 ** (attempt - 1))
+            delay = max(0.0, jitter_fn(raw_delay)) if jitter_fn is not None else raw_delay
+            if delay >= remaining:
+                break
             if delay > 0:
                 await sleep_fn(delay)
 

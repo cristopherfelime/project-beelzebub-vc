@@ -1,32 +1,39 @@
-[
-  {
-    "id": "hex-architecture",
-    "label": "Hexagonal Architecture & Strict Typing",
-    "maxScore": 25,
-    "description": "Clean separation of pure domain contracts, Protocol ports, and CLI/file adapters with `mypy --strict` passing zero errors."
-  },
-  {
-    "id": "validator-correctness",
-    "label": "Contract Validation, Quarantine & Edge Cases",
-    "maxScore": 20,
-    "description": "Frozen Pydantic v2 models using `Decimal` monetary validation, deterministic `uuid5` keys, quarantine JSONL output, and strict exit codes."
-  },
-  {
-    "id": "pytest-coverage",
-    "label": "Automated Pytest Suite & Determinism",
-    "maxScore": 20,
-    "description": "Offline `pytest` suite covering valid records, malformed rows, floating-point traps, quarantine artifacts, and idempotent repeated runs."
-  },
-  {
-    "id": "git-bisect-proof",
-    "label": "Seeded Regression & `git bisect` Proof",
-    "maxScore": 20,
-    "description": "Verifiable feature-branch regression caught by automated `git bisect run pytest`, documented in `BISECT_REPORT.md` with bad/good/culprit SHAs and fix commit."
-  },
-  {
-    "id": "git-hygiene-audit",
-    "label": "Solo Git Hygiene & `git_audit.py` Pass",
-    "maxScore": 15,
-    "description": "Conventional Commits, feature branch merged `--no-ff`, annotated release tag, clean `.gitignore`, zero leaked secrets, and `audit_passed: true`."
-  }
-]
+{
+  "capstoneId": "cap-00",
+  "title": "Hexagonal Data Contract Validator & git bisect Proof",
+  "mode": "solo",
+  "maxScore": 100,
+  "passingScore": 80,
+  "criteria": [
+    {
+      "id": "hex-architecture",
+      "label": "Hexagonal Architecture & Strict Typing",
+      "maxScore": 25,
+      "description": "Clean separation of pure domain contracts, Protocol ports, and CLI/file adapters with `mypy --strict` passing zero errors."
+    },
+    {
+      "id": "validator-correctness",
+      "label": "Contract Validation, Quarantine & Edge Cases",
+      "maxScore": 20,
+      "description": "Frozen Pydantic v2 models using `Decimal` monetary validation, deterministic `uuid5` keys, quarantine JSONL output, and strict exit codes."
+    },
+    {
+      "id": "pytest-coverage",
+      "label": "Automated Pytest Suite & Determinism",
+      "maxScore": 20,
+      "description": "Offline `pytest` suite covering valid records, malformed rows, floating-point traps, quarantine artifacts, and idempotent repeated runs."
+    },
+    {
+      "id": "git-bisect-proof",
+      "label": "Seeded Regression & `git bisect` Proof",
+      "maxScore": 20,
+      "description": "Verifiable feature-branch regression caught by automated `git bisect run pytest`, documented in `BISECT_REPORT.md` with bad/good/culprit SHAs and fix commit."
+    },
+    {
+      "id": "git-hygiene-audit",
+      "label": "Solo Git Hygiene & `git_audit.py` Pass",
+      "maxScore": 15,
+      "description": "Conventional Commits, feature branch merged `--no-ff`, annotated release tag, clean `.gitignore`, zero leaked secrets, and `audit_passed: true`."
+    }
+  ]
+}

@@ -39,7 +39,7 @@
       "id": "git-workflow-hygiene",
       "label": "Git Workflow, Conventional Commits, Tagging & Secret Hygiene",
       "maxScore": 15,
-      "description": "Passes git_audit.py --require-tag --max-direct-main 0 with hygiene.clean=true, Conventional Commits >=90%, feature branches merged cleanly, and annotated tag v0.6.0."
+      "description": "Passes git_audit.py --require-tag --min-conventional-rate 0.90 --max-direct-main 0 with hygiene.clean=true, Conventional Commits >=90%, feature branches merged cleanly, and annotated tag v0.6.0."
     }
   ],
   "hardFailConditions": [

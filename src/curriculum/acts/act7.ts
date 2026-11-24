@@ -3,13 +3,13 @@ import type { ActDefinition, CapstoneDefinition } from '../types';
 export const ACT_7: ActDefinition = {
   id: 'act-7',
   number: 7,
-  title: 'Staff System Design, Cloud FinOps, Security & Tech Leadership',
+  title: 'Staff System Design, Cloud FinOps, Security, Tech Leadership & Interview Playbook',
   subtitle:
-    'Back-of-the-envelope capacity math, $300 GCP FinOps survival, Workload Identity & PII hygiene, Staff ADRs, and P1 Git tech leadership',
+    'Back-of-the-envelope capacity math (binary GiB/TiB), FinOps circuit breakers & graceful degradation, Workload Identity & PII hygiene, Staff ADRs, distributed primitives, and engineering interview playbook',
   accent: '#ec4899',
   professions: ['systems', 'gcp', 'k8s', 'de', 'mlops', 'genai', 'git'],
   summary:
-    'Tie every earlier layer together into production-ready Staff engineering: derive QPS, storage, Redis hot-set RAM, shards, and vector index sizing from first principles; protect $300 GCP trial budgets with FinOps circuit breakers; eliminate exported JSON keys via Workload Identity Federation and PII scrubbing; defend 10x trade-offs in ADRs; and lead safe P1 incident remediation.',
+    'Tie every earlier layer together into production-ready Staff engineering: derive QPS, storage, Redis read working-set RAM, shards, and vector index sizing in consistent binary units; protect cloud budgets with FinOps circuit breakers and tiered routing; eliminate static JSON keys via Workload Identity Federation and Luhn/MyKad PII scrubbing; defend 10x trade-offs in ADRs; master rate limiters, outbox/sagas, L4 vs L7 load balancing, idempotency, and burn-rate incident command; and execute crisp 45-minute Staff system designs, STAR+M behavioral stories, and live SQL/DSA sprints.',
   prerequisites: ['Act 6: GenAI Internals, Hybrid RAG, Agents & Evals'],
   capstoneId: 'cap-07',
   chapters: [
@@ -19,13 +19,13 @@ export const ACT_7: ActDefinition = {
       number: '7.1',
       title: 'System Analysis, Requirements & Back-of-the-Envelope Capacity Design',
       subtitle:
-        'NFR targets (QPS, p99, 99.9% SLO, RPO/RTO), step-by-step DAU -> QPS -> Storage -> Redis -> Shard -> Vector sizing, and end-to-end multi-tier dataflow',
+        'NFR targets (QPS, p99, 99.9% SLO, RPO/RTO), DAU -> QPS -> binary GiB/TiB Storage -> Redis read working set -> Shard -> HNSW sizing, and end-to-end multi-tier dataflow',
       estimatedMinutes: 35,
       professions: ['systems', 'de', 'mlops', 'genai', 'gcp'],
       painFirst: {
         headline: 'System Designed Without Capacity Math Collapses at 10x Spike While Billing 6x Over-Provisioned VMs',
         scenario:
-          'A team ships a fintech RAG + transaction analytics platform straight from a prototype diagram without calculating peak QPS, 3-year WAL/index growth, Redis hot-set size, or HNSW RAM. At payday traffic (4x diurnal peak), Postgres runs out of connections, unsharded tables miss p99=200ms SLO, and the vector index spills to disk causing 9-second tail latencies.',
+          'A team ships a fintech RAG + transaction analytics platform straight from a prototype diagram without calculating peak QPS, 3-year WAL/index growth, Redis read hot-set size, or HNSW RAM. At payday traffic (4x diurnal peak), Postgres runs out of connections, unsharded tables miss p99=200ms SLO, and the vector index spills to disk causing 9-second tail latencies.',
         failureCost:
           'Payday outages violate availability SLAs, unindexed vector scans time out Cloud Run requests, and emergency vertical scaling triggers runaway monthly cloud spend.',
       },
@@ -39,26 +39,26 @@ export const ACT_7: ActDefinition = {
           bullets: [
             'Availability math: 99.9% = ~43.8 min/mo error budget; 99.95% = ~21.9 min/mo; 99.99% = ~4.38 min/mo.',
             'Separate hot-path OLTP/API SLO (p99 < 150ms) from analytical Lakehouse SLO (p95 < 3s) and async LLM batch jobs.',
-            'Document read:write ratio early (e.g., 20:1 read-heavy support RAG vs 2:1 write-heavy payment ledger).',
+            'Document read:write ratio early (e.g., 15:2 read-heavy support RAG vs write-heavy telemetry ingestion).',
           ],
           takeaway:
             'Architecture choices only become defensible once tied to explicit NFR numbers for QPS, p99 latency, availability, RPO, and RTO.',
         },
         {
-          heading: '2. Step-by-Step Back-of-the-Envelope Capacity Derivation (DAU -> Vector & Shard Sizing)',
+          heading: '2. Back-of-the-Envelope Capacity Derivation (Consistent Binary KiB / GiB / TiB)',
           paragraphs: [
-            'Walk through a concrete example: 2,000,000 DAU averaging 15 API reads and 2 write events/day -> 30M reads/day (~347 avg read QPS) and 4M writes/day (~46 avg write QPS). Multiplying by a 4x payday/lunch peak factor gives ~1,400 peak read QPS and ~185 peak write QPS. At 2 KB average payload, peak network bandwidth stays modest (~3.2 MB/s), easily served by Cloud Run or 2-3 regional API pods.',
-            'Storage and memory sizing uncover the real bottlenecks: 4M writes/day * 2 KB = 8 GB/day raw -> ~8.8 TB over 3 years raw, or ~35 TB after 1.3x B-tree index overhead and 3x replication. Sizing Redis for the 20% daily hot-working set (`0.20 * 8 GB = 1.6 GB`, x 2x metadata headroom = ~4 GB Memorystore/Redis) absorbs >80% of repeat reads. Meanwhile, 5M document chunks at 1024-dim `halfvec` (2 bytes/dim) + HNSW links require `5M * (2,048 + 128) * 1.4 ~= 15.2 GB` pure index RAM—proving a single 16 GB DB node cannot safely hold both OLTP tables and the full HNSW graph.',
+            'Walk through a concrete example using consistent binary units (`1 KiB = 1,024 B`, `1 GiB = 1,024^3 B`, `1 TiB = 1,024^4 B`): 2,000,000 DAU averaging 15 API reads and 2 write events/day -> 30M reads/day (`~347.2 avg read QPS`) and 4M writes/day (`~46.3 avg write QPS`). Multiplying by a 4x payday/lunch peak factor gives `~1,389 peak read QPS` and `~185 peak write QPS`. At `2 KiB` average payload, peak network bandwidth stays modest (`~3.07 MiB/s`), easily served by Cloud Run or 2-3 regional API pods.',
+            'Storage and memory sizing uncover the real bottlenecks: 4M writes/day * 2 KiB = `7.63 GiB/day` raw -> `8.16 TiB` over 3 years raw, or `~31.81 TiB` after `1.3x` B-tree index overhead and `3x` replication. Size Redis strictly from the **daily READ working set** -- NOT daily writes! At 30M reads/day * 2 KiB = `57.22 GiB/day` read volume, caching the hot 20% read working set with `1.5x` Redis key/hash overhead needs `57.22 * 0.20 * 1.5 ~= 17.17 GiB` RAM (or `~0.57 GiB` minimum if keys map 1:1 to 20% of unique user profiles). Meanwhile, 5M chunks at 1024-dim `halfvec` (`2 B/dim`) + `M=16` HNSW bidirectional layer-0 links (`2 * M * 8 = 256 B`) require `5M * (2,048 + 256) * 1.4 / 1024^3 ~= 15.02 GiB` index RAM alone -- proving one 16 GiB DB node cannot safely hold both OLTP tables and the HNSW graph.',
           ],
           bullets: [
             '1. DAU -> Avg QPS (`daily_ops / 86,400`) -> Peak QPS (`3x-5x` burst factor).',
-            '2. Bandwidth (`peak_qps * avg_payload_bytes`), distinguishing ingress vs fan-out egress.',
-            '3. 3-year Storage (`daily_gb * 1095 * index_factor * replication_factor`).',
-            '4. Hot-set Cache (`20% daily active keys * value_bytes * 1.5x Redis overhead`).',
-            '5. Shards & Vector RAM (`total_tb / max_tb_per_shard` and `N * (D * bytes + M*8) * 1.4`).',
+            '2. Bandwidth (`peak_qps * avg_payload_kib / 1024` MiB/s), distinguishing ingress vs egress.',
+            '3. 3-year Storage (`daily_writes_gib * 365 * 3 * index_factor * repl_factor / 1024` TiB).',
+            '4. Redis Hot-Set Cache: derive from **daily READ working set** (`daily_reads_gib * 0.20 * 1.5`) or deduplicated hot entities, never daily writes.',
+            '5. Shards & Vector RAM (`total_tib / max_tib_per_shard` and `N * (D * b + 2 * M * 8) * 1.4 / 1024^3` GiB).',
           ],
           takeaway:
-            'Back-of-the-envelope arithmetic exposes RAM and shard cliffs in 5 minutes—before a single line of Terraform is written.',
+            'Using consistent binary units and sizing Redis from read working sets (not writes) exposes memory and shard cliffs in 5 minutes.',
         },
         {
           heading: '3. Connecting the Full Multi-Tier Architecture: Ingest -> OLTP/Cache -> Lakehouse -> AI Serving',
@@ -83,7 +83,7 @@ export const ACT_7: ActDefinition = {
           targetTrack: 'git-cloud',
           title: 'Interactive GCP Multi-Tier Topology & $300 Runway Lab',
           subtitle:
-            'Explore how Pub/Sub, GCS, BigQuery, Cloud Run, GKE, and Vertex AI connect—and stress-test monthly credit burn.',
+            'Explore how Pub/Sub, GCS, BigQuery, Cloud Run, GKE, and Vertex AI connect -- and stress-test monthly credit burn.',
         },
         {
           kind: 'animated-flow',
@@ -106,12 +106,12 @@ export const ACT_7: ActDefinition = {
             {
               id: 'redis-hot',
               label: 'Redis Hot-Set Cache',
-              sublabel: '20% working set (~4 GB)',
+              sublabel: '20% read set (~17 GiB)',
               lane: 0,
               badge: 'CACHE',
               accent: 'red',
               detail:
-                'Caches frequent user sessions, feature lookups, and exact/semantic RAG responses to shield OLTP shards and LLM endpoints.',
+                'Caches frequent user sessions, feature lookups, and exact/semantic RAG responses sized from daily read traffic to shield OLTP shards.',
             },
             {
               id: 'oltp-shards',
@@ -148,7 +148,7 @@ export const ACT_7: ActDefinition = {
             {
               id: 'vec-index-tier',
               label: 'Vector & Feature Tier',
-              sublabel: 'halfvec / Vertex Search',
+              sublabel: 'halfvec (~15 GiB RAM)',
               lane: 1,
               badge: 'RETRIEVAL',
               gcpService: 'VectorSearch',
@@ -215,48 +215,53 @@ export const ACT_7: ActDefinition = {
           formulaId: 'sharding-replication-sizing',
           title: 'Sharding, Consistent Hashing, Quorum & RPO/RTO Sizing Explorer',
           subtitle:
-            'Calculate per-shard TB, consistent-hashing vs modulo key migration cost, quorum strong consistency (W+R > N), and WAL PITR intervals.',
+            'Calculate per-shard TiB, consistent-hashing vs modulo key migration cost, quorum strong consistency (W+R > N), and WAL PITR intervals.',
         },
       ],
       codeComparisons: [
         {
-          title: 'Executable Python Back-of-the-Envelope Capacity Estimator',
+          title: 'Executable Python Capacity Estimator (Read Working-Set Redis & Binary GiB/TiB)',
           language: 'python',
-          badLabel: 'Guesswork Sizing ("Just Use 1 Big DB")',
-          badCode: `# Prototype assumption without math:
-# "1 million users isn't much, put OLTP + 5M 1024-dim vectors + analytics on 1 db.t3.medium (4 GB RAM)"
-# Result: HNSW index alone wants ~15 GB -> constant disk thrashing & p99 = 9,400ms!`,
-          goodLabel: 'Parameterized Capacity Model With Explicit Cliffs',
+          badLabel: 'Sizes Redis from writes + mixes decimal/binary units',
+          badCode: `# BUG 1: Sizes Redis from daily WRITES (4M/day) instead of READ working set (30M/day)!
+# BUG 2: Divides KiB by 1000^2 or labels GiB as "GB"!
+daily_write_gb = (dau * 2 * 2.0) / (1000 ** 2)
+redis_hot_gb = daily_write_gb * 0.20 * 2.0  # Severely under-sizes read cache!`,
+          goodLabel: 'Consistent binary GiB/TiB + read working-set Redis + 2*M HNSW links',
           goodCode: `from dataclasses import dataclass
 
 @dataclass
 class CapacityEstimate:
     peak_read_qps: float
     peak_write_qps: float
-    three_yr_storage_tb: float
-    redis_hot_gb: float
-    hnsw_ram_gb: float
+    three_yr_storage_tib: float
+    redis_hot_gib: float
+    hnsw_ram_gib: float
 
 def estimate_capacity(
     dau: int = 2_000_000, reads_per_user: int = 15, writes_per_user: int = 2,
-    peak_mult: float = 4.0, avg_kb: float = 2.0, repl_factor: int = 3,
+    peak_mult: float = 4.0, avg_kib: float = 2.0, repl_factor: int = 3,
     vector_count: int = 5_000_000, vector_dims: int = 1024, bytes_per_dim: int = 2,
+    hnsw_m: int = 16,
 ) -> CapacityEstimate:
     avg_r = (dau * reads_per_user) / 86_400
     avg_w = (dau * writes_per_user) / 86_400
-    daily_gb = (dau * writes_per_user * avg_kb) / (1024 ** 2)
-    three_yr_tb = (daily_gb * 365 * 3 * 1.3 * repl_factor) / 1024
-    redis_hot_gb = daily_gb * 0.20 * 2.0
-    hnsw_ram_gb = (vector_count * (vector_dims * bytes_per_dim + 128) * 1.4) / (1024 ** 3)
+    daily_read_gib = (dau * reads_per_user * avg_kib) / (1024 ** 2)
+    daily_write_gib = (dau * writes_per_user * avg_kib) / (1024 ** 2)
+    three_yr_tib = (daily_write_gib * 365 * 3 * 1.3 * repl_factor) / 1024
+    # Size Redis from 20% of daily READ working set + 1.5x key/hash metadata overhead
+    redis_hot_gib = daily_read_gib * 0.20 * 1.5
+    # Layer 0 stores up to 2*M bidirectional neighbor pointers (8 bytes each)
+    hnsw_ram_gib = (vector_count * (vector_dims * bytes_per_dim + 2 * hnsw_m * 8) * 1.4) / (1024 ** 3)
     return CapacityEstimate(
         peak_read_qps=round(avg_r * peak_mult, 1),
         peak_write_qps=round(avg_w * peak_mult, 1),
-        three_yr_storage_tb=round(three_yr_tb, 2),
-        redis_hot_gb=round(redis_hot_gb, 2),
-        hnsw_ram_gb=round(hnsw_ram_gb, 2),
+        three_yr_storage_tib=round(three_yr_tib, 2),
+        redis_hot_gib=round(redis_hot_gib, 2),
+        hnsw_ram_gib=round(hnsw_ram_gib, 2),
     )`,
           explanation:
-            'Encoding capacity math as checked Python dataclasses makes 1x vs 10x architecture thresholds auditable in PR reviews and ADRs.',
+            'Sizing Redis from the daily READ working set (`~17.17 GiB` rather than `3 GiB` derived from writes), unifying binary `KiB`/`GiB`/`TiB` divisors (`1024`), and including `2 * M * 8` layer-0 HNSW links prevents cache eviction thrashing and vector index disk spill.',
         },
       ],
       internalsCallouts: [
@@ -286,159 +291,246 @@ def estimate_capacity(
         pattern:
           'Map each tier explicitly: Pub/Sub for durable ingress, Cloud SQL/Postgres (or partitioned sharded DB) + Memorystore Redis for hot OLTP, GCS Parquet + partitioned BigQuery for analytics, and Cloud Run + Vertex AI APIs for serving.',
         creditGuardrail:
-          'Do not over-provision Memorystore HA or multi-node Cloud SQL primaries prematurely for <100 QPS hobby traffic; size dev environments to small single-zone tiers or local Docker Compose while keeping 10x math ready in `CAPACITY_SHEET.md`.',
+          'Stay inside `$10/mo GDP` recurring credits (`us-central1`, Always Free Cloud Run/GCS/BigQuery at `$0` idle) and `$300 Trial` runway by keeping dev environments on small single-zone tiers or local Docker Compose while sizing 10x math in `CAPACITY_SHEET.md`.',
+        cloudCrosswalk: {
+          aws: 'API Gateway + SQS + ElastiCache Valkey/Redis + Aurora PostgreSQL + S3/Iceberg + Bedrock',
+          azure: 'Azure API Management + Event Hubs + Azure Cache for Redis + Azure Database for PostgreSQL + ADLS/Synapse + Azure AI',
+          altDataStack: 'Envoy + Kafka + Valkey + Citus/Postgres + MinIO/DuckDB + Qdrant/vLLM',
+        },
       },
       quiz: [
         {
           id: 'q-7-1-1',
           question:
-            'An application serves 8.64 million read requests per day with a 4x diurnal peak multiplier. What is the peak read QPS?',
+            'What critical capacity sizing bug exists in this estimator for a read-heavy RAG platform (15 reads/user vs 2 writes/user)?',
+          codeSnippet: `daily_write_gib = (dau * writes_per_user * avg_kib) / (1024 ** 2)
+redis_hot_gib = daily_write_gib * 0.20 * 1.5
+three_yr_tib = (daily_write_gib * 365 * 3 * 1.3 * 3) / 1024`,
           options: [
             {
               id: 'a',
-              label: '100 QPS',
-              explanation: '100 QPS is the 24-hour average (8,640,000 / 86,400 = 100), not the 4x peak.',
+              label: 'Multiplying `daily_write_gib` by `1.3` index factor double-counts the `3x` replication factor in `three_yr_tib`.',
+              explanation:
+                'Incorrect: every replicated shard stores both data and B-tree indexes, so multiplying by both index overhead and replication factor is accurate.',
             },
             {
               id: 'b',
-              label: '400 QPS',
+              label: 'Dividing `avg_kib` by `1024 ** 2` outputs mebibytes (`MiB`) rather than gibibytes (`GiB`), inflating storage 1,024x.',
               explanation:
-                'Correct! 8,640,000 / 86,400 = 100 avg QPS * 4x peak multiplier = 400 peak read QPS.',
+                'Incorrect: `KiB / 1024^2` equals `GiB` (`1 GiB = 1024 MiB = 1024^2 KiB`).',
             },
             {
               id: 'c',
-              label: '1,600 QPS',
-              explanation: 'That would represent a 16x spike multiplier.',
+              label: 'Redis cache is sized from daily writes instead of the 7.5x larger daily READ working set.',
+              explanation:
+                'Correct! Caches absorb read traffic (`30M reads/day`), so sizing from `4M writes/day` under-provisions cache RAM and triggers eviction thrashing.',
             },
             {
               id: 'd',
-              label: '25 QPS',
-              explanation: 'You must multiply by the peak factor, not divide.',
+              label: 'Three-year storage must be calculated from peak read QPS multiplied by 86,400 rather than daily write volume.',
+              explanation:
+                'Incorrect: persisted disk growth accumulates from durable writes, whereas reads determine bandwidth and cache footprint.',
             },
           ],
-          correctOptionId: 'b',
+          correctOptionId: 'c',
         },
         {
           id: 'q-7-1-2',
           question:
-            'Roughly how much monthly downtime does a `99.9%` availability SLO permit before breaching SLA error budget?',
+            'An application serves 8.64 million read requests per day with a 4x diurnal peak multiplier. What is the peak read QPS?',
           options: [
             {
               id: 'a',
-              label: '4.38 minutes',
-              explanation: '4.38 minutes/month corresponds to 99.99% (four nines).',
+              label: '400 QPS',
+              explanation:
+                'Correct! `8,640,000 / 86,400 = 100` avg QPS * `4` peak multiplier = `400` peak read QPS.',
             },
             {
               id: 'b',
-              label: '43.8 minutes',
+              label: '100 QPS (dividing 8.64M requests evenly across 86,400 daily seconds without applying diurnal skew).',
               explanation:
-                'Correct! 0.001 * 30.4 days * 24 hr * 60 min ~= 43.8 minutes/month.',
+                'Incorrect: 100 QPS is the 24-hour flat average, which leaves zero headroom for lunch/payday peaks.',
             },
             {
               id: 'c',
-              label: '7.3 hours',
-              explanation: '7.3 hours corresponds to 99% (two nines).',
+              label: '1,600 QPS (applying a quadratic `4^2` diurnal burst multiplier on top of average QPS).',
+              explanation:
+                'Incorrect: a 4x peak multiplier scales average QPS linearly to 400 QPS.',
             },
             {
               id: 'd',
-              label: '24 hours',
-              explanation: '24 hours/month is roughly 96.7% availability.',
+              label: '25 QPS (spreading peak hour requests evenly across four availability zones).',
+              explanation:
+                'Incorrect: total cluster peak read QPS across all zones remains 400 QPS.',
+            },
+          ],
+          correctOptionId: 'a',
+        },
+        {
+          id: 'q-7-1-3',
+          question:
+            'Why does consistent hashing (`1 / (S + 1)`) outperform `hash(key) % S` when scaling a 5-shard cache/database cluster to 6 shards?',
+          options: [
+            {
+              id: 'a',
+              label: 'Consistent hashing eliminates the need for read replicas or WAL shipping across shards.',
+              explanation:
+                'Incorrect: sharding partitions key ownership; replication and WAL archiving remain essential for durability.',
+            },
+            {
+              id: 'b',
+              label: 'Modulo hashing cannot accept UUIDv5 strings unless every key is cast to signed 32-bit integers.',
+              explanation:
+                'Incorrect: modulo works on any hashed integer; its flaw is global key remapping when `S` changes.',
+            },
+            {
+              id: 'c',
+              label: 'Consistent hashing guarantees RPO=0 across continents without synchronous quorum writes.',
+              explanation:
+                'Incorrect: RPO depends on replication durability, not ring partitioning.',
+            },
+            {
+              id: 'd',
+              label: 'Consistent hashing moves ~16.7% (`1/6`) of keys, whereas modulo reshuffles ~83.3% (`5/6`).',
+              explanation:
+                'Correct! Modulo changes almost every bucket mapping simultaneously, triggering massive backfill IO and cache storms.',
+            },
+          ],
+          correctOptionId: 'd',
+        },
+        {
+          id: 'q-7-1-4',
+          question:
+            'A Dynamo-style replicated store configures `N = 3` replicas, `W = 2` write quorum, and `R = 2` read quorum. Which statement holds?',
+          codeSnippet: `replicas = 3
+write_quorum = 2
+read_quorum = 2`,
+          options: [
+            {
+              id: 'a',
+              label: 'Writes remain eventually consistent because `W + R` must exceed `2 * N` (`7`) to guarantee read-your-writes overlap.',
+              explanation:
+                'Incorrect: strong quorum overlap requires only `W + R > N` (`2 + 2 = 4 > 3`).',
+            },
+            {
+              id: 'b',
+              label: 'Reads and writes overlap (`W + R > N`) for strong consistency while tolerating 1 node outage.',
+              explanation:
+                'Correct! Since `2 + 2 > 3`, at least one node in every read quorum holds the latest write, and `3 - 2 = 1` node can fail safely.',
+            },
+            {
+              id: 'c',
+              label: 'The cluster survives up to 2 simultaneous node outages without rejecting writes or reads.',
+              explanation:
+                'Incorrect: losing 2 nodes leaves only 1 alive, blocking both `W=2` and `R=2` quorums.',
+            },
+            {
+              id: 'd',
+              label: 'Setting `W = 3, R = 1` tolerates 1 failed node during write paths while maintaining strict durability.',
+              explanation:
+                'Incorrect: `W = 3` requires every single replica alive, so 1 node outage blocks all writes.',
             },
           ],
           correctOptionId: 'b',
         },
         {
-          id: 'q-7-1-3',
+          id: 'q-7-1-5',
           question:
-            'Why does consistent hashing (`1/(S+1)`) outperform `hash(key) % S` when scaling a 5-shard database to 6 shards?',
+            'Roughly how much monthly downtime does a `99.9%` availability SLO permit before exhausting the error budget?',
           options: [
             {
               id: 'a',
-              label: 'Consistent hashing moves only ~16.7% (`1/6`) of keys, whereas modulo hashing reshuffles ~83.3% (`5/6`) across the cluster.',
+              label: '~43.8 minutes per month (`0.001 * 30.4 * 24 * 60`).',
               explanation:
-                'Correct! Modulo changes every bucket boundary simultaneously, causing massive cache misses and backfill IO.',
+                'Correct! Three nines permits ~43.8 min/mo, whereas four nines (`99.99%`) permits only ~4.38 min/mo.',
             },
             {
               id: 'b',
-              label: 'Consistent hashing removes the need for replication.',
-              explanation: 'Sharding partitions keys; replication still provides durability and read scale.',
+              label: '~4.38 minutes per month (`0.0001 * 30.4 * 24 * 60`) including planned zero-downtime deploys.',
+              explanation:
+                'Incorrect: ~4.38 minutes/month corresponds to `99.99%` (four nines).',
             },
             {
               id: 'c',
-              label: 'Modulo hashing cannot store UUID strings.',
-              explanation: 'UUIDs hash easily to integers; the issue is rebalancing churn when S changes.',
+              label: '~7.3 hours per month (`0.01 * 30.4 * 24`) across regional failover maintenance.',
+              explanation:
+                'Incorrect: ~7.3 hours/month corresponds to `99%` (two nines).',
             },
             {
               id: 'd',
-              label: 'Consistent hashing guarantees RPO=0 across continents automatically.',
-              explanation: 'RPO depends on synchronous replication/WAL durability, not ring partitioning.',
+              label: '~21.9 minutes per month (`0.0005 * 30.4 * 24 * 60`), excluding database WAL failovers.',
+              explanation:
+                'Incorrect: ~21.9 minutes/month corresponds to `99.95%`, and error budgets include all user-visible downtime.',
             },
           ],
           correctOptionId: 'a',
         },
       ],
-      unlocksFlashcardIds: ['fc-gcp-12', 'fc-theory-07', 'fc-theory-08'],
+      unlocksFlashcardIds: ['fc-gcp-12', 'fc-theory-07', 'fc-theory-08', 'fc-theory-17', 'fc-theory-18'],
       relatedDrillIds: ['genai-pgvector-hnsw-2000-mrl'],
+      relatedExercisePath: 'exercises/dsa',
+      relatedDsaKatas: ['ConsistentHashRing', 'asof_binary_search'],
+      roleCoreTracks: ['data-engineer', 'mlops', 'applied-genai', 'platform-sre'],
       relatedLabTrack: 'git-cloud',
     },
     {
       id: 'ch-7-2',
       actId: 'act-7',
       number: '7.2',
-      title: 'Cloud FinOps, GCP $300 Free-Credit Survival & Graceful Degradation',
+      title: 'Cloud FinOps, Cost Guardrails & Graceful Degradation',
       subtitle:
-        'Always-Free tiers vs silent credit drains, Redis exact/semantic caching, tiered model routing, circuit breakers, and cost kill switches',
+        'Scale-to-zero vs idle cost traps, unit economics & cost-allocation labels, Redis exact/semantic caching, tiered model routing, and circuit breakers',
       estimatedMinutes: 30,
       professions: ['gcp', 'systems', 'genai', 'mlops'],
       painFirst: {
-        headline: 'A Quiet Staging Stack Drains $300 in 11 Days Before a Single Real User Logs In',
+        headline: 'An Unbounded Retry Storm + Idle Staging GPUs Burns Monthly Runway in 11 Days',
         scenario:
-          'You deploy a Cloud Run API (`min-instances=2`), a Cloud NAT gateway with static IPs, a 24/7 Vertex AI L4 endpoint for tests, and an unpartitioned BigQuery dashboard refreshing every 15 minutes. Nobody uses the staging app over the weekend—yet by day 11 your $300 GCP trial credit hits $0 and services suspend.',
+          'You deploy a Cloud Run API (`min-instances=2`), a Cloud NAT gateway with static IPs, a 24/7 Vertex AI L4 endpoint for tests, and an unpartitioned BigQuery dashboard. Over the weekend, upstream LLM 429 errors trigger tight retry loops across pods -- multiplying token spend while idle GPUs drain remaining cloud credits.',
         failureCost:
-          'Unexpected cloud bills freeze CI/demo environments right before review, while uncached frontier LLM loops turn modest traffic spikes into $500+ weekend surprises.',
+          'Unexpected cloud bills freeze CI/demo environments right before review, while uncached frontier LLM retry loops turn minor latency spikes into costly incidents.',
       },
       sections: [
         {
-          heading: '1. GCP Always-Free Allowances vs Silent Credit Traps',
+          heading: '1. Multi-Cloud FinOps Hygiene: Unit Economics, Scale-to-Zero & Silent Cost Traps',
           paragraphs: [
-            'GCP Always-Free covers generous baseline primitives when configured intentionally: Cloud Run (2M requests + 180k vCPU-sec/mo with `min-instances=0`), BigQuery (1 TB queries + 10 GB storage/mo), Pub/Sub (10 GB/mo), and GCS (5 GB-mo in US regions).',
-            'Conversely, a handful of "convenient" checkboxes act as silent 24/7 credit drains: **24/7 Vertex AI L4 endpoints** (~$550-$680/mo), **Cloud Composer** (~$265/mo managed GKE Airflow), **Cloud NAT gateways** (hourly gateway fee + per-GB egress processing), idle **static external IPs**, Cloud Run `min-instances >= 1` (~$18+/mo per idle vCPU), always-on Feature Store nodes, and unpartitioned BigQuery `SELECT *` queries at $6.25/TB.',
+            'Healthy FinOps pairs unit-economics metrics (`cost per 1,000 requests`, `cost per million ingested events`) and mandatory resource labels (`env`, `service`, `owner`) with automated idle reapers. Serverless primitives (`minScale=0`, pay-per-token managed inference, partitioned queries scanning <1 TiB/mo) keep idle baselines near zero.',
+            'Watch out for silent hourly drains across every cloud: **24/7 dedicated GPU endpoints** (~$550-$680/mo on GCP L4), **managed orchestrators like Cloud Composer** (~$265/mo), **NAT gateways + unattached static IPs** (~$32+/mo plus egress fees -- prefer Private Google Access / VPC Endpoints), `min-instances >= 1` on non-prod APIs, and unpartitioned BigQuery `SELECT *` scans at $6.25/TiB.',
           ],
           bullets: [
-            'Audit every Terraform/CLI resource for `per-hour` idle charges before applying.',
+            'Tag every cloud workload with `env`/`owner`/`cost_center` and schedule nightly dev-cluster/endpoint reapers.',
             'Enforce `require_partition_filter = true` and `maximum_bytes_billed` on BigQuery queries.',
-            'Replace Cloud Composer cron schedules with Cloud Scheduler + scale-to-zero Cloud Run Jobs.',
+            'Replace always-on Airflow/Composer clusters with Cloud Scheduler + scale-to-zero Cloud Run Jobs.',
           ],
           takeaway:
-            'Scale-to-zero serverless + partitioned scans keep idle cloud spend near $0; always-on GPUs, NAT gateways, and Composer kill $300 trials in weeks.',
+            'Scale-to-zero compute, private VPC service access, and partitioned scans keep baselines near $0 while unit metrics surface cost regressions early.',
         },
         {
           heading: '2. Redis Exact & Semantic Caching + Tiered Model Routing',
           paragraphs: [
-            'The cheapest LLM call is the one you never make. Layer Redis exact-match caching (keyed by normalized query + tenant + corpus version SHA) in front of retrieval and generation so repeated FAQ/healthcheck queries return in <2 ms at $0 inference cost. Optional semantic caching (embedding cosine >= 0.96 + exact tenant & intent match + short TTL) catches minor phrasing variants—never raise semantic tolerance loosely on financial/auth queries where one word flips polarity.',
-            'When cache misses occur, route traffic by complexity: deterministic rules or small/quantized local/Flash models handle 80% of straightforward routing and extraction, escalating to frontier Vertex AI Gemini only when confidence falls below threshold or complex multi-hop reasoning is required.',
+            'The cheapest LLM call is the one you never make. Layer Redis exact-match caching (keyed by normalized query + `tenant_id` + `corpus_version` + `prompt_version`) in front of retrieval and generation so repeated queries return in <2 ms at $0 inference cost. Optional semantic caching (`cosine >= 0.96` scoped strictly by `tenant_id` and extracted entity IDs + short TTL) absorbs minor phrasing variants without leaking across accounts or order numbers.',
+            'For cache misses, route by confidence and complexity with per-tenant token caps: deterministic rules or fast small/Flash models resolve ~80% of routine extraction and classification, escalating to frontier models (with prompt caching for shared system prefixes) only on low-confidence or multi-hop queries.',
           ],
           bullets: [
-            'Cache key MUST include `tenant_id`, `corpus_version`, and `prompt_version` so stale or cross-tenant hits are impossible.',
-            'Semantic cache threshold must be strict (`cosine >= 0.96` + entity ID equality check) to avoid mixing up order IDs (`ORD-101` vs `ORD-102`).',
-            'Tiered routing slashes blended token spend by 60%-85% while keeping frontier fallback quality.',
+            'Cache keys MUST include `tenant_id`, entity IDs (`ORD-101`), `corpus_sha`, and `prompt_version`.',
+            'Track per-tenant daily token budgets and emit HTTP 429 with `Retry-After` before runaway callers exhaust org quotas.',
+            'Tiered routing + prefix prompt caching cuts blended LLM spend by 60%-85% at equivalent golden-eval quality.',
           ],
           takeaway:
-            'Combine tenant-safe Redis caching with confidence-based tiered model routing to keep p99 low and token bills 5x smaller.',
+            'Combine tenant/entity-scoped Redis caching with confidence-based tiered routing to cut tail latency and token spend 5x.',
         },
         {
-          heading: '3. Circuit Breakers, Graceful Degradation & Hard Budget Kill Switches',
+          heading: '3. Circuit Breakers, Jittered Backoff & Graceful Degradation',
           paragraphs: [
-            'When an upstream LLM API rate-limits (`429`), slows past timeout budget, or approaches daily spend caps, synchronous retries without bounds trigger cascading thread exhaustion. Wrap external model and vector calls in a **circuit breaker** (`CLOSED` -> `OPEN` after consecutive failure/latency threshold -> `HALF-OPEN` probe) paired with exponential backoff + full jitter.',
-            'During `OPEN` state or budget throttling, degrade gracefully instead of throwing HTTP 500: return cached FAQ matches, raw BM25 search citations with a "AI summary temporarily unavailable" banner, or a deterministic rule-based triage state. Configure GCP Billing Budgets at 25%, 50%, and 80% sending Pub/Sub alerts to trigger automated quota throttling or non-prod endpoint teardown.',
+            'When an upstream LLM API returns `429`/`5xx` spikes or crosses timeout budgets, immediate synchronous retries amplify traffic into a self-inflicted DoS storm. Wrap external model and vector calls in a **3-state circuit breaker** (`CLOSED` -> `OPEN` once sliding-window failure rate breaches threshold -> `HALF-OPEN` limited canary probe after `cooldown_sec`) paired with capped exponential backoff + full jitter (`random.uniform(0, min(cap, base * 2^attempt))`).',
+            'While `OPEN` or over daily spend cap, degrade gracefully instead of failing closed with HTTP 500: serve cached FAQ hits, raw BM25 runbook snippets with a degraded-mode banner, or deterministic rule triage. Wire multi-threshold billing budget alerts (`25% / 50% / 80%`) via Pub/Sub to automatically disable non-prod GPU endpoints or flip routers to cheap/cached mode.',
           ],
           bullets: [
-            'Degraded fallback path: Redis cached answer -> BM25 top-3 runbook links -> static safe guidance.',
-            'Attach hard per-request timeouts (`connect=1s, read=6s`) so slow LLM calls never stall Cloud Run concurrency slots.',
-            'Never disable billing alerts on sandbox projects—wire 50%/80% Pub/Sub hooks to disable expensive Vertex endpoints automatically.',
+            'Degraded fallback cascade: Redis cache hit -> deterministic BM25 top-3 cited snippets -> safe static escalation message.',
+            'Enforce hard per-call deadlines (`connect=1s, read=6s`) so hung LLM sockets never tie up worker pools.',
+            'Test circuit-breaker transitions and fallback responses offline in CI just like happy paths.',
           ],
           takeaway:
-            'Circuit breakers + deterministic fallbacks keep user workflows alive during LLM outages while automated budget alerts protect your wallet.',
+            'Circuit breakers + full-jitter backoff + deterministic fallbacks keep user workflows alive during upstream outages while budget webhooks enforce hard spend ceilings.',
         },
       ],
       visuals: [
@@ -564,9 +656,58 @@ def estimate_capacity(
       ],
       codeComparisons: [
         {
+          title: 'Circuit Breaker + Tiered Router vs Retry Storm Loop',
+          language: 'python',
+          badLabel: 'Unbounded synchronous retry loop amplifies 429 storms',
+          badCode: `def call_llm_unsafe(prompt: str) -> str:
+    while True:  # Blocks worker & doubles retry traffic during upstream outage!
+        resp = client.chat(model="frontier-large", prompt=prompt)
+        if resp.status == 200:
+            return resp.text`,
+          goodLabel: '3-State Circuit Breaker + Confidence Router + BM25 Fallback',
+          goodCode: `import time
+
+class CircuitBreaker:
+    def __init__(self, fail_threshold: int = 5, cooldown_s: float = 30.0):
+        self.failures = 0
+        self.fail_threshold = fail_threshold
+        self.cooldown_s = cooldown_s
+        self.open_until = 0.0
+
+    def allow_request(self, now: float) -> bool:
+        return now >= self.open_until  # CLOSED or HALF-OPEN probe after cooldown
+
+    def record_success(self) -> None:
+        self.failures = 0
+        self.open_until = 0.0
+
+    def record_failure(self, now: float) -> None:
+        self.failures += 1
+        if self.failures >= self.fail_threshold:
+            self.open_until = now + self.cooldown_s
+
+def route_answer(query: str, tenant_id: str, breaker: CircuitBreaker, bm25_hits: list[str]) -> dict:
+    now = time.monotonic()
+    if not breaker.allow_request(now):
+        return {"mode": "degraded_bm25", "citations": bm25_hits[:3]}
+    try:
+        fast_ans = small_flash_model(query, timeout_s=3.0)
+        if fast_ans.confidence >= 0.85:
+            breaker.record_success()
+            return {"mode": "flash_tier", "answer": fast_ans.text}
+        frontier_ans = frontier_model(query, timeout_s=6.0)
+        breaker.record_success()
+        return {"mode": "frontier_tier", "answer": frontier_ans.text}
+    except UpstreamRateOrTimeoutError:
+        breaker.record_failure(time.monotonic())
+        return {"mode": "degraded_bm25", "citations": bm25_hits[:3]}`,
+          explanation:
+            'Tripping the breaker into an `OPEN` cooldown after consecutive failures stops retry storms immediately, protects worker latency, and serves cited BM25 fallback results while small-to-frontier confidence routing saves 60%-85% of token spend.',
+        },
+        {
           title: 'Cloud Run & BigQuery FinOps Manifest + Query Guardrails',
           language: 'yaml',
-          badLabel: 'Credit-Burning Defaults',
+          badLabel: 'Always-on minScale=2 + full-table SELECT * scan',
           badCode: `# Cloud Run service:
 spec:
   template:
@@ -574,7 +715,7 @@ spec:
       annotations:
         autoscaling.knative.dev/minScale: "2"   # 24/7 idle billing!
 # BigQuery dashboard SQL:
-# SELECT * FROM analytics.events WHERE tenant_id = 'my-shop'; -- Full multi-TB scan!`,
+# SELECT * FROM analytics.events WHERE tenant_id = 'my-shop'; -- Full multi-TiB scan!`,
           goodLabel: 'Scale-to-Zero + Partitioned Bounded Query',
           goodCode: `# Cloud Run service (scale-to-zero):
 spec:
@@ -588,16 +729,16 @@ spec:
 # FROM analytics.events
 # WHERE event_date >= DATE_SUB(CURRENT_DATE(), INTERVAL 7 DAY) AND tenant_id = @tenant;`,
           explanation:
-            'Setting `minScale: "0"` keeps idle Cloud Run compute at $0 within the 2M-request free tier, while selecting explicit columns over partitioned date ranges prevents $6.25/TB BigQuery credit burn.',
+            'Setting `minScale: "0"` keeps idle Cloud Run compute at $0, while selecting explicit columns over partitioned date ranges prevents $6.25/TiB BigQuery credit burn.',
         },
       ],
       internalsCallouts: [
         {
-          title: 'Why Semantic Caching Needs Entity-ID Guards',
+          title: 'Why Semantic Caching Needs Tenant & Entity-ID Guards',
           summary:
             'Two queries differing only by an ID (`status of ORD-1001` vs `status of ORD-1002`) score ~0.99 cosine similarity.',
           deepDive: [
-            'A naive semantic cache returns ORD-1001’s answer for ORD-1002—a severe data-integrity and privacy bug.',
+            'A naive semantic cache returns ORD-1001 answer for ORD-1002 -- a severe data-integrity and privacy bug.',
             'Include extracted entity IDs, `tenant_id`, and `acl_hash` in an exact-match metadata filter BEFORE checking semantic similarity >= 0.96.',
           ],
         },
@@ -606,7 +747,7 @@ spec:
           summary:
             'Managed NAT gateways bill per gateway-hour (~$32/mo) plus per-GB data processed even on light test clusters.',
           deepDive: [
-            'Use Private Google Access for GCP APIs (GCS, BigQuery, Artifact Registry) to avoid NAT egress billing.',
+            'Use Private Google Access (or AWS VPC Gateway Endpoints / Azure Private Link) for cloud APIs to avoid NAT egress billing.',
             'Release unused reserved static external IPs (`gcloud compute addresses list`), which bill hourly whenever unattached.',
           ],
         },
@@ -614,101 +755,193 @@ spec:
       gcpNotes: {
         services: ['Cloud Billing Budgets', 'Cloud Run (minScale=0)', 'BigQuery (partitioned)', 'Vertex AI Batch / GenAI API'],
         pattern:
-          'Build on Always-Free primitives (Cloud Run scale-to-zero, 1 TB/mo partitioned BigQuery, 5 GB GCS, 10 GB Pub/Sub) with Redis caching and circuit-breaker degradation.',
+          'Build on scale-to-zero primitives (Cloud Run `minScale=0`, partitioned BigQuery, GCS, Pub/Sub) with tenant-scoped Redis caching, confidence-gated tiered routing, and circuit-breaker degradation.',
         creditGuardrail:
-          'Create automated Cloud Billing Budgets at 25% ($75), 50% ($150), and 80% ($240) wired to Pub/Sub notifications that halt non-essential training jobs and keep production endpoints below $1/day.',
+          'Stay inside `$10/mo GDP` recurring credits (`us-central1`, pay-per-token Gemini/Embeddings `$0` idle, Always Free Cloud Run) and `$300 Trial` runway by configuring Cloud Billing Budgets (`EXCLUDE_ALL_CREDITS`) at 20%/50%/80%/95% wired to Pub/Sub alerts that throttle frontier routing and shut down non-prod GPU resources.',
+        cloudCrosswalk: {
+          aws: 'AWS Budgets + Anomaly Detection + VPC Gateway Endpoints + Bedrock Prompt Caching',
+          azure: 'Azure Cost Management + Private Link + Container Apps scale-to-zero',
+          altDataStack: 'OpenCost / Kubecost + LiteLLM per-tenant token caps + Valkey exact/entity-scoped cache',
+        },
       },
       quiz: [
         {
           id: 'q-7-2-1',
           question:
-            'Which set of GCP resources burns a $300 trial budget fastest while sitting completely idle?',
+            'What failure cascades when an API handles upstream LLM HTTP `429` rate limits using the retry loop below?',
+          codeSnippet: `def call_llm(prompt: str) -> str:
+    for _ in range(10):
+        resp = llm_client.generate(prompt, timeout=30)
+        if resp.status_code == 200:
+            return resp.text
+        time.sleep(0.5)  # Fixed tight sleep, no breaker, no jitter`,
           options: [
             {
               id: 'a',
-              label: 'Cloud Run (`min-instances=0`) and 3 GB GCS Standard storage.',
-              explanation: 'Both stay completely inside Always-Free tiers when idle.',
+              label: 'Fixed 0.5s sleeps cause Redis exact-match cache keys to expire prematurely across all tenants.',
+              explanation:
+                'Incorrect: Redis cache TTLs operate independently of upstream retry timing.',
             },
             {
               id: 'b',
-              label: 'A 24/7 Vertex AI L4 GPU endpoint (~$612/mo), Cloud Composer (~$265/mo), and Cloud NAT + idle static IPs.',
+              label: 'Wait durations trigger BigQuery full-table partition scans unless `maximum_bytes_billed` is configured.',
               explanation:
-                'Correct! Hourly billed GPUs, always-on Airflow GKE clusters, and NAT gateways consume credits continuously regardless of traffic.',
+                'Incorrect: LLM retry loops do not dispatch warehouse scans.',
             },
             {
               id: 'c',
-              label: 'Partitioned BigQuery queries scanning 200 GB/month total.',
-              explanation: '200 GB/month fits well under the 1 TB/month Always-Free scan allowance.',
+              label: 'Pydantic schema validation converts HTTP 429 payloads into `503` responses on the first attempt.',
+              explanation:
+                'Incorrect: the loop keeps retrying `10` times synchronously without breaking out or returning fallback results.',
             },
             {
               id: 'd',
-              label: 'Pub/Sub topic transferring 2 GB/month.',
-              explanation: '10 GB/month of Pub/Sub traffic is Always-Free.',
+              label: 'Synchronized fixed retries create a thundering herd that locks workers up to 300s and drains budgets.',
+              explanation:
+                'Correct! Without full jitter, a sliding-window circuit breaker, and graceful BM25/cached fallback, all workers retry in lockstep and exhaust concurrency.',
             },
           ],
-          correctOptionId: 'b',
+          correctOptionId: 'd',
         },
         {
           id: 'q-7-2-2',
           question:
-            'Why is a naive vector-only Redis semantic cache dangerous for customer support or order lookup queries?',
+            'Why is the semantic cache key lookup below unsafe for a multi-tenant fintech support assistant?',
+          codeSnippet: `hit = vector_cache.search(
+    embedding=embed(user_query),
+    min_cosine=0.96,
+)`,
           options: [
             {
               id: 'a',
-              label: 'Redis cannot store floating-point timestamps.',
-              explanation: 'Redis hashes/strings store numbers and JSON easily.',
+              label: 'Cosine threshold `0.96` rejects every query written in Malaysian Manglish unless `min_cosine` is lowered below `0.60`.',
+              explanation:
+                'Incorrect: lowering cosine similarity worsens false cache hits; the critical bug is missing tenant and entity scoping.',
             },
             {
               id: 'b',
-              label: 'Queries differing only by order ID or user (`ORD-101` vs `ORD-102`) have ~0.99 cosine similarity and risk returning another entity’s data.',
+              label: 'Redis vector keys fail to store floating-point scores when `corpus_version` exceeds 32 characters.',
               explanation:
-                'Correct! Always scope cache keys by `tenant_id`, entity IDs, and corpus SHA before checking semantic similarity.',
+                'Incorrect: Redis handles arbitrary hash/string keys cleanly.',
             },
             {
               id: 'c',
-              label: 'Semantic caching disables Cloud Run scale-to-zero.',
-              explanation: 'Redis caching reduces Cloud Run CPU load.',
+              label: 'Omitting `tenant_id`, entity IDs (`ORD-101` vs `ORD-102`), and `corpus_sha` risks leaking wrong-user answers.',
+              explanation:
+                'Correct! Prompts differing only by order number or user ID score ~0.99 cosine similarity and will collide without strict metadata pre-filtering.',
             },
             {
               id: 'd',
-              label: 'Semantic caching forces BigQuery full-table scans.',
-              explanation: 'Cache hits bypass warehouse queries entirely.',
+              label: 'Semantic caches force Cloud Run `minScale` above 2 to hold embeddings inside local Python memory.',
+              explanation:
+                'Incorrect: external Redis/Valkey stores cached vectors independently of Cloud Run instance scaling.',
+            },
+          ],
+          correctOptionId: 'c',
+        },
+        {
+          id: 'q-7-2-3',
+          question:
+            'Which set of cloud resources creates the steepest idle monthly spend on a small staging project even at zero QPS?',
+          options: [
+            {
+              id: 'a',
+              label: 'Cloud Run (`minScale=0`) combined with 3 GiB of Standard Cloud Storage and Pub/Sub under 5 GiB/mo.',
+              explanation:
+                'Incorrect: all three remain inside free or near-zero usage tiers when idle.',
+            },
+            {
+              id: 'b',
+              label: 'A 24/7 Vertex L4 GPU endpoint, managed Airflow/Composer cluster, Cloud NAT gateway, and unattached static IPs.',
+              explanation:
+                'Correct! Hourly-billed GPUs, managed GKE/Airflow clusters, NAT gateways, and idle static IPs drain credits continuously regardless of traffic.',
+            },
+            {
+              id: 'c',
+              label: 'Partitioned BigQuery queries with `require_partition_filter=true` scanning 250 GiB total per month.',
+              explanation:
+                'Incorrect: 250 GiB/month sits comfortably inside the 1 TiB/month free query allowance.',
+            },
+            {
+              id: 'd',
+              label: 'Cloud Scheduler triggering a 2-minute Cloud Run Job nightly using Private Google Access.',
+              explanation:
+                'Incorrect: short ephemeral batch jobs and Private Google Access cost pennies per month.',
             },
           ],
           correctOptionId: 'b',
         },
         {
-          id: 'q-7-2-3',
+          id: 'q-7-2-4',
           question:
-            'When a circuit breaker trips OPEN because an upstream Vertex Gemini endpoint returns HTTP 429 spikes, what should the API return?',
+            'In tiered LLM routing, why route ~80% of clear, high-confidence queries to a small Flash/local model and escalate only low-confidence complex queries to a frontier model?',
           options: [
             {
               id: 'a',
-              label: 'Loop synchronously without sleep until the request eventually succeeds.',
-              explanation: 'Tight retries amplify outage storms and exhaust API worker slots.',
+              label: 'It slashes blended token spend by 60%-85% and lowers P50 latency while reserving frontier cost for hard cases.',
+              explanation:
+                'Correct! Confidence-gated escalation achieves near-frontier golden accuracy at a fraction of frontier cost and latency.',
             },
             {
               id: 'b',
-              label: 'Serve cached FAQ answers or deterministic BM25 runbook citations immediately with a degraded-mode status notice.',
+              label: 'Small models automatically convert unpartitioned BigQuery scans into cached SQL views without code edits.',
               explanation:
-                'Correct! Graceful degradation preserves user utility while letting upstream rate limits recover.',
+                'Incorrect: tiered routing optimizes LLM inference cost/latency, not warehouse partitioning.',
             },
             {
               id: 'c',
-              label: 'Disable TLS verification to bypass rate limits.',
-              explanation: 'TLS verification is unrelated to 429 quotas and breaks security.',
+              label: 'Frontier models disable prompt caching whenever invoked directly as the primary endpoint.',
+              explanation:
+                'Incorrect: frontier endpoints also support prefix prompt caching; escalation minimizes how often expensive per-token calls fire.',
             },
             {
               id: 'd',
-              label: 'Spawn 50 Cloud Composer environments automatically.',
-              explanation: 'Spawning Composer destroys budget and does not fix API rate limits.',
+              label: 'Escalation routers guarantee zero indirect prompt injections without needing MCP capability checks.',
+              explanation:
+                'Incorrect: prompt-injection defenses still require delimiters, Pydantic checks, and server-side MCP RBAC.',
             },
           ],
-          correctOptionId: 'b',
+          correctOptionId: 'a',
+        },
+        {
+          id: 'q-7-2-5',
+          question:
+            'After consecutive upstream `5xx`/timeout errors transition a circuit breaker from `CLOSED` to `OPEN`, how does `HALF-OPEN` safely restore frontier routing?',
+          options: [
+            {
+              id: 'a',
+              label: 'It flushes every Redis exact-match entry so fresh cache misses immediately test upstream connectivity.',
+              explanation:
+                'Incorrect: flushing Redis during an outage worsens load; keep serving cached hits while `OPEN`.',
+            },
+            {
+              id: 'b',
+              label: 'It locks all worker pods in `CrashLoopBackOff` until Kubernetes HPA replaces the Deployment.',
+              explanation:
+                'Incorrect: circuit breakers keep pods healthy and serving degraded fallback responses instead of crashing.',
+            },
+            {
+              id: 'c',
+              label: 'It raises per-request upstream socket timeouts from `6s` to `120s` to wait out model congestion.',
+              explanation:
+                'Incorrect: lengthening timeouts during outages pins threads and triggers cascading upstream failures.',
+            },
+            {
+              id: 'd',
+              label: 'After cooldown, it lets limited canary probes through: success closes the breaker; failure re-opens it.',
+              explanation:
+                'Correct! `HALF-OPEN` prevents flooding a recovering dependency while automatically healing back to `CLOSED` once probes succeed.',
+            },
+          ],
+          correctOptionId: 'd',
         },
       ],
-      unlocksFlashcardIds: ['fc-gcp-13', 'fc-theory-06'],
-      relatedDrillIds: ['gcp-iam-overprivileged-sa', 'genai-rtx4070-kv-cache-oom'],
+      unlocksFlashcardIds: ['fc-gcp-13', 'fc-theory-06', 'fc-genai-20', 'fc-genai-23', 'fc-theory-19'],
+      relatedDrillIds: ['gcp-iam-overprivileged-sa', 'genai-rtx4070-kv-cache-oom', 'genai-llm-gateway-retry-storm'],
+      relatedExercisePath: 'cloud-labs',
+      relatedDsaKatas: ['BoundedTTLCache', 'SlidingWindowRateLimiter', 'WeightedRouter'],
+      relatedIncidentPaths: ['incidents/inc-07-iac-wif-drift'],
+      roleCoreTracks: ['data-engineer', 'mlops', 'applied-genai', 'platform-sre'],
       relatedLabTrack: 'git-cloud',
     },
     {
@@ -886,33 +1119,47 @@ spec:
       ],
       codeComparisons: [
         {
-          title: 'Keyless GitHub OIDC WIF + Ingress PII Scrubbing vs Static Owner Key',
+          title: 'Keyless GitHub OIDC WIF + Full Ingress PII Redactor (PAN, MyKad, Phone, Email)',
           language: 'yaml',
-          badLabel: 'Static Owner JSON Key & Raw PII Logging',
+          badLabel: 'Static Owner JSON Key & Hyphen-Only MyKad Regex Misses Card PAN / Phone',
           badCode: `# .github/workflows/deploy.yml
 - uses: google-github-actions/auth@v2
   with:
     credentials_json: \${{ secrets.GCP_OWNER_SA_KEY_JSON }}  # Long-lived roles/owner key!
 
-# app/ingest.py
-# logger.info(f"Ticket received: {raw_body}")  # Logs raw MyKad 940102-14-5521 & phone!`,
-          goodLabel: 'OIDC WIF + Least-Privilege + Pre-Embed Scrubber',
+# app/pii.py (BUGS: misses hyphenless 940102145521, misses phones & Luhn card PANs!)
+MYKAD_RE = re.compile(r"\\b\\d{6}-\\d{2}-\\d{4}\\b")`,
+          goodLabel: 'OIDC WIF + Luhn PAN -> Both-Format MyKad -> Phone -> Email Scrubbing',
           goodCode: `# .github/workflows/deploy.yml (requires permissions: id-token: write)
 - uses: google-github-actions/auth@v2
   with:
     workload_identity_provider: \${{ vars.GCP_WIF_PROVIDER }}
     service_account: "ci-deployer@my-project.iam.gserviceaccount.com"
 
-# app/pii.py (called BEFORE logging, embedding, or LLM calls)
+# app/pii.py (invoked BEFORE structured logs, embeddings, or LLM prompts)
 import re
-MYKAD_RE = re.compile(r"\\b\\d{6}-\\d{2}-\\d{4}\\b")
+
+PAN_RE = re.compile(r"\\b(?:\\d[ -]*?){13,19}\\b")
+MYKAD_RE = re.compile(r"\\b\\d{6}-?\\d{2}-?\\d{4}\\b")
+PHONE_RE = re.compile(r"(?:\\+?60|0)1\\d-?\\d{3,4}-?\\d{4}\\b")
 EMAIL_RE = re.compile(r"\\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}\\b")
 
+def is_valid_luhn(digits: str) -> bool:
+    nums = [int(c) for c in digits]
+    checksum = sum(nums[-1::-2]) + sum(sum(divmod(d * 2, 10)) for d in nums[-2::-2])
+    return len(nums) >= 13 and checksum % 10 == 0
+
+def _mask_luhn_pan(match: re.Match[str]) -> str:
+    digits = re.sub(r"\\D", "", match.group(0))
+    return "[REDACTED_PAN]" if is_valid_luhn(digits) else match.group(0)
+
 def scrub_pii(text: str) -> str:
-    text = MYKAD_RE.sub("[REDACTED_MYKAD]", text)
+    text = PAN_RE.sub(_mask_luhn_pan, text)      # 1. Redact Luhn-verified payment PANs first
+    text = MYKAD_RE.sub("[REDACTED_MYKAD]", text) # 2. Catch BOTH 940102-14-5521 and 940102145521
+    text = PHONE_RE.sub("[REDACTED_PHONE]", text) # 3. Mask mobile numbers (+6012-3456789 / 0123456789)
     return EMAIL_RE.sub("[REDACTED_EMAIL]", text)`,
           explanation:
-            'OIDC WIF deletes static JSON key management completely, while invoking `scrub_pii()` before logging or embedding guarantees sensitive tokens never enter vector stores or telemetry.',
+            'OIDC WIF eliminates exported JSON keys, while `scrub_pii()` applies Luhn validation before masking payment cards (avoiding false positives on invoice IDs and running ahead of 12-digit MyKad rules), matches both hyphenated and hyphenless MyKad (`-?`), and redacts phones and emails before logs or embeddings see them.',
         },
       ],
       internalsCallouts: [
@@ -926,12 +1173,12 @@ def scrub_pii(text: str) -> str:
           ],
         },
         {
-          title: 'WIF Attribute Condition Hardening',
+          title: 'WIF Attribute Condition Hardening & PII Regex Ordering',
           summary:
-            'Creating a GitHub WIF provider without an `attribute_condition` lets ANY public GitHub repo impersonate your GCP project.',
+            'Open WIF pools accept any GitHub repo unless gated, and Luhn PAN checks prevent mangling 16-digit cards or breaking numeric IDs.',
           deepDive: [
-            "Always enforce `--attribute-condition=\"assertion.repository_owner == 'your-org' && assertion.repository == 'your-org/your-repo'\"`.",
-            'Scope production deploy service accounts further to `assertion.ref == "refs/heads/main"`.',
+            "Always enforce `--attribute-condition=\"assertion.repository_owner == 'your-org' && assertion.repository == 'your-org/your-repo'\"` and restrict prod deploys to `assertion.ref == 'refs/heads/main'`.",
+            'Run Luhn PAN redaction BEFORE 12-digit MyKad/phone patterns so space/dash-grouped 16-digit card numbers are scrubbed intact rather than partially sliced.',
           ],
         },
       ],
@@ -940,34 +1187,47 @@ def scrub_pii(text: str) -> str:
         pattern:
           'Authenticate CI via GitHub OIDC -> GCP WIF STS tokens and GKE pods via GKE Workload Identity; redact PII deterministically in-process before logs/embeddings/Vertex AI calls.',
         creditGuardrail:
-          'Cloud DLP inspects bytes per GB ($1-$3/GB). On a $300 budget, run free deterministic regex/checksum scrubbers in Python across 100% of ingestion traffic and reserve Cloud DLP only for periodic compliance audits on small samples.',
+          'Cloud DLP inspects bytes per GB ($1-$3/GB). Stay inside `$10/mo GDP` recurring credits (`us-central1`, `$0` idle keyless WIF) and `$300 Trial` runway by running free deterministic Luhn + regex scrubbers in Python across 100% of ingestion traffic and reserving Cloud DLP for periodic compliance sample audits.',
+        cloudCrosswalk: {
+          aws: 'IAM OIDC Identity Provider + EKS Pod Identity + AWS Secrets Manager + Amazon Macie',
+          azure: 'Microsoft Entra ID Federated Identity Credentials + Azure Key Vault + Microsoft Purview',
+          altDataStack: 'SPIFFE / SPIRE + HashiCorp Vault OIDC + Microsoft Presidio + Cosign / SLSA',
+        },
       },
       quiz: [
         {
           id: 'q-7-3-1',
           question:
-            'Why is Workload Identity Federation (WIF) strictly safer than storing a GCP Service Account JSON key in GitHub Secrets?',
+            'Review the PII scrubber below. Which two sensitive leaks slip past `scrub_pii("IC 940102145521 card 4111-1111-1111-1111 tel 0123456789")`?',
+          codeSnippet: `MYKAD_RE = re.compile(r"\\b\\d{6}-\\d{2}-\\d{4}\\b")
+EMAIL_RE = re.compile(r"\\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}\\b")
+
+def scrub_pii(text: str) -> str:
+    return EMAIL_RE.sub("[REDACTED_EMAIL]", MYKAD_RE.sub("[REDACTED_MYKAD]", text))`,
           options: [
             {
               id: 'a',
-              label: 'WIF replaces long-lived static private keys with short-lived STS tokens exchanged from repository-scoped OIDC JWTs.',
+              label: 'Hyphenless MyKad, Luhn payment card PANs, and Malaysian phone numbers leak completely unmasked.',
               explanation:
-                'Correct! Zero static private keys are exported or persisted, and tokens expire in minutes.',
+                'Correct! Requiring mandatory hyphens misses `940102145521`, and omitting `PHONE_RE` + Luhn-validated `PAN_RE` lets phones and cards enter logs and vectors.',
             },
             {
               id: 'b',
-              label: 'WIF automatically encrypts BigQuery columns with customer keys.',
-              explanation: 'WIF handles federated authentication, not column encryption.',
+              label: 'Calling `EMAIL_RE.sub` after `MYKAD_RE.sub` restores `[REDACTED_MYKAD]` strings back into raw digits automatically.',
+              explanation:
+                'Incorrect: email regex substitution does not touch non-`@` placeholder strings.',
             },
             {
               id: 'c',
-              label: 'WIF skips IAM role evaluation completely.',
-              explanation: 'Impersonated service accounts remain subject to every IAM role binding.',
+              label: 'Using `\\b` word boundaries causes Python `re` to skip all strings containing uppercase ASCII letters.',
+              explanation:
+                'Incorrect: `\\b` matches word boundaries cleanly regardless of letter case.',
             },
             {
               id: 'd',
-              label: 'WIF prevents Python regexes from needing updates.',
-              explanation: 'WIF governs cloud identity federation, not PII regex rules.',
+              label: 'Embedding models irreversibly hash 12-digit numbers into non-recoverable orthogonal noise inside `pgvector`.',
+              explanation:
+                'Incorrect: embedding inversion attacks can partially reconstruct rare identifiers, making pre-embedding redaction mandatory.',
             },
           ],
           correctOptionId: 'a',
@@ -975,64 +1235,143 @@ def scrub_pii(text: str) -> str:
         {
           id: 'q-7-3-2',
           question:
-            'At which stage in a RAG + logging pipeline MUST PII scrubbing occur?',
+            'Why should `PAN_RE` validate digits via the Luhn checksum (`is_valid_luhn`) and execute BEFORE `MYKAD_RE`?',
           options: [
             {
               id: 'a',
-              label: 'Only in the React frontend right before rendering to the browser.',
-              explanation: 'Frontend masking leaves raw PII inside logs, vector embeddings, and LLM traces.',
+              label: 'Because `MYKAD_RE` requires Luhn checksum validation on every 12-digit Malaysian NRIC number before matching.',
+              explanation:
+                'Incorrect: Malaysian MyKad numbers encode birth date, state code, and serial digits -- they do not use the Luhn credit-card algorithm.',
             },
             {
               id: 'b',
-              label: 'At the ingress boundary BEFORE writing structured logs, generating vector embeddings, or sending prompts to LLMs.',
+              label: 'Because `pgvector` HNSW indexes reject strings containing `[REDACTED_PAN]` unless masked last.',
               explanation:
-                'Correct! Scrubbing before storage and inference prevents downstream persistence and vector inversion exposure.',
+                'Incorrect: vector indexes embed whatever text string arrives regardless of mask ordering.',
             },
             {
               id: 'c',
-              label: 'After BigQuery compaction completes next week.',
-              explanation: 'Delayed scrubbing already exposed raw PII in upstream buckets and logs.',
+              label: 'Because running `MYKAD_RE` first alters OIDC JWT claims generated by GitHub Actions deployment runners.',
+              explanation:
+                'Incorrect: application PII scrubbers operate on payload text, completely separate from CI OIDC tokens.',
             },
             {
               id: 'd',
-              label: 'Only when HTTP status code is 500.',
-              explanation: '200 OK payloads carry PII just as often as 500 error traces.',
+              label: 'Luhn filtering avoids masking ordinary 14-digit timestamps/IDs while catching 16-digit cards intact first.',
+              explanation:
+                'Correct! Running Luhn-verified `PAN_RE` first catches full 13-19 digit cards without false-redacting arbitrary long numeric IDs.',
+            },
+          ],
+          correctOptionId: 'd',
+        },
+        {
+          id: 'q-7-3-3',
+          question:
+            'What critical privilege flaw exists in this GCP Workload Identity Pool OIDC provider setup lacking `--attribute-condition`?',
+          codeSnippet: `gcloud iam workload-identity-pools providers create-oidc github-provider \\
+  --workload-identity-pool="ci-pool" \\
+  --issuer-uri="https://token.actions.githubusercontent.com" \\
+  --attribute-mapping="google.subject=assertion.sub,attribute.repository=assertion.repository"
+# Missing --attribute-condition!`,
+          options: [
+            {
+              id: 'a',
+              label: 'GitHub Actions runners fail to exchange `id-token: write` permissions for YAML build logs.',
+              explanation:
+                'Incorrect: GitHub issues the OIDC JWT normally; the danger is that GCP accepts it from anyone.',
+            },
+            {
+              id: 'b',
+              label: 'Cloud Run revisions revert automatically to `:latest` mutable tags instead of immutable SHA256 digests.',
+              explanation:
+                'Incorrect: image digest pinning is set in deploy manifests/commands, independent of WIF pool attributes.',
+            },
+            {
+              id: 'c',
+              label: 'Any public GitHub repository could exchange its OIDC token against your pool and impersonate your SA.',
+              explanation:
+                'Correct! Always enforce `attribute_condition` restricting `assertion.repository_owner` / `assertion.repository` (and `assertion.ref` for prod).',
+            },
+            {
+              id: 'd',
+              label: 'Workload Identity STS tokens remain valid permanently for 10 years just like exported JSON keys.',
+              explanation:
+                'Incorrect: STS tokens expire quickly (~10-60 min), though an unrestricted pool lets attackers mint fresh ones anytime.',
+            },
+          ],
+          correctOptionId: 'c',
+        },
+        {
+          id: 'q-7-3-4',
+          question:
+            'Why is Workload Identity Federation (WIF) strictly preferable to storing a GCP Service Account JSON key in CI Secrets?',
+          options: [
+            {
+              id: 'a',
+              label: 'WIF automatically encrypts all PostgreSQL PII columns using customer-managed Cloud KMS keys.',
+              explanation:
+                'Incorrect: WIF handles short-lived federated authentication, not database column encryption.',
+            },
+            {
+              id: 'b',
+              label: 'WIF eliminates static long-lived private keys by exchanging signed repo/branch OIDC JWTs for minute-lived tokens.',
+              explanation:
+                'Correct! Zero static private keys exist to leak in logs, `.env` backups, or compromised developer machines.',
+            },
+            {
+              id: 'c',
+              label: 'WIF bypasses GCP IAM role evaluation so `roles/run.developer` gains project-wide `roles/owner` capabilities.',
+              explanation:
+                'Incorrect: impersonated service accounts remain constrained to their exact least-privilege IAM role bindings.',
+            },
+            {
+              id: 'd',
+              label: 'WIF scans every outgoing Git commit automatically using `git_audit.py` before allowing `git push`.',
+              explanation:
+                'Incorrect: Git secret scanning requires pre-commit hooks or CI steps alongside WIF auth.',
             },
           ],
           correctOptionId: 'b',
         },
         {
-          id: 'q-7-3-3',
+          id: 'q-7-3-5',
           question:
-            'What critical security gap exists if you create a GCP Workload Identity Pool for GitHub OIDC WITHOUT an `attribute_condition`?',
+            'At which stage in a RAG + logging architecture MUST `scrub_pii()` execute?',
           options: [
             {
               id: 'a',
-              label: 'GitHub Actions workflows cannot read YAML files.',
-              explanation: 'YAML parsing is local to the runner.',
+              label: 'Inside the React browser UI right before displaying retrieved support tickets to customer agents.',
+              explanation:
+                'Incorrect: UI-only masking leaves raw MyKad, PAN, and phones inside server logs, embeddings, and LLM traces.',
             },
             {
               id: 'b',
-              label: 'Any GitHub repository on the internet could present an OIDC token to your pool unless filtered to your org/repo.',
+              label: 'In a nightly BigQuery SQL compaction job after raw support payloads have already been indexed in `pgvector`.',
               explanation:
-                'Correct! Always restrict `attribute_condition` to `assertion.repository` (and `assertion.ref` for production).',
+                'Incorrect: delayed batch cleanup leaves PII replicated inside backups, logs, and vector indexes.',
             },
             {
               id: 'c',
-              label: 'Cloud Run switches to `min-instances=5` automatically.',
-              explanation: 'IAM pool settings do not change Cloud Run scaling.',
+              label: 'At the ingress boundary BEFORE writing structured logs, generating embeddings, or sending prompts to LLMs.',
+              explanation:
+                'Correct! Scrubbing upfront prevents raw PII from ever entering telemetry, vector tables, or third-party LLM providers.',
             },
             {
               id: 'd',
-              label: 'Docker images lose SHA256 digests.',
-              explanation: 'OCI digests remain immutable.',
+              label: 'Only on HTTP 500 error handlers so normal `200 OK` requests avoid regex latency overhead.',
+              explanation:
+                'Incorrect: normal `200 OK` payloads flow straight into logs, embeddings, and prompts and must always be scrubbed.',
             },
           ],
-          correctOptionId: 'b',
+          correctOptionId: 'c',
         },
       ],
-      unlocksFlashcardIds: ['fc-gcp-14', 'fc-gcp-15'],
-      relatedDrillIds: ['gcp-iam-overprivileged-sa', 'genai-prompt-injection-tool-call'],
+      unlocksFlashcardIds: ['fc-gcp-14', 'fc-gcp-15', 'fc-theory-20'],
+      relatedDrillIds: ['gcp-iam-overprivileged-sa', 'gcp-iam-sa-impersonation-chain', 'genai-prompt-injection-tool-call'],
+      relatedExercisePath: 'exercises/iac',
+      relatedDsaKatas: ['SlidingWindowRateLimiter'],
+      relatedIncidentPaths: ['incidents/inc-07-iac-wif-drift'],
+      roleCoreTracks: ['data-engineer', 'mlops', 'applied-genai', 'platform-sre'],
       relatedLabTrack: 'git-cloud',
     },
     {
@@ -1205,11 +1544,11 @@ The system will be fast and handle big data easily.`,
           goodLabel: 'Quantified Staff ADR With Door Analysis & Supersede Triggers',
           goodCode: `## Status: Accepted (Two-Way Door behind VectorStore Protocol)
 ## Context
-1x load: 250k chunks (1024-dim MRL halfvec), 45 peak QPS, p99 <= 180ms, $300 GCP trial cap.
+1x load: 250k chunks (1024-dim MRL halfvec), 45 peak QPS, p99 <= 180ms, strict FinOps cap.
 ## Decision
 Use Cloud SQL Postgres + pgvector halfvec(1024) + Polars/DuckDB on Cloud Run Jobs instead of Vertex AI Vector Search ($140+/mo idle) or Dataproc (~$90+/mo cluster overhead).
 ## Quantified Consequences & Supersede Triggers
-- Saves ~$210/mo idle spend, preserves ACID tenant ACL joins, keeps batch ETL < 12s on 4 GB Parquet.
+- Saves ~$210/mo idle spend, preserves ACID tenant ACL joins, keeps batch ETL < 12s on 4 GiB Parquet.
 - Revisit / Supersede (One-Way prep): Migrate to Vertex AI Vector Search or Qdrant once corpus exceeds 3M vectors OR p99 filtered ANN query exceeds 120ms for 3 consecutive days.`,
           explanation:
             'Quantified consequences and explicit supersede triggers replace hype with verifiable engineering trade-offs tied to live production metrics.',
@@ -1222,37 +1561,52 @@ Use Cloud SQL Postgres + pgvector halfvec(1024) + Polars/DuckDB on Cloud Run Job
             'Standard rule-of-thumb crossovers used in Staff architecture reviews.',
           deepDive: [
             'Postgres pgvector -> Dedicated Vector DB (Qdrant / Vertex Vector Search): ~3M-5M vectors OR <0.5% tenant filter selectivity causing HNSW recall/latency collapse.',
-            'DuckDB / Polars -> Spark / BigQuery: >250-500 GB working set per job OR complex multi-TB shuffle joins exceeding single-node NVMe/RAM.',
+            'DuckDB / Polars -> Spark / BigQuery: >250-500 GiB working set per job OR complex multi-TiB shuffle joins exceeding single-node NVMe/RAM.',
             'Cloud Run -> GKE: need GPU node pools, stateful daemonsets, gRPC streaming mesh, or sustained >40% steady-state compute where reserved nodes beat per-request pricing.',
           ],
         },
       ],
+      gcpNotes: {
+        services: ['Cloud Run (minScale=0)', 'Cloud SQL Postgres (pgvector)', 'GCS Parquet + BigQuery', 'Vertex AI'],
+        pattern:
+          'Start every greenfield ADR on simple scale-to-zero primitives (Cloud Run `minScale=0`, Cloud SQL `pgvector` or local DuckDB/Polars, pay-per-token Gemini) wrapped behind clean Python/Go `Protocol` interfaces, with explicit numeric supersede triggers for Vertex Vector Search, Dataproc, or GKE.',
+        creditGuardrail:
+          'Stay inside `$10/mo GDP` recurring credits (`us-central1`, Always Free Cloud Run/GCS/BQ, pay-per-token Gemini `$0` idle) and `$300 Trial` budgets by rejecting premature Dataproc, GKE GPU pools, and 24/7 Vertex Vector Search endpoints in ADRs until 10x crossover metrics trigger.',
+        cloudCrosswalk: {
+          aws: 'Aurora PostgreSQL (pgvector) / AWS App Runner -> OpenSearch Serverless / EMR / EKS at 10x crossover',
+          azure: 'Azure PostgreSQL / Container Apps -> Azure AI Search / Databricks / AKS at 10x crossover',
+          altDataStack: 'Postgres pgvector + DuckDB/Polars + Docker Compose -> Qdrant + Spark + Kubernetes at 10x crossover',
+        },
+      },
       quiz: [
         {
           id: 'q-7-4-1',
           question:
-            'Why is choosing a database shard key classified as a "one-way door" compared to choosing a Cloud Run concurrency setting?',
+            'Why is choosing a database shard key classified as a "one-way door" compared to tuning a Cloud Run `maxScale` setting?',
           options: [
             {
               id: 'a',
-              label: 'Cloud Run forbids YAML edits after deployment.',
-              explanation: 'Cloud Run concurrency is trivially updated in seconds (two-way door).',
+              label: 'Cloud Run prevents modifying concurrency or `maxScale` YAML annotations after initial container revision deployment.',
+              explanation:
+                'Incorrect: Cloud Run scaling settings update in seconds via a lightweight revision rollout (two-way door).',
             },
             {
               id: 'b',
-              label: 'Changing a shard key under multi-TB live traffic requires dual-writing, resharding backfills, and cutover verification; concurrency flags revert in one deploy.',
+              label: 'Changing a live shard key needs dual-writes and TB resharding; `maxScale` flips in one deploy.',
               explanation:
-                'Correct! High migration cost and blast radius define a one-way door demanding upfront ADR review.',
+                'Correct! High migration cost and blast radius define one-way doors requiring upfront Staff ADR review and clean adapter boundaries.',
             },
             {
               id: 'c',
-              label: 'Shard keys cannot be hashed with SHA256.',
-              explanation: 'Consistent hashing works with any deterministic key.',
+              label: 'Database shard keys cannot use deterministic consistent hashing once primary keys exceed 1 million rows.',
+              explanation:
+                'Incorrect: consistent hashing scales cleanly; changing the chosen partition key itself is the expensive migration.',
             },
             {
               id: 'd',
-              label: 'One-way doors must always run on GKE Autopilot.',
-              explanation: 'Door classification describes reversibility, not Kubernetes hosting.',
+              label: 'Every one-way door architecture automatically forces workloads off Cloud Run onto GKE Autopilot GPU pools.',
+              explanation:
+                'Incorrect: door classification evaluates migration reversibility, not Kubernetes hosting.',
             },
           ],
           correctOptionId: 'b',
@@ -1260,335 +1614,467 @@ Use Cloud SQL Postgres + pgvector halfvec(1024) + Polars/DuckDB on Cloud Run Job
         {
           id: 'q-7-4-2',
           question:
-            'For 300k document chunks (1024-dim MRL), strict relational tenant ACLs, 20 GB/month Parquet ETL, and a $300 GCP budget, which stack wins a Staff ADR?',
+            'A team submits this ADR snippet for a 250k-chunk RAG service (`45 peak QPS`, `20 GiB/mo` Parquet ETL, tight budget). What are the two critical flaws?',
+          codeSnippet: `## Decision
+Adopt Dataproc Spark + Vertex AI Vector Search + GKE Autopilot GPU pools for enterprise scalability.
+## Consequences
+The platform will handle future big-data AI growth cleanly.`,
           options: [
             {
               id: 'a',
-              label: 'Cloud Composer + Dataproc Spark + Vertex AI Vector Search Always-On Endpoint.',
-              explanation: 'Idle baseline alone exceeds $300/month for sub-million, 20 GB workloads.',
+              label: 'Missing 1x/10x capacity math and supersede triggers, plus premature idle spend over Postgres+DuckDB+Cloud Run.',
+              explanation:
+                'Correct! Staff ADRs quantify 1x vs 10x options and start simple (Postgres `halfvec` + Polars/DuckDB + Cloud Run `minScale=0`) with numeric supersede triggers (`>3M` vectors).',
             },
             {
               id: 'b',
-              label: 'Postgres (`pgvector halfvec` / `vector(1024)`) + Polars/DuckDB on Cloud Run (`minScale=0`) with explicit 3M-vector supersede triggers.',
+              label: 'Dataproc Spark cannot read GCS Parquet files unless `pgvector halfvec(1024)` indexes run on the same master node.',
               explanation:
-                'Correct! Delivers ACID ACL joins, $0 idle compute, fast single-node Parquet processing, and clear 10x migration thresholds.',
+                'Incorrect: Dataproc reads Parquet directly from GCS, though it adds unnecessary cluster overhead for 20 GiB data.',
             },
             {
               id: 'c',
-              label: 'Unindexed CSV files read by Pandas inside a single synchronous FastAPI route.',
-              explanation: 'Pandas full CSV scans in request handlers cause OOM and severe tail latency.',
+              label: 'Vertex AI Vector Search rejects datasets smaller than 10 million embeddings with an HTTP 400 validation error.',
+              explanation:
+                'Incorrect: Vector Search works on small datasets technically, but its fixed hourly endpoint cost is wasteful below ~3M vectors.',
             },
             {
               id: 'd',
-              label: 'A 24/7 L4 GPU VM running unquantized FP16 embeddings.',
-              explanation: 'Exhausts trial budget rapidly for low-QPS workloads.',
+              label: 'GKE Autopilot forces every deployment to write `terraform.tfstate` directly into Git branches without locking.',
+              explanation:
+                'Incorrect: Terraform state management is independent of GKE vs Cloud Run.',
             },
           ],
-          correctOptionId: 'b',
+          correctOptionId: 'a',
         },
         {
           id: 'q-7-4-3',
           question:
-            'What is the purpose of a "Supersede / Revisit Trigger" section in an ADR?',
+            'What specific engineering role does the "Supersede / Revisit Trigger" section serve in a Staff ADR?',
           options: [
             {
               id: 'a',
-              label: 'It deletes the ADR automatically after 30 days.',
-              explanation: 'ADRs remain permanently in Git history; new ADRs supersede old ones.',
+              label: 'It automatically deletes older ADR files from Git history after 90 days to reduce repository bloat.',
+              explanation:
+                'Incorrect: accepted ADRs remain immutable in Git history; newer ADRs mark old ones `Superseded by ADR-002`.',
             },
             {
               id: 'b',
-              label: 'It defines objective scale/latency/cost metrics that tell future engineers exactly when the chosen architecture has hit its planned ceiling.',
+              label: 'It authorizes developers to bypass peer PR review and branch protection whenever p99 crosses 200ms.',
               explanation:
-                'Correct! Concrete thresholds prevent premature over-engineering today while eliminating guesswork later.',
+                'Incorrect: supersede triggers prompt planned architecture reviews, never bypassing Git controls.',
             },
             {
               id: 'c',
-              label: 'It bypasses Git branch protection during merges.',
-              explanation: 'ADRs never bypass Git controls.',
+              label: 'It transforms irreversible one-way public wire APIs into zero-cost reversible configuration flags automatically.',
+              explanation:
+                'Incorrect: triggers warn teams before hitting a ceiling; software adapter interfaces are what preserve reversibility.',
             },
             {
               id: 'd',
-              label: 'It converts two-way doors into one-way doors.',
-              explanation: 'Explicit triggers reduce lock-in surprise.',
+              label: 'It sets numeric scale/latency/cost thresholds telling future engineers when to upgrade tiers.',
+              explanation:
+                'Correct! Concrete thresholds prevent premature over-engineering today while eliminating guesswork as scale grows.',
+            },
+          ],
+          correctOptionId: 'd',
+        },
+        {
+          id: 'q-7-4-4',
+          question:
+            'Which crossover threshold typically justifies graduating batch Parquet transforms from single-node DuckDB/Polars to Spark/Dataproc or BigQuery?',
+          options: [
+            {
+              id: 'a',
+              label: 'As soon as Parquet files cross `5 GiB` total size or contain more than 12 numeric columns.',
+              explanation:
+                'Incorrect: DuckDB and Polars tear through 5-100 GiB Parquet in seconds on a single node.',
+            },
+            {
+              id: 'b',
+              label: 'Whenever a Python pipeline uses `ASOF LEFT JOIN` instead of standard equality `INNER JOIN`.',
+              explanation:
+                'Incorrect: DuckDB natively executes `ASOF LEFT JOIN` in O(N log N) faster than JVM cluster startup overhead.',
+            },
+            {
+              id: 'c',
+              label: 'Working sets exceeding ~250-500 GiB/job or multi-TiB wide shuffles beyond single-node RAM/NVMe.',
+              explanation:
+                'Correct! Above single-node out-of-core spill thresholds or multi-TiB shuffle joins, distributed engines earn back their orchestration overhead.',
+            },
+            {
+              id: 'd',
+              label: 'The moment Cloud Run `minScale` changes from `0` to `1` for latency-sensitive inference.',
+              explanation:
+                'Incorrect: API `minScale` settings do not change batch ETL working-set capacity.',
+            },
+          ],
+          correctOptionId: 'c',
+        },
+        {
+          id: 'q-7-4-5',
+          question:
+            'How do Staff engineers turn an underlying database or LLM provider choice from a risky one-way door into a reversible two-way door?',
+          codeSnippet: `class VectorStore(Protocol):
+    def upsert(self, chunks: list[Chunk]) -> None: ...
+    def search(self, vec: list[float], tenant_id: str, k: int) -> list[Hit]: ...`,
+          options: [
+            {
+              id: 'a',
+              label: 'Hardcode raw SQL `halfvec` operators and Vertex SDK calls directly inside FastAPI route handlers for lower overhead.',
+              explanation:
+                'Incorrect: scattering vendor-specific calls throughout API handlers maximizes migration coupling.',
+            },
+            {
+              id: 'b',
+              label: 'Isolate vendor SDKs behind a narrow internal `Protocol`/adapter interface plus versioned data contracts.',
+              explanation:
+                'Correct! Hiding `pgvector`, Qdrant, or Vertex Vector Search behind a clean internal interface enables seamless dual-write and cutover later.',
+            },
+            {
+              id: 'c',
+              label: 'Store embeddings inside unindexed JSON columns so any database engine can parse vectors without migrations.',
+              explanation:
+                'Incorrect: unindexed JSON forces sequential scans and ruins retrieval latency.',
+            },
+            {
+              id: 'd',
+              label: 'Avoid writing ADRs entirely until corpus size exceeds 5 million vectors in production.',
+              explanation:
+                'Incorrect: early ADRs clarify boundaries and adapter interfaces while migration cost is still low.',
             },
           ],
           correctOptionId: 'b',
         },
       ],
-      unlocksFlashcardIds: ['fc-k8s-07'],
+      unlocksFlashcardIds: ['fc-k8s-07', 'fc-theory-17', 'fc-theory-18', 'fc-theory-19'],
       relatedDrillIds: ['genai-pgvector-hnsw-2000-mrl', 'gcp-iam-overprivileged-sa'],
+      relatedDsaKatas: ['ConsistentHashRing', 'WeightedRouter'],
+      roleCoreTracks: ['data-engineer', 'mlops', 'applied-genai', 'platform-sre'],
       relatedLabTrack: 'git-cloud',
     },
     {
       id: 'ch-7-5',
       actId: 'act-7',
       number: '7.5',
-      title: 'System Design Reviews, Debugging Under Pressure & Git Tech-Lead Habits',
+      title: 'Staff System Design Primitives & Production Triage Under Pressure',
       subtitle:
-        '45-minute Staff system design protocol, P1 triage without mutating shared main under panic, mentoring code reviews, and owning reliability across DE, MLOps & AI',
-      estimatedMinutes: 30,
+        'Atomic Redis rate limiting, Transactional Outbox + Saga workflows, L4 vs L7 load balancing & Idempotency Keys, OTel burn-rate incident command, and 45-min Staff design',
+      estimatedMinutes: 35,
       professions: ['systems', 'git', 'de', 'mlops', 'genai', 'k8s'],
       painFirst: {
-        headline: 'Panic Force-Push to `main` Erases Production Audit History During a Cross-Stack Outage',
+        headline: 'Fixed-Window Burst, Dual-Write Loss, L4 gRPC Hotspot & Duplicate Debits Hit During a P1 Spike',
         scenario:
-          'At 2:15 AM, p99 latency spikes 20x across your serving API, Kafka consumer lag climbs, and LLM eval scores plummet. A panicked engineer runs `git reset --hard HEAD~2 && git push --force origin main` (breaking teammate worktrees and wiping trace evidence) and starts restarting pods blindly without separating DE ingestion lag from KV-cache VRAM exhaustion.',
+          'At 02:15 UTC, a flash promo triggers 2x boundary bursts past a naive Redis INCR rate limiter; an HTTP 500 causes a DB commit without publishing to Kafka (dual-write split); Kubernetes HPA scales gRPC workers from 2 to 8 pods behind an L4 load balancer with zero traffic shift; and client retries double-charge wallets lacking `Idempotency-Key` uniqueness.',
         failureCost:
-          'Extended P1 downtime, corrupted shared Git history, lost forensic root-cause context, and recurring regressions after hasty hotfixes.',
+          'Duplicate customer debits, stranded outbox orders, pinned HTTP/2 TCP streams overloading two legacy pods, and blind cross-plane incident debugging.',
       },
       sections: [
         {
-          heading: '1. The 45-Minute Staff System Design Review Framework',
+          heading: '1. Token-Bucket & Sliding-Window Rate Limiting (vs Fixed-Window Boundary Bursts)',
           paragraphs: [
-            'Whether leading an internal architecture review or a Staff interview, structure 45 minutes into five disciplined timeboxes so you never burn 25 minutes drawing boxes before knowing the constraints:',
-            '1. **0-5 min — Clarify Scope & NFRs**: Pin functional flows, DAU/QPS, read/write ratio, p99 SLO, availability, RPO/RTO, and cost ceiling. 2. **5-12 min — Back-of-the-Envelope Math**: Derive peak QPS, bandwidth, 3-yr disk, Redis hot-set RAM, shards, and vector/GPU VRAM. 3. **12-25 min — High-Level Architecture**: Draw edge -> OLTP/cache -> async lakehouse -> AI serving flow cleanly. 4. **25-37 min — Deep Dive Bottlenecks**: Attack the 2-3 hardest bottlenecks (hot-key skew, KV-cache OOM, selective HNSW starvation, indirect prompt injection). 5. **37-45 min — Failure Modes, DR & FinOps**: Walk AZ failure, poison-pill DLQs, WAL PITR drills, circuit breakers, and cost alerts.',
+            'Naive `INCR key` + `EXPIRE 60` fixed-window counters fail under boundary timing: an abusive client sends 100 requests at `00:59` and another 100 requests at `01:01` -- delivering `200` requests in 2 seconds against a 100 req/min SLA! Worse, splitting `GET` + `INCR` + `EXPIRE` across separate Redis round-trips races under concurrency and leaks immortal keys if a crash hits between `INCR` and `EXPIRE`.',
+            'Production gateways run **Token-Bucket** (allows controlled short bursts up to `capacity` refilled smoothly at `rate`) or **Sliding-Window Log/Counter** algorithms inside a **single atomic Redis Lua script** (or `EVALSHA`), returning `{allowed, remaining, retry_after_ms}` cleanly across distributed API pods.',
           ],
           bullets: [
-            'Never skip Step 2 capacity math—your numbers dictate whether 1 Postgres node or 6 consistent-hashed shards belong in Step 3.',
-            'Drive deep dives proactively toward real bottlenecks instead of listing generic microservices.',
-            'End with operational runbooks: monitoring SLIs, backup RPO verification, and graceful rollback path.',
+            'Token-bucket state needs just 2 fields per key (`tokens`, `last_refill_ms`), updated atomically in one Lua call.',
+            'Always return `HTTP 429` with `Retry-After` and jitter recommendations to prevent synchronized retry storms.',
           ],
           takeaway:
-            'Timeboxed Staff reviews link NFR math directly to architectural bottlenecks, failure containment, and DR recovery.',
+            'Eliminate 2x boundary bursts and check-then-set race conditions with atomic Redis Lua Token-Bucket / Sliding-Window scripts.',
         },
         {
-          heading: '2. Incident Triage Under Pressure: Contain First, Never Mutate Shared `main`',
+          heading: '2. Transactional Outbox & Saga Distributed Workflows (Zero Dual-Write Loss)',
           paragraphs: [
-            'During an active P1 incident, **stabilize user traffic first and debug second**. Flip a feature flag, open a circuit breaker, shift canary traffic back to 0%, or merge a forward `git revert` PR to restore known-good behavior in minutes. **Never** run `git reset --hard`, rewrite commits, or `git push --force` against shared `main`—branch protection should reject it outright, and forward `git revert <bad-sha>` (or `git revert -m 1 <merge-sha>` for merge commits) preserves complete forensic history.',
-            'Triage systematically across the three platform planes: **DE plane** (Kafka/Pub/Sub consumer lag, Postgres locks/dead tuples, Parquet schema drift), **MLOps/Infra plane** (K8s Exit 137 OOMKilled, cgroup MemoryHigh throttling, GPU KV-cache saturation, IAM STS expiration), and **GenAI/Eval plane** (retrieval Recall drop, PII filter block, upstream 429s, prompt regression). Check logs, metrics, and last deployed Git SHA before changing configuration.',
+            'Writing to Postgres AND publishing directly to Kafka/Pub/Sub inside one request handler is a classic **dual-write bug**: if the pod crashes or the broker times out after `COMMIT`, the event vanishes forever; if you publish before `COMMIT` and SQL rolls back, phantom downstream events trigger ghost shipments.',
+            'Enforce the **Transactional Outbox Pattern**: insert business mutations AND an `outbox_events` row inside the **exact same local ACID transaction**, then have a CDC relay (Debezium or polling worker with `FOR UPDATE SKIP LOCKED`) publish idempotently with downstream consumer deduplication. Across multiple independent microservices (Ledger -> Inventory -> Notification), coordinate **Sagas** (choreography via events or orchestration state machine) where every forward step pairs with an explicit **compensating action** (`release_hold`, `credit_refund`) rather than brittle cross-service 2PC.',
           ],
           bullets: [
-            'Order of operations: Observe SLO burn -> Contain blast radius (revert/flag/traffic-shift) -> Capture logs/metrics -> Root-cause across DE/MLOps/AI -> Add regression test + blameless postmortem.',
-            'For reverting a merge commit onto `main`: `git revert -m 1 <merge_sha>` keeps parent #1 (`main`) and cleanly backs out parent #2 (the faulty feature branch).',
-            'Never push an untested "fix forward" straight to `main` under stress; open a tested `fix/...` or `revert/...` PR.',
+            'Outbox ensures at-least-once delivery; downstream consumers MUST deduplicate by `event_id` for effective exactly-once state.',
+            'Design compensating Saga steps to be idempotent and retryable because compensations can also experience transient network failures.',
           ],
           takeaway:
-            'Restore service safely via flags or forward `git revert` PRs; never rewrite shared `main` history under panic.',
+            'Never dual-write DB + broker directly; co-commit an ACID `outbox_events` row and orchestrate multi-service flows via compensating Sagas.',
         },
         {
-          heading: '3. High-Leverage Code Reviews & Owning End-to-End Reliability',
+          heading: '3. L4 vs L7 Load Balancing & End-to-End Idempotency Keys',
           paragraphs: [
-            'Tech-lead code reviews prioritize high-leverage risks before formatting nits (which automated linters handle). Check five pillars in order: (1) **Correctness & Data Integrity** (idempotent keys, PIT joins, MRL L2 norms, float/Decimal safety); (2) **Security & IAM** (WIF vs static JSON keys, PII scrubbing before logs/vectors, MCP tool scoping); (3) **Eval & Reliability Gates** (Recall@k, negative tests, circuit breakers, timeouts); (4) **FinOps & Capacity** (BigQuery partition filters, `minScale=0`, pod requests/limits); (5) **Operability** (structured metrics, actionable error messages, Git hygiene).',
-            'Phrase review feedback constructively with concrete failure scenarios and minimal actionable fixes, mentoring teammates to spot invariants themselves. Finally, close every P1 with a blameless postmortem converting root causes into automated tests, chaos drills, or CI gates so the same bug class can never ship twice.',
-          ],
-          bullets: [
-            'Block PR merges on unverified security/IAM gaps, missing eval gates, or unbounded resource/cost configs—never nitpick variable spacing by hand.',
-            'Distinguish blocking `[BLOCKER]` findings from non-blocking `[NIT]` suggestions explicitly in PR comments.',
-            'Own cross-stack reliability: a data ingestion timestamp bug becomes an MLOps leakage bug and an AI hallucination bug if nobody traces the whole DAG.',
+            'An **L4 (TCP/transport) load balancer** forwards packets per TCP connection without inspecting HTTP/gRPC frames. With HTTP/1.1 short connections that balances fairly; with **gRPC / HTTP/2 persistent multiplexed connections**, clients hold long-lived TCP connections open for hours -- so when Kubernetes HPA scales pods from 2 to 8, all existing clients remain pinned to the original 2 pods! Use **L7 (application-aware) load balancing** (Envoy / Gateway API / client-side gRPC round-robin + `maxConnectionAge`) so requests distribute per-RPC across newly scaled replicas.',
+            'Protect payment and mutation endpoints against mobile network retries by requiring a client-generated **`Idempotency-Key` header** stored in a unique DB constraint (`UNIQUE (tenant_id, idempotency_key)` + payload hash check + cached JSON reply): repeated identical keys replay the exact stored response instead of debiting twice, while mismatched payloads return `HTTP 422/409`.',
           ],
           takeaway:
-            'Tech leadership turns hard-won production lessons across DE, MLOps, and AI into automated tests, clear reviews, and calm incident habits.',
+            'Terminate and route multiplexed HTTP/2/gRPC at L7 (or bound connection age), and lock every mutating API behind unique `Idempotency-Key` records.',
+        },
+        {
+          heading: '4. OTel Burn-Rate Incident Command & 45-Minute Staff Design Protocol',
+          paragraphs: [
+            'During an active P1, follow **Observe -> Contain -> Triage -> Prevent**: watch Google SRE multi-window SLO burn rates (`14.4x` over `1h + 5m` fast burn vs `6x` over `6h + 30m` slow burn), stabilize blast radius immediately via feature flags / circuit breakers / canary 0% shift (and when rolling back code on protected `main`, follow Ch 5.5\'s forward `git revert` PR discipline + 5-pillar tech-lead PR checklist rather than mutating shared history), then trace `traceparent` across **DE lag**, **MLOps K8s/VRAM**, and **GenAI Eval/guardrail** planes.',
+            'In 45-minute Staff system design reviews, timebox rigorously: (0-5m) NFRs & SLOs, (5-12m) binary capacity math, (12-25m) decoupled architecture, (25-37m) hard primitives (Lua rate limits, Outbox/Saga, L7 gRPC, Idempotency Keys, vector RAM), and (37-45m) DR/FinOps/burn-rate alerts.',
+          ],
+          takeaway:
+            'Combine multi-window burn-rate triage, cross-plane `traceparent` tracing, and structured 45-minute timeboxing to lead calm incident response and Staff reviews.',
         },
       ],
       visuals: [
         {
           kind: 'animated-flow',
-          id: 'vis-7-5-incident-triage-git',
-          title: 'P1 Incident Triage & Safe Git Tech-Lead Remediation Flow',
+          id: 'vis-7-5-staff-primitives',
+          title: 'Staff Distributed Primitives & Cross-Plane Incident Triage Flow',
           subtitle:
-            'Follow a calm production incident loop from SLO alert and blast-radius containment to cross-stack triage, forward `git revert`, and CI hardening.',
+            'Follow an incoming API mutation through L7 gRPC balancing, Lua Token-Bucket limiting, Idempotency + ACID Outbox, Saga compensation, and OTel burn-rate triage',
           nodes: [
             {
-              id: 'p1-alert',
-              label: 'P1 SLO Burn Alert',
-              sublabel: 'p99 spike / lag / 5xx',
+              id: 'l7-envoy',
+              label: 'L7 Envoy / Gateway',
+              sublabel: 'Per-RPC HTTP/2 spread',
               lane: 0,
-              badge: 'DETECT',
-              accent: 'red',
-              detail:
-                'Triggers on sustained error-budget burn across serving latency, consumer lag, or eval guardrail metrics.',
-            },
-            {
-              id: 'contain-blast',
-              label: 'Contain Blast Radius',
-              sublabel: 'Canary 0% / Flag / Breaker',
-              lane: 0,
-              badge: 'STABILIZE',
-              accent: 'yellow',
-              detail:
-                'Shifts traffic off broken revisions or engages degraded fallback immediately before deep debugging begins.',
-            },
-            {
-              id: 'git-revert-pr',
-              label: 'Forward `git revert` PR',
-              sublabel: 'Protected main stays intact',
-              lane: 1,
-              badge: 'SAFE ROLLBACK',
-              accent: 'green',
-              detail:
-                'Applies `git revert -m 1 <merge_sha>` on a fast-tracked PR branch; strictly forbids `reset --hard` or `push --force` on main.',
-            },
-            {
-              id: 'cross-triage',
-              label: 'DE / MLOps / AI Triage',
-              sublabel: 'Logs + Metrics + Diff SHA',
-              lane: 1,
-              badge: 'ROOT CAUSE',
+              badge: 'L7 LB',
+              gcpService: 'Cloud LB',
               accent: 'blue',
               detail:
-                'Isolates whether fault lies in Kafka/Postgres DE state, K8s/VRAM MLOps limits, or hybrid retrieval/prompt regressions.',
+                'Terminates HTTP/2/gRPC and routes per-request across new HPA pods instead of pinning long-lived L4 TCP streams.',
             },
             {
-              id: 'ci-regression',
-              label: 'Add Regression Test & Gate',
-              sublabel: 'Pytest + Golden Eval Gate',
-              lane: 2,
-              badge: 'PREVENT',
+              id: 'lua-limiter',
+              label: 'Redis Lua Token Bucket',
+              sublabel: 'Atomic refill + 429 Retry',
+              lane: 0,
+              badge: 'RATE LIMIT',
+              accent: 'yellow',
+              detail:
+                'Executes token refill and decrement atomically in one Redis Lua script, eliminating fixed-window 2x boundary spikes.',
+            },
+            {
+              id: 'idemp-outbox',
+              label: 'Idempotency + ACID Outbox',
+              sublabel: 'UNIQUE key + outbox_events',
+              lane: 1,
+              badge: 'EXACT TX',
+              accent: 'green',
+              detail:
+                'Commits ledger mutation, unique idempotency reply, and outbox event atomically inside one Postgres transaction.',
+            },
+            {
+              id: 'saga-relay',
+              label: 'Outbox Relay & Saga',
+              sublabel: 'Forward step / Compensate',
+              lane: 1,
+              badge: 'WORKFLOW',
+              gcpService: 'Pub/Sub',
               accent: 'purple',
               detail:
-                'Reproduces the exact failure in an offline deterministic test and enforces it in CI so the defect cannot recur.',
+                'Relays outbox messages reliably and runs idempotent compensating actions when downstream Saga steps fail.',
             },
             {
-              id: 'postmortem-adr',
-              label: 'Blameless Postmortem',
-              sublabel: 'Update Runbook / ADR',
+              id: 'otel-burn',
+              label: 'OTel Multi-Window Burn',
+              sublabel: '14.4x 1h+5m + traceparent',
               lane: 2,
-              badge: 'FOLLOW-UP',
+              badge: 'INCIDENT CMD',
+              gcpService: 'Cloud Mon',
+              accent: 'red',
+              detail:
+                'Correlates cross-plane latency spikes via traceparent and pages cleanly on sustained 14.4x SLO error-budget burn.',
+            },
+            {
+              id: 'contain-fix',
+              label: 'Contain + Regression Gate',
+              sublabel: 'Breaker / Canary 0% / Postmortem',
+              lane: 2,
+              badge: 'MITIGATE',
               accent: 'orange',
               detail:
-                'Documents timeline, detection gap, and systemic guardrails in Git alongside follow-up action owners.',
+                'Restores user SLOs first via flags/breakers, verifies root cause across DE/MLOps/AI planes, and locks CI regression tests.',
             },
           ],
           edges: [
-            { from: 'p1-alert', to: 'contain-blast', label: '0-5m contain', animated: true },
-            { from: 'contain-blast', to: 'git-revert-pr', label: 'bad SHA identified', animated: true },
-            { from: 'contain-blast', to: 'cross-triage', label: 'inspect 3 planes', animated: true },
-            { from: 'git-revert-pr', to: 'cross-triage', label: 'restore SLO & diff', dashed: true },
-            { from: 'cross-triage', to: 'ci-regression', label: 'prove root cause', animated: true },
-            { from: 'ci-regression', to: 'postmortem-adr', label: 'merge fix + lock CI', animated: true },
+            { from: 'l7-envoy', to: 'lua-limiter', label: 'check tenant tokens', animated: true },
+            { from: 'lua-limiter', to: 'idemp-outbox', label: 'allowed -> TX', animated: true },
+            { from: 'idemp-outbox', to: 'saga-relay', label: 'SKIP LOCKED relay', animated: true },
+            { from: 'l7-envoy', to: 'otel-burn', label: 'inject traceparent', dashed: true },
+            { from: 'saga-relay', to: 'otel-burn', label: 'SLO & lag telemetry', animated: true },
+            { from: 'otel-burn', to: 'contain-fix', label: '14.4x burn page', animated: true },
           ],
           steps: [
             {
-              title: 'Step 1: Observe SLO Burn & Contain Blast Radius Immediately',
-              activeNodeIds: ['p1-alert', 'contain-blast'],
+              title: 'Step 1: Distribute HTTP/2 Per-RPC at L7 & Gate With Lua Token Bucket',
+              activeNodeIds: ['l7-envoy', 'lua-limiter'],
               activeEdgeIndices: [0],
               caption:
-                'Stop user pain first via feature flags, canary rollback, or circuit breakers rather than debugging blindly live.',
+                'L7 balancing spreads gRPC traffic across fresh pods while atomic Redis Lua scripts stop 2x fixed-window boundary bursts.',
             },
             {
-              title: 'Step 2: Safe Forward `git revert` PR Preserving Protected `main`',
-              activeNodeIds: ['contain-blast', 'git-revert-pr'],
+              title: 'Step 2: Commit Idempotency Key + Outbox Atomically in Postgres',
+              activeNodeIds: ['lua-limiter', 'idemp-outbox'],
               activeEdgeIndices: [1],
               caption:
-                'If a recent deploy caused the break, open a clean `git revert` PR—never force-push or rewrite shared `main` history.',
+                'One local ACID transaction deduplicates client retries via `Idempotency-Key` and persists an outbox row with zero dual-write loss.',
             },
             {
-              title: 'Step 3: Triage Across DE, MLOps & GenAI Planes',
-              activeNodeIds: ['git-revert-pr', 'cross-triage'],
-              activeEdgeIndices: [2, 3],
+              title: 'Step 3: Drive Asynchronous Saga Steps With Idempotent Compensation',
+              activeNodeIds: ['idemp-outbox', 'saga-relay'],
+              activeEdgeIndices: [2],
               caption:
-                'Inspect consumer lag, K8s Exit 137 / KV-cache memory, and Recall@k metrics systematically from the deployed commit diff.',
+                'Workers relay outbox events to Pub/Sub/Kafka and trigger compensating refunds/releases if downstream steps reject.',
             },
             {
-              title: 'Step 4: Lock In Regression Tests & Blameless Postmortem',
-              activeNodeIds: ['cross-triage', 'ci-regression', 'postmortem-adr'],
-              activeEdgeIndices: [4, 5],
+              title: 'Step 4: Triage P1s via traceparent & Multi-Window Burn Rates',
+              activeNodeIds: ['otel-burn', 'contain-fix'],
+              activeEdgeIndices: [3, 4, 5],
               caption:
-                'Convert the root cause into an automated offline test + CI gate and record actionable runbook/ADR updates.',
+                'Multi-window burn-rate alerts + `traceparent` spans pinpoint the broken plane fast while containment protects customer SLOs.',
             },
           ],
         },
       ],
       codeComparisons: [
         {
-          title: 'Panicked Force-Reset vs Safe Protected-Main Forward Revert',
-          language: 'bash',
-          badLabel: 'Destructive History Rewrite Under Panic',
-          badCode: `# NEVER run this on shared main during an outage!
-git checkout main
-git reset --hard HEAD~1
-git push --force origin main
-# Breaks teammate branches, blocked by branch protection, erases faulty commit SHA audit!`,
-          goodLabel: 'Forward Revert PR + Audited Tag',
-          goodCode: `# Safe P1 rollback preserving full audit provenance:
-git switch main
-git pull --ff-only origin main
-git switch -c revert/bad-deploy-timeout
-git revert -m 1 <bad-merge-sha> --no-edit
-# Run offline unit + eval CI suite before pushing PR:
-pytest -q && git push -u origin revert/bad-deploy-timeout`,
+          title: 'Dual-Write + Unprotected Retry vs Atomic Lua Token Bucket + Idempotent Outbox TX',
+          language: 'python',
+          badLabel: 'Non-atomic INCR, missing Idempotency-Key, and DB/Kafka dual-write race',
+          badCode: `# BUG 1: Fixed-window INCR allows 2x burst at minute boundary & races before EXPIRE!
+count = redis.incr(f"rl:{tenant}:{minute}")
+if count == 1:
+    redis.expire(f"rl:{tenant}:{minute}", 60)
+
+# BUG 2: Retries double-debit without Idempotency-Key; crash after COMMIT loses Kafka event!
+db.execute("UPDATE accounts SET bal = bal - %s WHERE id = %s", (amt, acct))
+db.commit()
+kafka.send("ledger.debited", {"acct": acct, "amt": amt})  # Lost if pod crashes right here!`,
+          goodLabel: 'Atomic Redis Lua Token Bucket + Postgres Idempotency & Outbox in 1 ACID TX',
+          goodCode: `TOKEN_BUCKET_LUA = """
+local key = KEYS[1]
+local cap, rate, now_ms = tonumber(ARGV[1]), tonumber(ARGV[2]), tonumber(ARGV[3])
+local data = redis.call("HMGET", key, "tokens", "ts")
+local tokens = tonumber(data[1]) or cap
+local last_ts = tonumber(data[2]) or now_ms
+tokens = math.min(cap, tokens + ((now_ms - last_ts) / 1000.0) * rate)
+if tokens < 1.0 then return {0, 0} end
+redis.call("HMSET", key, "tokens", tokens - 1.0, "ts", now_ms)
+redis.call("PEXPIRE", key, math.ceil((cap / rate) * 1000))
+return {1, math.floor(tokens - 1.0)}
+"""
+
+def debit_idempotent_with_outbox(conn, idemp_key: str, req_hash: str, acct: str, amt: int) -> dict:
+    with conn.transaction():
+        inserted = conn.execute(
+            "INSERT INTO idempotency_keys (key, payload_hash) VALUES (%s, %s) "
+            "ON CONFLICT (key) DO NOTHING RETURNING key",
+            (idemp_key, req_hash),
+        ).fetchone()
+        if not inserted:
+            row = conn.execute("SELECT payload_hash, response_json FROM idempotency_keys WHERE key = %s", (idemp_key,)).fetchone()
+            if row.payload_hash != req_hash:
+                raise ConflictError("Idempotency-Key reused with mismatched payload")
+            return row.response_json
+        conn.execute("UPDATE accounts SET bal = bal - %s WHERE id = %s", (amt, acct))
+        conn.execute("INSERT INTO outbox_events (topic, payload) VALUES ('ledger.debited', %s)", (f'{{"acct":"{acct}","amt":{amt}}}',))
+        resp = {"status": "debited", "acct": acct, "amt": amt}
+        conn.execute("UPDATE idempotency_keys SET response_json = %s WHERE key = %s", (resp, idemp_key))
+        return resp`,
           explanation:
-            'Forward `git revert` creates a clean compensating commit that restores production immediately while preserving full commit provenance for post-incident debugging.',
+            'Running the Token Bucket inside one atomic Redis Lua script eliminates boundary spikes and race conditions, while co-committing `idempotency_keys`, account balances, and `outbox_events` in one local ACID transaction prevents both duplicate client debits and lost broker events.',
         },
       ],
       internalsCallouts: [
         {
-          title: 'Why `git revert -m 1` Needs Mainline Parent Awareness',
+          title: 'Why L4 Load Balancing Breaks HTTP/2 & gRPC Autoscaling',
           summary:
-            'Merge commits have two parents: parent 1 (target branch `main`) and parent 2 (merged feature branch).',
+            'Persistent TCP multiplexing pins an entire client stream pool onto whichever pod accepted the initial TCP handshake.',
           deepDive: [
-            'Running `git revert <merge-sha>` without `-m` fails because Git cannot guess which parent represents the baseline mainline.',
-            '`-m 1` tells Git to preserve parent 1 (`main`) and invert every diff introduced by parent 2.',
+            'When Pod A and Pod B handle 100 persistent gRPC connections at L4 and HPA adds Pods C..H during a burst, existing clients never open new TCP connections -- leaving Pods C..H at 0% CPU while A and B melt.',
+            'Terminate and load-balance per-RPC at L7 (Envoy / Gateway API), or enforce periodic `maxConnectionAge` + jitter so clients smoothly rebalance across fresh pods.',
           ],
         },
         {
-          title: '5-Pillar Tech-Lead PR Review Checklist',
+          title: 'Multi-Window SLO Burn-Rate Alert Math (99.9% Budget)',
           summary:
-            'Catch catastrophic classes of defects in <10 minutes per PR.',
+            'A 14.4x burn rate consumes 2% of a 30-day error budget in 1 hour; requiring both 1h and 5m windows eliminates tail noise.',
+          formula: 'Error_Rate_Trigger = Burn_Factor * (1 - SLO)  (e.g. 14.4 * 0.001 = 1.44% over 1h AND 5m)',
           deepDive: [
-            '1. Correctness & Determinism (PIT joins, Decimal money, MRL L2 norm, idempotent upserts).',
-            '2. Security & Privacy (no JSON SA keys, WIF claims, ingress PII redaction, bounded MCP permissions).',
-            '3. Eval & Reliability Gates (Recall@k, negative tests, timeouts, jittered backoff, circuit breakers).',
-            '4. FinOps & Sizing (partition filters, scale-to-zero, pod memory limits vs requests).',
-            '5. Git & Provenance (scoped PR, Conventional Commits, zero artifacts/secrets).',
+            'Short 5-minute spikes recover cleanly on their own without waking on-call; gating on `(rate_1h >= 14.4 * budget) AND (rate_5m >= 14.4 * budget)` pages only while active burn threatens the 30-day SLO.',
+            '5-Pillar Tech-Lead PR Checklist reminder: verify (1) Data/Idempotency correctness, (2) WIF/PII security, (3) Eval/circuit-breaker gates, (4) FinOps bounds, and (5) Git hygiene.',
           ],
         },
       ],
+      gcpNotes: {
+        services: ['Cloud Load Balancing (L7)', 'Cloud Memorystore Redis', 'Cloud SQL Postgres', 'Pub/Sub', 'Cloud Monitoring SLOs'],
+        pattern:
+          'Terminate HTTP/2/gRPC at L7 Cloud Load Balancing, run Lua rate limiters in Memorystore Redis, persist Idempotency + Transactional Outbox rows inside Cloud SQL Postgres, relay Sagas over Pub/Sub, and monitor multi-window SLO burn rates in Cloud Monitoring.',
+        creditGuardrail:
+          'Stay inside `$10/mo GDP` recurring credits (`us-central1`, `$0` idle local Envoy/Compose prototyping) and `$300 Trial` budgets by running Lua token buckets, Outbox tables, and gRPC L7 routing locally before provisioning managed L7 LBs or Memorystore HA.',
+        cloudCrosswalk: {
+          aws: 'AWS ALB (L7 gRPC) + ElastiCache Valkey Lua + RDS Aurora Outbox + EventBridge/SQS Sagas + CloudWatch SLOs',
+          azure: 'Azure Application Gateway / Envoy + Azure Cache for Redis + Azure PostgreSQL Outbox + Service Bus Sagas',
+          altDataStack: 'Envoy Proxy (L7) + Valkey/Redis Lua + Postgres Outbox + Debezium/Kafka + Prometheus Multi-Window Burn Alerts',
+        },
+      },
       quiz: [
         {
           id: 'q-7-5-1',
           question:
-            'A recent `--no-ff` PR merge onto `main` introduces a production regression. What is the safest way to roll back `main`?',
+            'Review this checkout debit handler. What two production failures happen under concurrent client retries and pod crashes?',
+          codeSnippet: `db.execute("UPDATE accounts SET bal = bal - %s WHERE id = %s", (amt, acct))
+db.commit()
+kafka.send("ledger.debited", {"acct": acct, "amt": amt})`,
           options: [
             {
               id: 'a',
-              label: '`git reset --hard HEAD~1 && git push --force origin main`',
-              explanation: 'Force-pushing rewrites shared history, breaks checkouts, and should be blocked on `main`.',
+              label: 'PostgreSQL delays `COMMIT` durability until `kafka.send` returns broker partition acknowledgments.',
+              explanation:
+                'Incorrect: Postgres and Kafka have no shared 2PC transaction coordinator here; each commits independently.',
             },
             {
               id: 'b',
-              label: 'Open a new branch (`revert/...`), run `git revert -m 1 <merge-sha>`, run tests, and merge the forward revert PR onto `main`.',
+              label: 'Using parameterized `%s` SQL triggers an L4 TCP load-balancer pin across newly scaled HPA worker pods.',
               explanation:
-                'Correct! Forward reverting preserves audit trail, respects branch protection, and unblocks teammates safely.',
+                'Incorrect: SQL parameterization prevents SQLi and is unrelated to client-to-API L4 TCP multiplexing.',
             },
             {
               id: 'c',
-              label: 'Delete the `origin` remote repository and re-create it from local.',
-              explanation: 'Deleting remotes destroys PR history, tags, and team workflows.',
+              label: '`kafka.send` automatically deduplicates identical `UPDATE` retries via Kafka broker consumer group offsets.',
+              explanation:
+                'Incorrect: consumer offsets track reader progress, not client HTTP debit retries or SQL updates.',
             },
             {
               id: 'd',
-              label: 'SSH into Cloud Run and edit Python bytecode live.',
-              explanation: 'Cloud Run containers are ephemeral and stateless; manual hot-patching causes drift.',
+              label: 'Retried HTTP POSTs double-debit without `Idempotency-Key`, and post-commit crashes drop the Kafka event.',
+              explanation:
+                'Correct! Commit `idempotency_keys`, balance updates, and an `outbox_events` row inside one ACID transaction.',
             },
           ],
-          correctOptionId: 'b',
+          correctOptionId: 'd',
         },
         {
           id: 'q-7-5-2',
           question:
-            'During a 45-minute Staff system design review, why must back-of-the-envelope capacity math happen BEFORE drawing storage and caching boxes?',
+            'Your gRPC service runs behind an L4 TCP load balancer. Traffic jumps, HPA scales pods from 2 to 8, yet the 6 new pods stay near 0% CPU while the original 2 melt. Why?',
+          codeSnippet: `# Client opens persistent HTTP/2 channel -> L4 Service (sessionAffinity: None)
+# HPA scales Deployment replicas: 2 -> 8, yet CPU stays 95% on Pods 1-2 & 1% on Pods 3-8!`,
           options: [
             {
               id: 'a',
-              label: 'To fill the first 10 minutes with multiplication tricks.',
-              explanation: 'Capacity math drives engineering decisions, not busywork.',
+              label: 'L4 ignores `sessionAffinity: None` unless `PodDisruptionBudget` enables `maxUnavailable: 1`.',
+              explanation:
+                'Incorrect: PDBs govern voluntary pod evictions during node drains, not incoming gRPC stream multiplexing.',
             },
             {
               id: 'b',
-              label: 'Because QPS, 3-yr storage, hot-set RAM, and vector memory dictate whether you need 1 Postgres node or horizontal shards + Redis + separate vector tier.',
+              label: 'Persistent HTTP/2 TCP streams stay pinned to old pods at L4; use L7 Envoy/Gateway per-RPC routing.',
               explanation:
-                'Correct! Numbers reveal real scaling cliffs so your architecture matches actual requirements instead of guesswork.',
+                'Correct! L4 balances once per TCP handshake, whereas L7 Envoy/Gateway API distributes individual HTTP/2 RPC frames across all 8 Ready pods.',
             },
             {
               id: 'c',
-              label: 'Because Terraform requires DAU numbers in YAML.',
-              explanation: 'Terraform provisions resources; engineers size them from math.',
+              label: 'gRPC disables Redis Lua Token-Bucket rate limiters whenever HPA scales above 4 replicas.',
+              explanation:
+                'Incorrect: rate limiters live in shared Redis and do not pin gRPC streams to old pods.',
             },
             {
               id: 'd',
-              label: 'To prove that RPO=0 has zero latency cost.',
-              explanation: 'Synchronous cross-region RPO=0 explicitly adds network RTT.',
+              label: 'Kubernetes `EndpointSlices` only advertise up to 2 pod IPs to L4 load balancers without `readinessProbe`.',
+              explanation:
+                'Incorrect: EndpointSlices advertise all Ready IPs; existing long-lived TCP connections never re-handshake at L4.',
             },
           ],
           correctOptionId: 'b',
@@ -1596,36 +2082,539 @@ pytest -q && git push -u origin revert/bad-deploy-timeout`,
         {
           id: 'q-7-5-3',
           question:
-            'In a tech-lead code review, which issue should ALWAYS be flagged as a hard `[BLOCKER]` before formatting suggestions?',
+            'Why does a naive Redis `INCR` + `EXPIRE 60` fixed-window limiter fail against a `100 req/min` SLA under bursty clients?',
           options: [
             {
               id: 'a',
-              label: 'Whether a helper variable is named `idx` vs `index`.',
-              explanation: 'Naming preference is a minor nit at most.',
+              label: 'Clients burst 200 reqs across `:59`-`:01` boundaries, and `INCR`/`EXPIRE` races leak immortal keys; use Lua.',
+              explanation:
+                'Correct! Atomic Redis Lua Token-Bucket / Sliding-Window scripts enforce smooth burst caps and single-round-trip atomicity.',
             },
             {
               id: 'b',
-              label: 'Exported `roles/editor` JSON key, unmasked PII in logs, missing MRL L2 norm, or Cloud Run `minScale=2` with no eval gate.',
+              label: '`redis.expire` stores timestamps in binary `GiB` rather than UTC seconds unless `PEXPIRE` wraps `HMGET`.',
               explanation:
-                'Correct! Security, data correctness, eval coverage, and runaway cost bugs carry the highest production blast radius.',
+                'Incorrect: `EXPIRE` uses integer seconds cleanly; the flaws are fixed-window boundary doubling and split-command race conditions.',
             },
             {
               id: 'c',
-              label: 'Putting two blank lines between helper functions.',
-              explanation: 'Automated linters handle formatting.',
+              label: 'Redis `INCR` blocks every concurrent FastAPI event loop thread for `60` seconds while keys expire.',
+              explanation:
+                'Incorrect: `EXPIRE` sets a background TTL metadata timestamp in O(1) without sleeping.',
             },
             {
               id: 'd',
-              label: 'Using `pytest` instead of `unittest`.',
-              explanation: 'Both are standard when tests run reliably.',
+              label: 'Fixed-window counters automatically double `Outbox` Kafka retries whenever `tokens < 1.0`.',
+              explanation:
+                'Incorrect: rate limiting happens at ingress before transactional outbox handlers run.',
+            },
+          ],
+          correctOptionId: 'a',
+        },
+        {
+          id: 'q-7-5-4',
+          question:
+            'In a distributed Saga workflow (`Reserve Inventory -> Debit Wallet -> Dispatch Shipment`), `Dispatch Shipment` fails permanently. How must the Saga recover safely?',
+          options: [
+            {
+              id: 'a',
+              label: 'Issue a cross-database SQL `ROLLBACK` across Inventory and Wallet using a global distributed two-phase lock.',
+              explanation:
+                'Incorrect: cross-service 2PC locks hold resources across network partitions and stall availability.',
+            },
+            {
+              id: 'b',
+              label: 'Mutate the original `idempotency_keys` table row to `NULL` so the customer client retries the entire checkout flow.',
+              explanation:
+                'Incorrect: wiping idempotency history risks double-charging while leaving Inventory stuck reserved.',
+            },
+            {
+              id: 'c',
+              label: 'Execute idempotent compensating actions in reverse order (`Credit Wallet`, then `Release Inventory`).',
+              explanation:
+                'Correct! Sagas recover from committed local transactions via explicit, idempotent compensating workflows.',
+            },
+            {
+              id: 'd',
+              label: 'Wait for a `14.4x` multi-window SLO burn-rate alert to drain pods before manually deleting outbox rows.',
+              explanation:
+                'Incorrect: automated Saga orchestration should compensate failures deterministically without manual DB edits.',
+            },
+          ],
+          correctOptionId: 'c',
+        },
+        {
+          id: 'q-7-5-5',
+          question:
+            'For a `99.9%` monthly SLO (`0.1%` error budget), when does a multi-window `14.4x` (`1h AND 5m`) burn-rate alert page vs stay silent?',
+          options: [
+            {
+              id: 'a',
+              label: 'Pages only when error rate exceeds `1.44%` across BOTH the `1h` window and active `5m` window.',
+              explanation:
+                'Correct! Checking `1h` confirms sustained budget threat (`2%` monthly budget burned/hour) while `5m` ensures the outage has not already self-healed.',
+            },
+            {
+              id: 'b',
+              label: 'Pages immediately on any single 30-second traffic blip above `0.1%` errors even if the `5m` rate drops to `0%`.',
+              explanation:
+                'Incorrect: requiring BOTH `1h` and `5m` windows prevents noisy alerts on brief blips or already-recovered incidents.',
+            },
+            {
+              id: 'c',
+              label: 'Pages exclusively during scheduled `terraform plan -detailed-exitcode` runs regardless of HTTP error rate.',
+              explanation:
+                'Incorrect: SLO burn rates track live service SLI errors/latency rather than Terraform drift runs.',
+            },
+            {
+              id: 'd',
+              label: 'Automatically flips L4 TCP connections into HTTP/2 multiplexing without altering Envoy Gateway config.',
+              explanation:
+                'Incorrect: SLO burn alerts notify operators or trigger runbooks; they do not reconfigure load balancers.',
+            },
+          ],
+          correctOptionId: 'a',
+        },
+      ],
+      unlocksFlashcardIds: ['fc-k8s-08', 'fc-theory-09', 'fc-theory-15', 'fc-theory-16', 'fc-theory-21'],
+      relatedDrillIds: ['de-redis-cache-stampede', 'de-cdc-unkeyed-out-of-order'],
+      relatedExercisePath: 'exercises/python',
+      relatedDsaKatas: ['SlidingWindowRateLimiter', 'ConsistentHashRing', 'WeightedRouter', 'BoundedTTLCache'],
+      relatedIncidentPaths: [
+        'incidents/inc-01-oom-exit137',
+        'incidents/inc-09-db-deadlock-migration-lock',
+        'incidents/inc-10-docker-dns-split-listener',
+      ],
+      roleCoreTracks: ['data-engineer', 'mlops', 'applied-genai', 'platform-sre'],
+      relatedLabTrack: 'git-cloud',
+    },
+    {
+      id: 'ch-7-6',
+      actId: 'act-7',
+      number: '7.6',
+      title: 'Engineering Interview & Staff Communication Playbook',
+      subtitle:
+        'STAR Behavioral Bank, 45-Minute Whiteboard Scoping Rubric, Live SQL/DSA Sprints & Defending Trade-Offs Under Pressure',
+      estimatedMinutes: 35,
+      professions: ['systems', 'de', 'mlops', 'genai', 'gcp', 'git'],
+      painFirst: {
+        headline: 'Deep Technical Builders Still Fail Staff Loops When They Ramble Without Scoping, Ownership Metrics, or Pacing',
+        scenario:
+          'An engineer who built solid Kafka, pgvector, and Kubernetes pipelines starts a 45-minute system design round by drawing Kafka boxes at minute 2 with zero QPS or SLO math, runs out of time before failure modes, answers behavioral probes with vague "we fixed it" summaries, and goes silent for 12 minutes during live SQL/DSA coding.',
+        failureCost:
+          'Strong production craft gets down-leveled or rejected because interviewers only observe uncalibrated scoping, passive team pronouns, and silent coding guesses.',
+      },
+      sections: [
+        {
+          heading: '1. 45-Minute System Design Whiteboard Scoping Rubric (5m -> 5m -> 15m -> 15m -> 5m)',
+          paragraphs: [
+            'Staff interviews grade judgment under ambiguity, not how many cloud logos fit on a whiteboard. Lock your clock into five strict phases: **(0-5m) Scope & NFRs**—pin down 2-3 core user flows, read:write ratio, peak QPS, p99 latency SLO, availability error budget, and RPO/RTO; **(5-10m) Binary Capacity Math**—derive avg/peak QPS, MiB/s ingress, 3-year TiB storage, Redis read hot-set GiB, and vector HNSW RAM to prove which bottlenecks actually matter.',
+            'Next, spend **(10-25m) Core End-to-End Architecture** tracing the happy write path and read path across decoupled ingress, OLTP/cache, lakehouse, and AI/serving tiers; **(25-40m) Deep-Dive & Hard Failure Modes** solving the exact bottlenecks your math surfaced (consistent hashing, Lua token-bucket rate limits, Transactional Outbox + Idempotency Keys, circuit-broken LLM gateway, or HNSW pre-filtering); and **(40-45m) Bottlenecks, Observability & FinOps** naming the top SPOF, OTel multi-window burn-rate alerts, and cost caps.',
+          ],
+          bullets: [
+            '0-5m Scope & NFRs: ask clarifying scale/consistency bounds before drawing any storage box.',
+            '5-10m Capacity Math: state units explicitly in `KiB`/`GiB`/`TiB` and size Redis from daily READ working set.',
+            '10-25m Core Flow -> 25-40m Deep-Dive (Outbox, L7 gRPC, WIF/PII, Eval gate) -> 40-45m Bottlenecks & FinOps.',
+          ],
+          takeaway:
+            'Timeboxing `5m -> 5m -> 15m -> 15m -> 5m` prevents early over-engineering and guarantees you reach deep-dive failure modes and FinOps trade-offs.',
+        },
+        {
+          heading: '2. STAR+M Behavioral Bank Anchored to Real Capstones & Incidents',
+          paragraphs: [
+            'Replace vague "we fixed a bug" answers with **STAR+M** (Situation, Task, **Action with explicit `I` ownership**, Result with **quantified Metrics**, plus systemic CI/runbook prevention). Anchor every story to concrete Beelzebub war stories: e.g., resolving a `PG lock` + concurrent deadlock migration (`inc-09-db-deadlock-migration-lock`) using ordered account lock acquisition, `lock_timeout = \'2s\'`, and `CREATE INDEX CONCURRENTLY`; or remediating CI credential & budget drift (`inc-07-iac-wif-drift`) by migrating static `roles/owner` JSON keys to attribute-pinned GitHub OIDC WIF and `min_instance_count = 0` Cloud Run guardrails.',
+            'Prepare 5 reusable STAR+M pillars ahead of interviews: (1) P1 Incident / Root Cause (`inc-09` or `inc-01` Exit 137 OOM), (2) Security / Compliance Hardening (`inc-07` WIF + `inc-05` RAG injection/MRL), (3) Cross-Team Conflict / ADR Trade-off (`cap-07` 2-teammate PR review & `pgvector` vs Vertex Vector Search), (4) Ambiguous Cost / FinOps Win (`lab-04` bounded evals + semantic cache), and (5) Quality Regression Catch (catching biased judge + `pass^k` collapse).',
+          ],
+          bullets: [
+            'Say "I profiled `pg_locks` and rewrote..." rather than passive "we looked at the database".',
+            'Always close Result with two numbers (`p99 dropped 1.8s -> 42ms`, `$612/mo idle cut to $0`) plus the CI gate added so it never recurs.',
+          ],
+          takeaway:
+            'Concrete STAR+M stories grounded in real incident metrics and systemic CI checks demonstrate immediate Senior/Staff ownership.',
+        },
+        {
+          heading: '3. Live SQL & Systems DSA Vocalization Protocol',
+          paragraphs: [
+            'In live 30-minute SQL (`exercises/sql-de`) and Systems DSA (`exercises/dsa`) rounds, silence kills signal even when your final code compiles. Follow a 4-beat narration loop: **(0-3m) Clarify Inputs & Edge Cases** (empty list, duplicate timestamps, null keys, skew, tie-breaking); **(3-7m) Align Data Structure & Complexity** (`ConsistentHashRing` O(log(N*V)), `asof_binary_search` O(log N) with TTL check, `SlidingWindowRateLimiter` O(1) amortized, SQL `QUALIFY` / `ROW_NUMBER()` dedup) BEFORE typing.',
+            'During **(7-25m) Narrated Implementation**, state the invariant each helper preserves as you type small readable blocks (`_mask_luhn_pan`, `bisect_right`), avoiding nested spaghetti. Reserve **(25-30m) Adversarial Dry-Run** to walk a concrete 3-row trace aloud covering boundary inputs (`len == 0`, expired TTL, tie equality, `EXPLAIN QUERY PLAN` index seek) and fix bugs before the interviewer points them out.',
+          ],
+          bullets: [
+            'State expected Big-O time/space and invariant upfront so interviewers course-correct early if needed.',
+            'For SQL rounds, verify grain before joins, guard `LEFT JOIN` TTL predicates inside `CASE WHEN` / `ON`, and check composite index order.',
+          ],
+          takeaway:
+            'Clarify edge cases -> state invariant & Big-O -> narrate clean modular code -> dry-run an adversarial test case aloud.',
+        },
+        {
+          heading: '4. Defending Architecture Trade-Offs & Handling Pushback Under Pressure',
+          paragraphs: [
+            'When an interviewer challenges your choice ("Why Postgres `pgvector` instead of Vertex Vector Search?" or "What if traffic jumps 10x tomorrow?"), never crumble immediately ("okay let me swap everything") and never get defensive ("Postgres always beats everything"). Use the 3-step Staff pushback loop: **(1) Validate the Constraint** ("Good catch—if tenant filter selectivity drops below 0.5%, standard global HNSW post-filters starve"), **(2) Quantify the Crossover Math** ("At 1x = 250k `halfvec` chunks, RAM is ~1.3 GiB and Postgres gives ACID ACL joins at ~$35/mo vs ~$140+/mo idle; at >3M vectors or >120ms p99, our ADR trigger kicks in"), and **(3) Name the Two-Way Door Adapter** ("Because `VectorStore` sits behind a Python `Protocol`, dual-write migration to Qdrant/Vertex Vector Search takes zero handler rewrites").',
+          ],
+          bullets: [
+            'Treat every pushback question as an invitation to expose your supersede trigger and exit plan.',
+            'Quantify both sides (`cost/mo`, `HNSW RAM`, `p99 ms`, `operational toil`) rather than reciting tool hype.',
+          ],
+          takeaway:
+            'Respond to pressure by validating the failure mode, citing 1x vs 10x crossover numbers, and pointing to clean adapter boundaries.',
+        },
+      ],
+      visuals: [
+        {
+          kind: 'animated-flow',
+          id: 'vis-7-6-interview-pacing',
+          title: '45-Minute Staff System Design Pacing & Trade-Off Defense Loop',
+          subtitle:
+            'Follow the strict 5m -> 5m -> 15m -> 15m -> 5m interview cadence and quantified pushback defense loop — then rehearse live SQL & pushback drills in Data Engineering Lab -> SQL & Design Crucible.',
+          nodes: [
+            {
+              id: 'scope-nfr',
+              label: '0-5m Scope & NFRs',
+              sublabel: 'Flows, QPS, p99, RPO/RTO',
+              lane: 0,
+              badge: 'PHASE 1',
+              accent: 'blue',
+              detail:
+                'Clarify 2-3 core API flows, read:write ratio, peak QPS, p99 latency target, availability SLO, and RPO/RTO bounds before drawing.',
+            },
+            {
+              id: 'capacity-math',
+              label: '5-10m Capacity Math',
+              sublabel: 'Binary GiB/TiB & RAM cliffs',
+              lane: 0,
+              badge: 'PHASE 2',
+              accent: 'green',
+              detail:
+                'Compute peak QPS, ingress/egress MiB/s, 3-yr TiB storage, Redis read hot-set GiB, and HNSW index RAM to anchor design choices.',
+            },
+            {
+              id: 'core-arch',
+              label: '10-25m Core Tiers',
+              sublabel: 'Ingest -> OLTP -> Lake -> AI',
+              lane: 1,
+              badge: 'PHASE 3',
+              accent: 'orange',
+              detail:
+                'Walk end-to-end read and mutation dataflows across API gateway, Redis, sharded Postgres, Parquet/BigQuery, and serving APIs.',
+            },
+            {
+              id: 'deep-dive',
+              label: '25-40m Hard Primitives',
+              sublabel: 'Outbox, Lua RL, Eval, WIF',
+              lane: 1,
+              badge: 'PHASE 4',
+              accent: 'purple',
+              detail:
+                'Zoom into 2-3 failure-critical mechanisms: Lua token bucket, Outbox + Idempotency Key, L7 gRPC routing, or debiased RAG evals.',
+            },
+            {
+              id: 'bottleneck-finops',
+              label: '40-45m SPOF & FinOps',
+              sublabel: 'Burn alerts + $0 idle caps',
+              lane: 2,
+              badge: 'PHASE 5',
+              accent: 'red',
+              detail:
+                'Close with top bottlenecks, multi-window OTel SLO burn alerts, failover drills, and FinOps circuit breakers.',
+            },
+            {
+              id: 'pushback-loop',
+              label: 'Trade-Off Pushback Loop',
+              sublabel: 'Validate -> Math -> Adapter',
+              lane: 2,
+              badge: 'DEFENSE',
+              accent: 'yellow',
+              detail:
+                'Handle interviewer challenges calmly: acknowledge the edge case, compare 1x vs 10x crossover thresholds, and point to two-way door interfaces.',
+            },
+          ],
+          edges: [
+            { from: 'scope-nfr', to: 'capacity-math', label: 'NFR bounds', animated: true },
+            { from: 'capacity-math', to: 'core-arch', label: 'size-backed tiers', animated: true },
+            { from: 'core-arch', to: 'deep-dive', label: 'zoom bottlenecks', animated: true },
+            { from: 'deep-dive', to: 'bottleneck-finops', label: 'close risks & cost', animated: true },
+            { from: 'deep-dive', to: 'pushback-loop', label: 'interviewer probe', dashed: true },
+            { from: 'pushback-loop', to: 'core-arch', label: 'trigger & adapter', dashed: true },
+          ],
+          steps: [
+            {
+              title: 'Step 1 (0-10m): Anchor NFRs & Binary Capacity Math First',
+              activeNodeIds: ['scope-nfr', 'capacity-math'],
+              activeEdgeIndices: [0],
+              caption:
+                'Lock QPS, p99, RPO/RTO, and binary storage/RAM sizing before sketching architecture components.',
+            },
+            {
+              title: 'Step 2 (10-25m): Trace Decoupled Core Read & Write Paths',
+              activeNodeIds: ['capacity-math', 'core-arch'],
+              activeEdgeIndices: [1],
+              caption:
+                'Connect transactional OLTP/cache, columnar lakehouse, and retrieval/serving along clear asynchronous boundaries.',
+            },
+            {
+              title: 'Step 3 (25-40m): Deep-Dive Critical Reliability & Security Primitives',
+              activeNodeIds: ['core-arch', 'deep-dive'],
+              activeEdgeIndices: [2],
+              caption:
+                'Prove correctness on rate limiting, Idempotency + Outbox, HNSW memory/filters, or keyless WIF + PII scrubbing.',
+            },
+            {
+              title: 'Step 4 (40-45m): Close With SPOFs, FinOps & Pushback Defense',
+              activeNodeIds: ['deep-dive', 'bottleneck-finops', 'pushback-loop'],
+              activeEdgeIndices: [3, 4, 5],
+              caption:
+                'Summarize single points of failure, OTel burn-rate alerts, $0-idle budgets, and 1x/10x ADR crossover triggers.',
+            },
+          ],
+        },
+      ],
+      codeComparisons: [
+        {
+          title: 'Behavioral Storytelling: Vague Summary vs Quantified Staff STAR+M Bank',
+          language: 'markdown',
+          badLabel: 'Passive, unquantified story with no systemic prevention',
+          badCode: `Q: Tell me about a production database or security incident you resolved.
+A: "We had a schema migration stall in Postgres and also found an old GCP key in CI. We updated the SQL script to add an index and moved the secret into a better variable. Everything stabilized afterward and the team was happy."`,
+          goodLabel: 'Owned STAR+M Narrative Anchored to inc-09 & inc-07 Metrics',
+          goodCode: `[Situation] During peak checkout, ledger transfers deadlocked while an ALTER TABLE + blocking CREATE INDEX stalled queries for 90s (p99 > 12s); separately, CI drift exposed an over-broad roles/owner static SA key.
+[Task] I owned stabilizing live ledger concurrency and eliminating static CI credentials within 24h without dropping writes.
+[Action] I inspected pg_locks, ordered multi-account locks canonically (min(src, dst) -> max(src, dst)) to break AB-BA deadlocks, switched migrations to lock_timeout='2s' + CREATE INDEX CONCURRENTLY, and replaced the static SA key with branch-pinned GitHub OIDC WIF + min_instance_count=0 Cloud Run guardrails.
+[Result + M] Zero deadlocks across 50k/day transfers, p99 latency returned from 12.4s to 38ms, static keys dropped to 0, and I wired CI SQL-lint + cloud_audit.py checks so blocking DDL or JSON keys fail PR merges automatically.`,
+          explanation:
+            'Using active `I` ownership, exact diagnostic artifacts (`pg_locks`, WIF OIDC), before/after metrics, and a permanent CI regression gate cleanly demonstrates Staff-level impact.',
+        },
+        {
+          title: 'System Design Delivery: Ad-Hoc Ramble vs Structured 45-Minute Whiteboard Script',
+          language: 'markdown',
+          badLabel: 'Buzzword-first ramble exhausting clock before failure modes',
+          badCode: `00:01 "Let's put API Gateway, Kafka, Flink, GKE GPU pods, AlloyDB, and Vertex Vector Search on the board."
+00:25 Still debating Kubernetes Pod annotations with zero QPS, storage, or cache math.
+00:43 Interviewer asks about RPO, 429 retry storms, or monthly cost -> candidate runs out of time.`,
+          goodLabel: 'Structured 5m -> 5m -> 15m -> 15m -> 5m Whiteboard Script',
+          goodCode: `00-05m [Scope/NFRs]: Confirm 2M DAU, 15:2 read:write, p99 < 180ms, 99.9% SLO (43.8m/mo budget), RPO <= 1m / RTO <= 15m.
+05-10m [Capacity]: Derive ~1,389 peak read QPS, ~185 peak write QPS, 31.8 TiB 3-yr replicated disk, ~17.2 GiB Redis read hot-set, ~15 GiB 5M-chunk HNSW RAM.
+10-25m [Core]: Draw L7 Envoy -> Cloud Run -> Redis + Sharded Postgres (Outbox) -> Pub/Sub/Parquet Lakehouse -> Hybrid BM25+MRL API.
+25-40m [Deep-Dive]: Walk Lua Token-Bucket, Idempotency-Key + ACID Outbox, L7 HTTP/2 gRPC spread, and circuit-broken tiered LLM gateway.
+40-45m [Close]: Highlight HNSW shard cliff (>3M trigger -> Qdrant/Vertex), 14.4x OTel burn alerts, and $0-idle FinOps budget alerts.`,
+          explanation:
+            'Explicit phase checkpoints show interviewers structured engineering leadership and guarantee high-signal coverage of capacity math, hard primitives, and FinOps.',
+        },
+      ],
+      internalsCallouts: [
+        {
+          title: 'Staff vs Senior vs Mid-Level Interview Rubric Signals',
+          summary:
+            'Interviewers score how deliberately you scope ambiguity, justify complexity, and close systemic loops.',
+          deepDive: [
+            'Mid-level: names valid components and writes working code after hints, but skips NFR math, edge cases, and failure recovery.',
+            'Senior: derives QPS/storage cleanly, handles single-node bottlenecks and concurrency bugs, and explains trade-offs when asked.',
+            'Staff: drives the clock proactively, ties 1x vs 10x capacity math directly to reversible two-way door boundaries, flags cost/security/organizational failure modes unprompted, and grounds stories in permanent CI/runbook guardrails.',
+          ],
+        },
+        {
+          title: '60-Second Live SQL & Systems DSA Pre-Flight Checklist',
+          summary:
+            'Run these four quick verbal checks on every live coding prompt before writing line 1.',
+          deepDive: [
+            '1. Boundary cases: empty input, single element, duplicate keys/timestamps, tie-breaking order, and integer vs float/Decimal precision.',
+            '2. Complexity target: state Big-O time and memory upfront (`O(log N)` binary search, `O(N log K)` k-way merge, `O(1)` ring buffer/LRU).',
+            '3. SQL invariants: check `GROUP BY` grain before joins, guard `ASOF LEFT JOIN` TTL filters in `CASE WHEN`, and verify composite index column order.',
+            '4. Trace verification: step a 3-item example including one failure/boundary input line-by-line at the end.',
+          ],
+        },
+      ],
+      gcpNotes: {
+        services: ['Cloud Run (minScale=0)', 'Cloud SQL Postgres', 'Pub/Sub', 'IAM Workload Identity Federation', 'Cloud Monitoring'],
+        pattern:
+          'Anchor behavioral stories and whiteboard architectures in concrete GCP/OSS patterns you actually deployed and audited (`cap-07`, `lab-03-ml-serving`, `lab-04-genai-eval`, `inc-07`, `inc-09`) with verifiable before/after metrics.',
+        creditGuardrail:
+          'Stay inside `$10/mo GDP` recurring credits (`us-central1`, pay-per-token Gemini/Embeddings `$0` idle, Always Free Cloud Run/GCS/BQ) and `$300 Trial` budgets so you can cite real live Terraform + `cloud_audit.py` (`zeroBillableIdle: true`) numbers in interviews at near-zero spend.',
+        cloudCrosswalk: {
+          aws: 'AWS Well-Architected operational pillars (ALB L7, Aurora Outbox, Bedrock Guardrails, IAM OIDC IRSA)',
+          azure: 'Azure Well-Architected Framework (Container Apps, PostgreSQL, Entra Federated Identity, Azure AI Eval)',
+          altDataStack: 'Vendor-neutral OSS (Envoy + Valkey Lua + Postgres + DuckDB/Polars + FastMCP + OpenTelemetry)',
+        },
+      },
+      quiz: [
+        {
+          id: 'q-7-6-1',
+          question:
+            'At minute 2 of a 45-minute Staff system design interview for a RAG + telemetry platform, a candidate jumps straight into drawing the stack below without asking questions. What essential phases were skipped?',
+          codeSnippet: `00:02 Candidate draws: [Client] -> [Kafka] -> [GKE + Vertex Vector Search] -> [BigQuery]
+# Zero QPS numbers, zero p99 SLO, zero RPO/RTO, zero read/write ratio stated!`,
+          options: [
+            {
+              id: 'a',
+              label: 'Listing Terraform HCL resource blocks and GCP IAM Service Account names before drawing the Kafka cluster.',
+              explanation:
+                'Incorrect: Terraform syntax belongs far later or offline; early minutes must pin NFRs and capacity math.',
+            },
+            {
+              id: 'b',
+              label: 'Implementing full Python `ConsistentHashRing` unit tests on the whiteboard ahead of component boxes.',
+              explanation:
+                'Incorrect: whiteboard system design validates requirements and dataflows before deep-dive algorithm details.',
+            },
+            {
+              id: 'c',
+              label: 'Pre-allocating multi-region GKE Autopilot GPU node pools before discussing local DuckDB batch sizing.',
+              explanation:
+                'Incorrect: picking multi-region GPU pools before sizing workload scale is the exact premature-complexity trap to avoid.',
+            },
+            {
+              id: 'd',
+              label: '5m Scope/NFRs (QPS, p99, RPO/RTO) and 5m capacity math that justify which storage tiers fit.',
+              explanation:
+                'Correct! Without NFR bounds and binary capacity math, jumping straight into Kafka, GKE, and Vector Search looks uncalibrated.',
+            },
+          ],
+          correctOptionId: 'd',
+        },
+        {
+          id: 'q-7-6-2',
+          question:
+            'Compare this behavioral interview draft against the STAR+M Staff rubric. Why does it score poorly?',
+          codeSnippet: `Interviewer: Tell me about a production DB or CI outage you resolved.
+Candidate: We had a database lock issue and an IAM key leak, so we fixed the migration script and updated GitHub Secrets. Everything worked fine after.`,
+          options: [
+            {
+              id: 'a',
+              label: 'It mentions both database locks and IAM credentials instead of restricting answers strictly to SQL tuning.',
+              explanation:
+                'Incorrect: cross-plane ownership is fine; the weakness is lacking personal action, metrics, and prevention.',
+            },
+            {
+              id: 'b',
+              label: 'It says "we" with zero personal ownership, omits quantified metrics, and skips CI prevention.',
+              explanation:
+                'Correct! Staff STAR+M stories state what *you* diagnosed (`pg_locks`, WIF OIDC), quantify latency/cost impact, and name the CI gate added.',
+            },
+            {
+              id: 'c',
+              label: 'STAR+M forbids discussing incident timelines or lock failures unless the system used Kubernetes HPA pods.',
+              explanation:
+                'Incorrect: any production DB, data, ML, or CI incident makes a strong STAR+M pillar when properly quantified.',
+            },
+            {
+              id: 'd',
+              label: 'A Staff behavioral answer must omit root-cause metrics to keep explanations under 20 seconds total.',
+              explanation:
+                'Incorrect: crisp 2-3 minute STAR+M answers should foreground exact before/after metrics.',
             },
           ],
           correctOptionId: 'b',
         },
+        {
+          id: 'q-7-6-3',
+          question:
+            'During a live 30-minute SQL or Systems DSA round, what should you vocalize in the first 3-7 minutes BEFORE typing code?',
+          options: [
+            {
+              id: 'a',
+              label: 'Code the shortest possible one-liner silently first, then mention Big-O complexity only if tests fail.',
+              explanation:
+                'Incorrect: silent coding hides your reasoning and risks solving the wrong edge-case assumptions.',
+            },
+            {
+              id: 'b',
+              label: 'Ask the interviewer which Python standard library imports compile cleanly before clarifying null inputs.',
+              explanation:
+                'Incorrect: clarifying data constraints, invariants, and complexity matters far more than import trivia.',
+            },
+            {
+              id: 'c',
+              label: 'Clarify constraints/edge cases, state the core invariant, and agree on time/space complexity.',
+              explanation:
+                'Correct! Aligning on edge cases (`len == 0`, duplicates, TTL), invariants, and Big-O complexity upfront prevents false starts.',
+            },
+            {
+              id: 'd',
+              label: 'Write three separate brute-force implementations across SQLite, Polars, and Rust before testing the problem.',
+              explanation:
+                'Incorrect: writing redundant implementations wastes limited live interview time.',
+            },
+          ],
+          correctOptionId: 'c',
+        },
+        {
+          id: 'q-7-6-4',
+          question:
+            'An interviewer pushes back on your whiteboard design: "Why start on Cloud SQL pgvector instead of Vertex AI Vector Search?" What is the Staff-level response?',
+          options: [
+            {
+              id: 'a',
+              label: 'Validate the scale concern, cite 1x vs 10x math (~250k vs >3M vectors), and name the adapter.',
+              explanation:
+                'Correct! Acknowledge filter/scale limits, quantify 1x ACID/cost wins vs 10x crossover triggers, and point to a clean `VectorStore` interface.',
+            },
+            {
+              id: 'b',
+              label: 'Immediately erase Postgres and switch to Vertex AI Vector Search plus Dataproc so no disagreement remains.',
+              explanation:
+                'Incorrect: folding immediately without discussing 1x vs 10x cost and operational trade-offs signals weak conviction.',
+            },
+            {
+              id: 'c',
+              label: 'Argue that dedicated managed vector databases never outperform Postgres HNSW even past 50 million rows.',
+              explanation:
+                'Incorrect: ignoring real single-node RAM and selective filter limits loses engineering credibility.',
+            },
+            {
+              id: 'd',
+              label: 'Defer all scaling trade-offs to SRE post-launch because initial architecture choices are permanent.',
+              explanation:
+                'Incorrect: Staff engineers design clean adapters so dependencies stay reversible two-way doors with explicit supersede triggers.',
+            },
+          ],
+          correctOptionId: 'a',
+        },
+        {
+          id: 'q-7-6-5',
+          question:
+            'In the final 5 minutes (`40-45m`) of a Staff System Design interview, which closing topics differentiate a Staff candidate from a Senior candidate?',
+          options: [
+            {
+              id: 'a',
+              label: 'Repeating every HTTP JSON endpoint payload field-by-field and listing CSS layout tokens for the UI.',
+              explanation:
+                'Incorrect: API trivia in the final minutes wastes the opportunity to address operational resilience and cost.',
+            },
+            {
+              id: 'b',
+              label: 'Adding extra microservices and unpartitioned analytics tables to fill remaining whiteboard space.',
+              explanation:
+                'Incorrect: adding unjustified complexity at the end undermines clean architectural judgment.',
+            },
+            {
+              id: 'c',
+              label: 'Promising 100.00% zero-downtime guarantees with zero failover testing or error-budget burn alerts.',
+              explanation:
+                'Incorrect: Staff engineers discuss realistic error budgets, multi-window burn alerts, and tested RPO/RTO drills.',
+            },
+            {
+              id: 'd',
+              label: 'Naming top bottlenecks, single points of failure, OTel burn alerts, and FinOps cost caps.',
+              explanation:
+                'Correct! Proactively surfacing SPOFs, multi-window SLO burn alerts, and FinOps kill switches demonstrates production ownership.',
+            },
+          ],
+          correctOptionId: 'd',
+        },
       ],
-      unlocksFlashcardIds: ['fc-k8s-08', 'fc-theory-09'],
-      relatedDrillIds: ['gcp-iam-overprivileged-sa', 'genai-eval-judge-bias'],
-      relatedLabTrack: 'git-cloud',
+      unlocksFlashcardIds: ['fc-theory-staff-01', 'fc-theory-21', 'fc-theory-20'],
+      relatedDrillIds: ['genai-llm-gateway-retry-storm', 'gcp-iam-sa-impersonation-chain'],
+      relatedExercisePath: 'exercises/dsa',
+      relatedDsaKatas: [
+        'ConsistentHashRing',
+        'SlidingWindowRateLimiter',
+        'WeightedRouter',
+        'asof_binary_search',
+      ],
+      relatedIncidentPaths: [
+        'incidents/inc-07-iac-wif-drift',
+        'incidents/inc-09-db-deadlock-migration-lock',
+      ],
+      roleCoreTracks: ['data-engineer', 'mlops', 'applied-genai', 'platform-sre'],
+      relatedLabTrack: 'de',
     },
   ],
 };
@@ -1637,10 +2626,30 @@ export const CAPSTONE_7: CapstoneDefinition = {
   mode: 'collab-2',
   difficulty: 'staff',
   estimatedHours: '10-16 hours',
+  passingScore: 80,
+  verifierCmd: 'python3 capstones/tools/verify_capstone.py --capstone cap-07 --repo ~/beelzebub-capstones/cap-07/workspace-you --json --out VERIFY_REPORT.json',
   summary:
     'Architect, build, stress-test, and defend a full offline-runnable end-to-end platform uniting DE ingestion (Polars/DuckDB Parquet lakehouse) -> PIT features + Hybrid BM25/MRL Vector Store -> Guardrailed GenAI Serving API -> K8s/Cloud Run/WIF manifests -> Eval CI Gate, alongside a formal Back-of-the-Envelope Capacity Sheet (`docs/CAPACITY_SHEET.md`) and Staff ADR (`docs/ADR-001-platform-architecture.md`) reviewed by 2 AI teammates.',
   gcpOptionalExtension:
-    'Include deployable GCP Cloud Run (`minScale: 0`), Workload Identity Federation OIDC workflow, and Vertex AI optional adapter manifests designed to stay inside Always-Free / $300 FinOps guardrails (verified offline by schema/manifest tests).',
+    'Include deployable GCP Cloud Run (`minScale: 0`), Workload Identity Federation OIDC workflow, and Vertex AI optional adapter manifests designed to stay inside Always-Free / `$10/mo GDP` / `$300` FinOps guardrails (verified offline by schema/manifest tests).',
+  cloudLabMode: {
+    labId: 'lab-07-staff-platform',
+    labPath: 'cloud-labs/bootstrap',
+    title: 'Tier-2 Live GCP Platform: Bootstrap WIF/$10 Budget + Labs 1, 3 & 4 ($0 Idle)',
+    estMonthlyUsd: '$0.50-$2.00/mo (Bootstrap + Labs 1, 3 & 4, $0 idle)',
+    deployCmd:
+      '# Prereq: create gs://${PROJECT_ID}-tf-state (cloud-labs/bootstrap/README.md) & cloud-labs/bootstrap/terraform.tfvars (project_id, billing_account_id, state_bucket_name, github_org, github_repo)\nterraform -chdir=cloud-labs/bootstrap init -backend-config="bucket=${PROJECT_ID}-tf-state" -backend-config="prefix=cloud-labs/bootstrap" && terraform -chdir=cloud-labs/bootstrap apply -var-file=terraform.tfvars && terraform -chdir=cloud-labs/lab-03-ml-serving init -backend-config="bucket=${PROJECT_ID}-tf-state" -backend-config="prefix=cloud-labs/lab-03-ml-serving" && terraform -chdir=cloud-labs/lab-03-ml-serving apply -var="project_id=${PROJECT_ID}" -var="invoker_members=[\\"user:$(gcloud config get-value account)\\"]"',
+    auditCmd:
+      'python3 cloud-labs/tools/cloud_audit.py --project "${PROJECT_ID}" --lab-id lab-07-staff-platform --json --strict-exit > CLOUD_AUDIT.json',
+    teardownCmd:
+      'bash cloud-labs/tools/teardown_lab.sh cloud-labs/lab-03-ml-serving "${PROJECT_ID}" lab-07-staff-platform',
+    guardrails: [
+      'Create `gs://${PROJECT_ID}-tf-state` and populate `cloud-labs/bootstrap/terraform.tfvars` (`project_id`, `billing_account_id`, `state_bucket_name`, `github_org`, `github_repo`) before running `terraform apply -var-file=terraform.tfvars`.',
+      'Provisions `$10/mo` `EXCLUDE_ALL_CREDITS` gross-spend budget alerts (`20%/50%/80%/95%`), Artifact Registry `keep-2` cleanup, and branch-pinned GitHub OIDC WIF in `cloud-labs/bootstrap`.',
+      'Keeps all compute in `us-central1` Always Free tiers (`min_instance_count=0` Cloud Run, US GCS `5 GB`, partitioned BigQuery with `100 GiB/day` quota cap, pay-per-token Gemini) matching both `$10/mo GDP` and `$300 Trial` rules.',
+      'Forbids 24/7 Vertex L4 GPUs, Cloud Composer, Cloud NAT, and `$18/mo` load balancers; validates `zeroBillableIdle: true` via `cloud_audit.py --strict-exit`.',
+    ],
+  },
   gitRequirements: [
     'Provision the 2-teammate bare-remote simulation (`Ezra Sim` in `workspace-teammate`, `Jasmin Reviewer` in `workspace-reviewer`) via `setup_team_sim.py` (or private GitHub PR workflow in Mode B).',
     'Protect `main` strictly (`0` direct commits); collaborate via multi-PR feature branches, resolve a realistic merge conflict, catch & fix all 3 planted defects from Ezra Sim, and answer Jasmin Reviewer’s 5 Staff ADR stress-test questions in `PR_BOARD.md`.',

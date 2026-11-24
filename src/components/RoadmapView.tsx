@@ -5,13 +5,62 @@ import {
   ChevronDownIcon,
   ChevronUpIcon,
 } from './UiIcons';
+import { InlineText } from './InlineText';
 import type {
-  ActDefinition,
   CapstoneDefinition,
   ChapterDefinition,
   ProfessionTag,
 } from '../curriculum/types';
-import type { ProgressSnapshot, TrackId } from '../types/sandbox';
+import { ROLE_TRACK_LIST, resolveRoleTrackChapters } from '../engines/interviewEngine';
+import type { ProgressSnapshot, RoleTrackId, TrackId } from '../types/sandbox';
+
+export interface RoadmapChapterSummary {
+  id: string;
+  actId: string;
+  number: string;
+  title: string;
+  subtitle: string;
+  estimatedMinutes: number;
+  professions: readonly ProfessionTag[];
+  unlocksFlashcardIds: readonly string[];
+  relatedDrillIds: readonly string[];
+  roleCoreTracks?: readonly Exclude<RoleTrackId, 'full-staff'>[];
+  relatedExercisePath?: string;
+  relatedIncidentPaths?: readonly string[];
+  relatedDsaKatas?: readonly string[];
+  relatedLabTrack?: TrackId;
+  painFirst?: { headline: string; scenario?: string; failureCost?: string };
+  sections?: readonly unknown[];
+  visuals?: readonly unknown[];
+  quiz?: readonly unknown[];
+  sectionCount?: number;
+  visualCount?: number;
+  quizCount?: number;
+}
+
+export interface RoadmapActSummary {
+  id: string;
+  number: number;
+  title: string;
+  subtitle: string;
+  accent: string;
+  professions: readonly ProfessionTag[];
+  summary: string;
+  prerequisites: readonly string[];
+  capstoneId: string;
+  chapters: readonly RoadmapChapterSummary[];
+}
+
+export interface RoadmapCapstoneSummary {
+  id: string;
+  actId: string;
+  title: string;
+  mode: CapstoneDefinition['mode'];
+  difficulty: CapstoneDefinition['difficulty'];
+  estimatedHours: string;
+  summary: string;
+  cloudLabMode?: { labId: string; estMonthlyUsd?: string };
+}
 
 type ProfessionFilter = 'all' | ProfessionTag;
 type RoadmapLayout = 'path' | 'grid';
@@ -37,6 +86,14 @@ const PROFESSION_LABELS: Record<ProfessionTag, string> = {
   systems: 'Systems',
   mlops: 'MLOps',
   genai: 'GenAI',
+};
+
+const ROLE_TRACK_SHORT_LABELS: Record<RoleTrackId, string> = {
+  'full-staff': 'Full Staff',
+  'data-engineer': 'Data Engineer',
+  mlops: 'MLOps',
+  'applied-genai': 'Applied GenAI',
+  'platform-sre': 'Cloud & Platform SRE',
 };
 
 // S-curve horizontal offsets (in px from stage center) for a clean Duolingo-style winding path.
@@ -147,13 +204,21 @@ export function RoadmapView({
   onOpenChapter,
   onOpenCapstone,
   onOpenSandbox,
+  activeRoleTrack,
+  onChangeRoleTrack,
+  onOpenDiagnostic,
+  onOpenInterviewCrucible,
 }: {
-  acts: ActDefinition[];
-  capstones: CapstoneDefinition[];
+  acts: readonly RoadmapActSummary[];
+  capstones: readonly RoadmapCapstoneSummary[];
   progress: ProgressSnapshot;
   onOpenChapter: (chapterId: string) => void;
   onOpenCapstone: (capstoneId: string) => void;
   onOpenSandbox: (track: TrackId) => void;
+  activeRoleTrack?: RoleTrackId;
+  onChangeRoleTrack?: (track: RoleTrackId) => void;
+  onOpenDiagnostic?: () => void;
+  onOpenInterviewCrucible?: () => void;
 }) {
   const [professionFilter, setProfessionFilter] = useState<ProfessionFilter>('all');
   const [layoutMode, setLayoutMode] = useState<RoadmapLayout>('path');
@@ -161,6 +226,21 @@ export function RoadmapView({
   const [selectedChapterId, setSelectedChapterId] = useState<string | null>(null);
   const [selectedCapstoneId, setSelectedCapstoneId] = useState<string | null>(null);
   const [openGuidebookActId, setOpenGuidebookActId] = useState<string | null>(null);
+  const [internalRoleTrack, setInternalRoleTrack] = useState<RoleTrackId>(
+    activeRoleTrack ?? progress.activeRoleTrack ?? 'full-staff',
+  );
+  const [coreOnly, setCoreOnly] = useState<boolean>(false);
+
+  const effectiveRoleTrack: RoleTrackId = activeRoleTrack ?? internalRoleTrack;
+  const isSpecializedRole = effectiveRoleTrack !== 'full-staff';
+
+  const handleSelectRoleTrack = (track: RoleTrackId) => {
+    setInternalRoleTrack(track);
+    if (track === 'full-staff') {
+      setCoreOnly(false);
+    }
+    onChangeRoleTrack?.(track);
+  };
 
   useEffect(() => {
     if (!selectedChapterId && !selectedCapstoneId) {
@@ -181,13 +261,44 @@ export function RoadmapView({
     [progress.completedChapters],
   );
 
+  const diagnosticRecommendedSet = useMemo(
+    () => new Set(progress.diagnosticResult?.recommendedChapters ?? []),
+    [progress.diagnosticResult],
+  );
+
   const allChapters = useMemo(() => acts.flatMap((act) => act.chapters), [acts]);
   const completedChaptersCount = allChapters.filter((ch) => completedChapterSet.has(ch.id)).length;
 
-  const nextActiveChapter = useMemo(
-    () => allChapters.find((ch) => !completedChapterSet.has(ch.id)) ?? allChapters[0],
-    [allChapters, completedChapterSet],
+  const roleCoreChapterIdSet = useMemo(() => {
+    const resolved = resolveRoleTrackChapters(
+      effectiveRoleTrack,
+      allChapters as unknown as readonly ChapterDefinition[],
+    );
+    return new Set(resolved.map((ch) => ch.id));
+  }, [effectiveRoleTrack, allChapters]);
+
+  const activeRoleMeta = useMemo(
+    () => ROLE_TRACK_LIST.find((track) => track.id === effectiveRoleTrack) ?? ROLE_TRACK_LIST[0],
+    [effectiveRoleTrack],
   );
+
+  const roleCoreCompletedCount = useMemo(() => {
+    let count = 0;
+    for (const ch of allChapters) {
+      if (roleCoreChapterIdSet.has(ch.id) && completedChapterSet.has(ch.id)) {
+        count += 1;
+      }
+    }
+    return count;
+  }, [allChapters, roleCoreChapterIdSet, completedChapterSet]);
+
+  const nextActiveChapter = useMemo(() => {
+    const scope = isSpecializedRole
+      ? allChapters.filter((ch) => roleCoreChapterIdSet.has(ch.id))
+      : allChapters;
+    const pool = scope.length > 0 ? scope : allChapters;
+    return pool.find((ch) => !completedChapterSet.has(ch.id)) ?? pool[0];
+  }, [allChapters, completedChapterSet, isSpecializedRole, roleCoreChapterIdSet]);
 
   const resumeChapter = useMemo(() => {
     if (progress.lastChapterId) {
@@ -205,30 +316,43 @@ export function RoadmapView({
   );
 
   const filteredActs = useMemo(() => {
-    if (professionFilter === 'all') {
-      return acts.map((act) => ({ act, visibleChapters: act.chapters }));
-    }
     return acts
       .map((act) => {
-        const matchingChapters = act.chapters.filter((ch) =>
-          ch.professions.includes(professionFilter),
-        );
-        if (matchingChapters.length > 0) {
-          return { act, visibleChapters: matchingChapters };
+        let baseChapters = act.chapters;
+        if (professionFilter !== 'all') {
+          const matching = act.chapters.filter((ch) => ch.professions.includes(professionFilter));
+          if (matching.length > 0) {
+            baseChapters = matching;
+          } else if (!act.professions.includes(professionFilter)) {
+            return null;
+          }
         }
-        if (act.professions.includes(professionFilter)) {
-          return { act, visibleChapters: act.chapters };
+        const visibleChapters =
+          coreOnly && isSpecializedRole
+            ? baseChapters.filter((ch) => roleCoreChapterIdSet.has(ch.id))
+            : baseChapters;
+        if (visibleChapters.length === 0) {
+          return null;
         }
-        return null;
+        return { act, visibleChapters };
       })
       .filter(
-        (entry): entry is { act: ActDefinition; visibleChapters: ChapterDefinition[] } =>
+        (
+          entry,
+        ): entry is { act: RoadmapActSummary; visibleChapters: readonly RoadmapChapterSummary[] } =>
           entry !== null,
       );
-  }, [acts, professionFilter]);
+  }, [acts, professionFilter, coreOnly, isSpecializedRole, roleCoreChapterIdSet]);
 
   const activeFilterLabel =
     PROFESSION_FILTERS.find((item) => item.id === professionFilter)?.label ?? 'All Tracks';
+
+  const diagnosticSummaryPct =
+    progress.diagnosticResult && progress.diagnosticResult.totalQuestions > 0
+      ? Math.round(
+          (progress.diagnosticResult.totalCorrect / progress.diagnosticResult.totalQuestions) * 100,
+        )
+      : null;
 
   return (
     <div className="stack">
@@ -236,28 +360,78 @@ export function RoadmapView({
         <div className="roadmap-hero-main">
           {resumeChapter ? (
             <>
-              <h2 style={{ margin: 0, fontSize: 19, fontWeight: 800 }}>
+              <h1 style={{ margin: 0, fontSize: 19, fontWeight: 800 }}>
                 {resumeChapter.number}: {resumeChapter.title}
-              </h2>
+              </h1>
               <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: 13 }}>
-                {resumeAct ? `Unit ${resumeAct.number}: ${resumeAct.title}` : 'Curriculum'} · ~
+                {resumeAct ? `Unit ${resumeAct.number}: ${resumeAct.title}` : 'Curriculum'} &middot; ~
                 {resumeChapter.estimatedMinutes} min
               </p>
             </>
           ) : (
             <>
-              <h2 style={{ margin: 0, fontSize: 19, fontWeight: 800 }}>
+              <h1 style={{ margin: 0, fontSize: 19, fontWeight: 800 }}>
                 8-Act Visual Systems &amp; AI Engineering Path
-              </h2>
+              </h1>
               <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: 13 }}>
                 Master Git, SQL, DuckDB, Polars, GCP, Vertex AI, Kubernetes, Rust/Go, Spark, MLOps,
                 and GenAI node by node.
               </p>
             </>
           )}
+
+          {progress.diagnosticResult && diagnosticSummaryPct !== null && (
+            <div className="row-wrap" style={{ marginTop: 4 }}>
+              <span className="badge badge-accent">
+                Diagnostic: {progress.diagnosticResult.totalCorrect}/
+                {progress.diagnosticResult.totalQuestions} ({diagnosticSummaryPct}%)
+              </span>
+              {progress.diagnosticResult.recommendedChapters.length > 0 &&
+                (onOpenDiagnostic ? (
+                  <button
+                    type="button"
+                    className="badge badge-warn"
+                    style={{ cursor: 'pointer' }}
+                    onClick={onOpenDiagnostic}
+                  >
+                    {formatCountLabel(
+                      progress.diagnosticResult.recommendedChapters.length,
+                      'recommended chapter',
+                      'recommended chapters',
+                    )}
+                  </button>
+                ) : (
+                  <span className="badge badge-warn">
+                    {formatCountLabel(
+                      progress.diagnosticResult.recommendedChapters.length,
+                      'recommended chapter',
+                      'recommended chapters',
+                    )}
+                  </span>
+                ))}
+            </div>
+          )}
         </div>
 
         <div className="roadmap-hero-actions">
+          {onOpenDiagnostic && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={onOpenDiagnostic}
+            >
+              15m Diagnostic Exam
+            </button>
+          )}
+          {onOpenInterviewCrucible && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={onOpenInterviewCrucible}
+            >
+              30m Mock Interview
+            </button>
+          )}
           {resumeChapter && (
             <button
               type="button"
@@ -273,6 +447,49 @@ export function RoadmapView({
               <ArrowRightIcon />
             </button>
           )}
+        </div>
+      </section>
+
+      <section className="panel" aria-label="Role Fast-Track Selector">
+        <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <span className="field-label">Role Fast-Track Selector</span>
+            <span style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
+              {activeRoleMeta.subtitle}
+            </span>
+          </div>
+          <div className="row-wrap">
+            <span className="badge badge-accent">
+              {roleCoreCompletedCount}/{roleCoreChapterIdSet.size} Core cleared
+            </span>
+            {isSpecializedRole && (
+              <button
+                type="button"
+                className={`pill ${coreOnly ? 'active' : ''}`}
+                aria-pressed={coreOnly}
+                onClick={() => setCoreOnly((prev) => !prev)}
+              >
+                {coreOnly ? 'Showing Core Only' : 'Show Core Only'}
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="row-wrap" role="group" aria-label="Role Fast-Track Selector">
+          {ROLE_TRACK_LIST.map((track) => {
+            const isSelected = effectiveRoleTrack === track.id;
+            return (
+              <button
+                key={track.id}
+                type="button"
+                aria-pressed={isSelected}
+                className={`pill ${isSelected ? 'active' : ''}`}
+                onClick={() => handleSelectRoleTrack(track.id)}
+              >
+                {ROLE_TRACK_SHORT_LABELS[track.id] ?? track.title}
+              </button>
+            );
+          })}
         </div>
       </section>
 
@@ -328,14 +545,18 @@ export function RoadmapView({
       {filteredActs.length === 0 ? (
         <div className="panel row-wrap" style={{ justifyContent: 'space-between' }}>
           <p className="panel-subtitle" style={{ margin: 0 }}>
-            No units matched filter &ldquo;{activeFilterLabel}&rdquo;.
+            No units matched filter &ldquo;{activeFilterLabel}&rdquo;
+            {coreOnly ? ` (${ROLE_TRACK_SHORT_LABELS[effectiveRoleTrack]} Core Only)` : ''}.
           </p>
           <button
             type="button"
             className="btn btn-secondary btn-sm"
-            onClick={() => setProfessionFilter('all')}
+            onClick={() => {
+              setProfessionFilter('all');
+              setCoreOnly(false);
+            }}
           >
-            Reset to All Tracks
+            Reset Filters
           </button>
         </div>
       ) : layoutMode === 'grid' ? (
@@ -352,7 +573,7 @@ export function RoadmapView({
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
                     <div className="row-wrap">
                       <span className="act-number-badge">UNIT {act.number}</span>
-                      <h3 className="panel-title">{act.title}</h3>
+                      <h2 className="panel-title">{act.title}</h2>
                       {act.professions.map((prof) => (
                         <span key={prof} className="badge">
                           {PROFESSION_LABELS[prof]}
@@ -376,17 +597,28 @@ export function RoadmapView({
                 <div className="chapter-grid">
                   {visibleChapters.map((ch) => {
                     const isDone = completedChapterSet.has(ch.id);
+                    const isCore = roleCoreChapterIdSet.has(ch.id);
+                    const isRecommended = diagnosticRecommendedSet.has(ch.id);
                     const quiz = progress.quizScores[ch.id];
                     return (
                       <button
                         key={ch.id}
                         type="button"
                         className={`chapter-tile ${isDone ? 'done' : ''}`}
+                        style={!isDone && isRecommended ? { borderColor: 'var(--warn)' } : undefined}
                         onClick={() => onOpenChapter(ch.id)}
                       >
                         <div className="chapter-tile-head">
                           <span className="chapter-num-tag mono">{ch.number}</span>
                           <div className="row-wrap">
+                            {isSpecializedRole && (
+                              <span className={`badge ${isCore ? 'badge-accent' : ''}`}>
+                                {isCore ? 'Core' : 'Elective'}
+                              </span>
+                            )}
+                            {isRecommended && (
+                              <span className="badge badge-warn">Recommended</span>
+                            )}
                             {quiz && (
                               <span className="badge badge-accent">
                                 Quiz {quiz.score}/{quiz.total}
@@ -492,7 +724,7 @@ export function RoadmapView({
                         </span>
                       ))}
                     </div>
-                    <h3 className="unit-title">{act.title}</h3>
+                    <h2 className="unit-title">{act.title}</h2>
                     <p className="unit-subtitle">{act.subtitle}</p>
                   </div>
 
@@ -538,6 +770,8 @@ export function RoadmapView({
                             : null;
                       const isDone = completedChapterSet.has(ch.id);
                       const isCurrent = nextActiveChapter?.id === ch.id;
+                      const isCore = roleCoreChapterIdSet.has(ch.id);
+                      const isRecommended = diagnosticRecommendedSet.has(ch.id);
                       const nodeState: 'completed' | 'current' | 'upcoming' = isDone
                         ? 'completed'
                         : isCurrent
@@ -546,6 +780,8 @@ export function RoadmapView({
                       const quiz = progress.quizScores[ch.id];
                       const isPopoverOpen = selectedChapterId === ch.id;
                       const labelOnRight = offset <= 0;
+                      const sectionCount = ch.sections?.length ?? ch.sectionCount;
+                      const visualCount = ch.visuals?.length ?? ch.visualCount;
 
                       return (
                         <div key={ch.id} className="duo-node-slot">
@@ -569,6 +805,11 @@ export function RoadmapView({
                               className={`duo-node-btn duo-node-${nodeState} ${
                                 isPopoverOpen ? 'selected' : ''
                               }`}
+                              style={
+                                !isDone && !isCurrent && isRecommended
+                                  ? { borderColor: 'var(--warn)' }
+                                  : undefined
+                              }
                               aria-label={`Chapter ${ch.number}: ${ch.title}`}
                               aria-expanded={isPopoverOpen}
                               onClick={() => {
@@ -592,6 +833,14 @@ export function RoadmapView({
                               </button>
                               <div className="row-wrap">
                                 <span className="duo-caption-meta">~{ch.estimatedMinutes}m</span>
+                                {isSpecializedRole && (
+                                  <span className={`badge ${isCore ? 'badge-accent' : ''}`}>
+                                    {isCore ? 'Core' : 'Elective'}
+                                  </span>
+                                )}
+                                {isRecommended && (
+                                  <span className="badge badge-warn">Recommended</span>
+                                )}
                                 {quiz && (
                                   <span className="badge badge-accent">
                                     {quiz.score}/{quiz.total}
@@ -608,15 +857,23 @@ export function RoadmapView({
                                   <div className="row-wrap">
                                     <span className="chapter-num-tag mono">{ch.number}</span>
                                     <span className="badge">~{ch.estimatedMinutes} min</span>
+                                    {isSpecializedRole && (
+                                      <span className={`badge ${isCore ? 'badge-accent' : ''}`}>
+                                        {isCore ? 'Core' : 'Elective'}
+                                      </span>
+                                    )}
+                                    {isRecommended && (
+                                      <span className="badge badge-warn">Recommended</span>
+                                    )}
                                     {ch.professions.slice(0, 3).map((prof) => (
                                       <span key={prof} className="badge">
                                         {PROFESSION_LABELS[prof]}
                                       </span>
                                     ))}
                                   </div>
-                                  <h4 style={{ margin: '6px 0 2px', fontSize: 16 }}>
+                                  <h3 style={{ margin: '6px 0 2px', fontSize: 16 }}>
                                     {ch.title}
-                                  </h4>
+                                  </h3>
                                   <p style={{ margin: 0, fontSize: 12.5, color: 'var(--text-secondary)' }}>
                                     {ch.subtitle}
                                   </p>
@@ -630,17 +887,28 @@ export function RoadmapView({
                                 </button>
                               </div>
 
-                              <div className="duo-popover-pain">
-                                <strong>Real Incident:</strong> {ch.painFirst.headline}
-                              </div>
+                              {ch.painFirst?.headline && (
+                                <div className="duo-popover-pain">
+                                  <strong>Real Incident:</strong>{' '}
+                                  <InlineText text={ch.painFirst.headline} />
+                                </div>
+                              )}
 
                               <div className="row-wrap" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                                <span>{formatCountLabel(ch.sections.length, 'study section')}</span>
+                                {sectionCount !== undefined && (
+                                  <span>{formatCountLabel(sectionCount, 'study section')} &middot;</span>
+                                )}
+                                {visualCount !== undefined && (
+                                  <span>
+                                    {formatCountLabel(visualCount, 'animated/formula visual')} &middot;
+                                  </span>
+                                )}
                                 <span>
-                                  &middot; {formatCountLabel(ch.visuals.length, 'animated/formula visual')}
-                                </span>
-                                <span>
-                                  &middot; {formatCountLabel(ch.unlocksFlashcardIds.length, 'flashcard unlocked', 'flashcards unlocked')}
+                                  {formatCountLabel(
+                                    ch.unlocksFlashcardIds.length,
+                                    'flashcard unlocked',
+                                    'flashcards unlocked',
+                                  )}
                                 </span>
                               </div>
 
@@ -751,9 +1019,9 @@ export function RoadmapView({
                                   <span className="badge">{capstone.difficulty.toUpperCase()}</span>
                                   <span className="badge">{capstone.estimatedHours}</span>
                                 </div>
-                                <h4 style={{ margin: '6px 0 4px', fontSize: 16 }}>
+                                <h3 style={{ margin: '6px 0 4px', fontSize: 16 }}>
                                   {capstone.title}
-                                </h4>
+                                </h3>
                                 <p style={{ margin: 0, fontSize: 12.5, color: 'var(--text-secondary)' }}>
                                   {capstone.summary}
                                 </p>

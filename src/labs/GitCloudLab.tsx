@@ -1,19 +1,26 @@
 import { useEffect, useId, useMemo, useState } from 'react';
-import { AlertTriangleIcon, CheckIcon } from '../components/UiIcons';
+import { AlertTriangleIcon, CheckIcon, XMarkIcon } from '../components/UiIcons';
 import {
   ArchNodeGlyph,
   ArchNodeSilhouette,
   inferArchNodeKind,
 } from '../components/ArchNodeGraphics';
 import {
+  CLOUD_NETWORK_IAM_PRESETS,
   GCP_TOPOLOGY_EDGES,
   GCP_TOPOLOGY_NODES,
   GCP_WORKLOAD_PRESETS,
+  compareMultiCloudWorkload,
   estimateGcpCost,
+  traceCloudNetworkAndIam,
+  type CloudNetworkIamInput,
+  type GcpBudgetMode,
   type GcpServiceId,
   type GcpTopologyNode,
   type GcpWorkloadConfig,
   type GcpWorkloadPresetId,
+  type GoogleApiEgressMode,
+  type IamAuthMode,
 } from '../engines/gcpEngine';
 import {
   GIT_PRESETS,
@@ -26,7 +33,7 @@ import {
   type GitSimState,
 } from '../engines/gitEngine';
 
-type GitCloudTab = 'git' | 'gcp';
+export type GitCloudTab = 'git' | 'gcp' | 'net-iam';
 
 const LANE_COLORS = ['#38bdf8', '#f97316', '#22c55e', '#a855f7', '#eab308'];
 
@@ -41,23 +48,56 @@ function getLaneColor(lane: number): string {
   return LANE_COLORS[((lane % LANE_COLORS.length) + LANE_COLORS.length) % LANE_COLORS.length];
 }
 
+function getInitialPresetForBudget(mode?: GcpBudgetMode): GcpWorkloadPresetId {
+  return mode === 'gdp-10-monthly' ? 'gdp-10-live-lab' : 'hobby-de-duckdb-bq';
+}
+
+function getPresetConfig(id: GcpWorkloadPresetId): GcpWorkloadConfig {
+  const found = GCP_WORKLOAD_PRESETS.find((p) => p.id === id) ?? GCP_WORKLOAD_PRESETS[0];
+  return { ...found.config };
+}
+
 export function GitCloudLab({
   completedActivities,
   onCompleteActivity,
   initialTab = 'git',
+  initialBudgetMode,
+  onBudgetModeChange,
 }: {
   completedActivities: string[];
   onCompleteActivity: (id: string) => void;
   initialTab?: GitCloudTab;
+  initialBudgetMode?: GcpBudgetMode;
+  onBudgetModeChange?: (mode: GcpBudgetMode) => void;
 }) {
   const rawUid = useId();
   const uid = rawUid.replace(/:/g, '');
 
   const [tab, setTab] = useState<GitCloudTab>(initialTab);
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return false;
+    }
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  });
 
   useEffect(() => {
     setTab(initialTab);
   }, [initialTab]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return;
+    }
+    const mql = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const update = () => setPrefersReducedMotion(mql.matches);
+    update();
+    if (typeof mql.addEventListener === 'function') {
+      mql.addEventListener('change', update);
+      return () => mql.removeEventListener('change', update);
+    }
+    return undefined;
+  }, []);
 
   // ============================================================================
   // Git DAG Simulator State
@@ -176,15 +216,43 @@ export function GitCloudLab({
     (selectedCommitHash ? sim.commits[selectedCommitHash] : undefined) ?? sim.commits[headHash];
 
   // ============================================================================
-  // GCP Topology & $300 Credit Estimator State
+  // GCP Topology & Budget Estimator State ($10/mo GDP vs $300 Trial)
   // ============================================================================
-  const [gcpPresetId, setGcpPresetId] = useState<GcpWorkloadPresetId>('hobby-de-duckdb-bq');
-  const [gcpConfig, setGcpConfig] = useState<GcpWorkloadConfig>(
-    () => GCP_WORKLOAD_PRESETS[0].config,
+  const [gcpPresetId, setGcpPresetId] = useState<GcpWorkloadPresetId>(() =>
+    getInitialPresetForBudget(initialBudgetMode),
+  );
+  const [gcpConfig, setGcpConfig] = useState<GcpWorkloadConfig>(() =>
+    getPresetConfig(getInitialPresetForBudget(initialBudgetMode)),
   );
   const [selectedGcpNodeId, setSelectedGcpNodeId] = useState<GcpServiceId>('bigquery');
 
+  // ============================================================================
+  // Tab 3: Cloud Network, K8s NetworkPolicy, WIF OIDC & Multi-Cloud State
+  // ============================================================================
+  const [netIamPresetId, setNetIamPresetId] = useState<string>(CLOUD_NETWORK_IAM_PRESETS[0].id);
+  const [netIamInput, setNetIamInput] = useState<CloudNetworkIamInput>(() => ({
+    ...CLOUD_NETWORK_IAM_PRESETS[0].input,
+    budgetMode: initialBudgetMode ?? CLOUD_NETWORK_IAM_PRESETS[0].input.budgetMode,
+  }));
+
+  useEffect(() => {
+    if (!initialBudgetMode) {
+      return;
+    }
+    setGcpConfig((prev) => ({
+      ...prev,
+      budgetMode: initialBudgetMode,
+      creditBudgetUsd: initialBudgetMode === 'gdp-10-monthly' ? 10 : 300,
+    }));
+    setNetIamInput((prev) => ({
+      ...prev,
+      budgetMode: initialBudgetMode,
+    }));
+  }, [initialBudgetMode]);
+
   const gcpEstimate = useMemo(() => estimateGcpCost(gcpConfig), [gcpConfig]);
+  const netIamTrace = useMemo(() => traceCloudNetworkAndIam(netIamInput), [netIamInput]);
+  const multiCloud = useMemo(() => compareMultiCloudWorkload(gcpConfig), [gcpConfig]);
 
   const gcpNodeById = useMemo(() => {
     const map = new Map<GcpServiceId, GcpTopologyNode>();
@@ -206,11 +274,45 @@ export function GitCloudLab({
     return set;
   }, [gcpEstimate.breakdown]);
 
+  const handleSelectBudgetMode = (mode: GcpBudgetMode) => {
+    setGcpConfig((prev) => ({
+      ...prev,
+      budgetMode: mode,
+      creditBudgetUsd: mode === 'gdp-10-monthly' ? 10 : 300,
+    }));
+    setNetIamInput((prev) => ({
+      ...prev,
+      budgetMode: mode,
+    }));
+    onBudgetModeChange?.(mode);
+  };
+
   const handleLoadGcpPreset = (id: GcpWorkloadPresetId) => {
     const found = GCP_WORKLOAD_PRESETS.find((p) => p.id === id);
     if (found) {
       setGcpPresetId(id);
       setGcpConfig({ ...found.config });
+      const nextMode: GcpBudgetMode =
+        found.config.budgetMode ??
+        (found.config.creditBudgetUsd !== undefined && found.config.creditBudgetUsd <= 25
+          ? 'gdp-10-monthly'
+          : 'trial-300-onetime');
+      setNetIamInput((prev) => ({
+        ...prev,
+        budgetMode: nextMode,
+      }));
+      onBudgetModeChange?.(nextMode);
+    }
+  };
+
+  const handleLoadNetIamPreset = (id: string) => {
+    const found = CLOUD_NETWORK_IAM_PRESETS.find((p) => p.id === id);
+    if (found) {
+      setNetIamPresetId(id);
+      setNetIamInput({
+        ...found.input,
+        budgetMode: gcpEstimate.budgetMode,
+      });
     }
   };
 
@@ -221,18 +323,29 @@ export function GitCloudLab({
   const gcpMarkerMuted = `gcp-arrow-muted-${uid}`;
   const gcpMarkerActive = `gcp-arrow-active-${uid}`;
 
+  const isGdp10Mode = gcpEstimate.budgetMode === 'gdp-10-monthly';
+  const budgetHeadlineLabel = isGdp10Mode
+    ? '$10/mo GDP Recurring (Safe Cap $8)'
+    : '$300 90-Day Trial';
+  const safeBufferRemainingUsd = Number(
+    (gcpEstimate.safetyBufferUsd - gcpEstimate.totalMonthlyUsd).toFixed(2),
+  );
   const monthlySpendPct = Math.min(
     100,
     Math.round((gcpEstimate.totalMonthlyUsd / gcpEstimate.creditBudgetUsd) * 100),
   );
+  const effectiveGkeMonthlyHours =
+    gcpConfig.gkeMonthlyHours ?? gcpConfig.gkeHoursPerDay * 30;
 
   return (
     <div className="stack">
       <div className="tabs" role="tablist" aria-label="Git and GCP Labs">
         <button
+          id="git-cloud-tab-git"
           type="button"
           role="tab"
           aria-selected={tab === 'git'}
+          aria-controls="git-cloud-panel-git"
           className={`tab-btn ${tab === 'git' ? 'active' : ''}`}
           onClick={() => setTab('git')}
         >
@@ -240,14 +353,31 @@ export function GitCloudLab({
           {isDone('git-dag-visualizer') && <CheckIcon size={12} />}
         </button>
         <button
+          id="git-cloud-tab-gcp"
           type="button"
           role="tab"
           aria-selected={tab === 'gcp'}
+          aria-controls="git-cloud-panel-gcp"
           className={`tab-btn ${tab === 'gcp' ? 'active' : ''}`}
           onClick={() => setTab('gcp')}
         >
-          <span>2. GCP + Vertex AI + GKE Topology &amp; $300 Estimator</span>
+          <span>
+            2. GCP, Vertex AI &amp; GKE Topology (
+            {isGdp10Mode ? '$10/mo GDP' : '$300 Trial'} Estimator)
+          </span>
           {isDone('gcp-cloud-blueprint') && <CheckIcon size={12} />}
+        </button>
+        <button
+          id="git-cloud-tab-net-iam"
+          type="button"
+          role="tab"
+          aria-selected={tab === 'net-iam'}
+          aria-controls="git-cloud-panel-net-iam"
+          className={`tab-btn ${tab === 'net-iam' ? 'active' : ''}`}
+          onClick={() => setTab('net-iam')}
+        >
+          <span>3. VPC, NetworkPolicy, IAM WIF Tracer &amp; Multi-Cloud Cost</span>
+          {isDone('gcp-net-iam') && <CheckIcon size={12} />}
         </button>
       </div>
 
@@ -255,7 +385,12 @@ export function GitCloudLab({
           TAB 1: INTERACTIVE GIT DAG SIMULATOR
          ==================================================================== */}
       {tab === 'git' && (
-        <div className="panel">
+        <div
+          id="git-cloud-panel-git"
+          role="tabpanel"
+          aria-labelledby="git-cloud-tab-git"
+          className="panel"
+        >
           <div className="panel-header">
             <div>
               <h2 className="panel-title">Interactive Git Commit-Graph DAG &amp; Reflog Lab</h2>
@@ -275,12 +410,13 @@ export function GitCloudLab({
             </button>
           </div>
 
-          <div className="row-wrap">
+          <div className="row-wrap" role="group" aria-label="Git Scenarios">
             <span className="field-label">Scenarios:</span>
             {GIT_PRESETS.map((preset) => (
               <button
                 key={preset.id}
                 type="button"
+                aria-pressed={presetId === preset.id}
                 className={`pill ${presetId === preset.id ? 'active' : ''}`}
                 onClick={() => handleLoadPreset(preset.id)}
               >
@@ -627,10 +763,11 @@ export function GitCloudLab({
           <div className="git-cmd-grid">
             <div className="git-action-group">
               <span className="field-label">Commit &amp; Branch</span>
-              <div className="row">
+              <div className="row-wrap">
                 <input
                   aria-label="Commit message"
                   className="input"
+                  style={{ flex: '1 1 160px', minWidth: 0 }}
                   value={commitMsg}
                   placeholder="commit message"
                   onChange={(e) => setCommitMsg(e.target.value)}
@@ -645,10 +782,11 @@ export function GitCloudLab({
                   git commit
                 </button>
               </div>
-              <div className="row">
+              <div className="row-wrap">
                 <input
                   aria-label="New branch name"
                   className="input"
+                  style={{ flex: '1 1 160px', minWidth: 0 }}
                   value={newBranchName}
                   placeholder="new branch name"
                   onChange={(e) => setNewBranchName(e.target.value)}
@@ -680,10 +818,11 @@ export function GitCloudLab({
 
             <div className="git-action-group">
               <span className="field-label">Checkout, Merge &amp; Rebase</span>
-              <div className="row">
+              <div className="row-wrap">
                 <select
                   aria-label="Checkout target branch or commit"
                   className="select"
+                  style={{ flex: '1 1 160px', minWidth: 0 }}
                   value={checkoutTarget}
                   onChange={(e) => setCheckoutTarget(e.target.value)}
                 >
@@ -714,7 +853,7 @@ export function GitCloudLab({
                 <select
                   aria-label="Merge or rebase target branch"
                   className="select"
-                  style={{ flex: 1 }}
+                  style={{ flex: '1 1 140px', minWidth: 0 }}
                   value={mergeSource}
                   onChange={(e) => setMergeSource(e.target.value)}
                 >
@@ -724,8 +863,9 @@ export function GitCloudLab({
                     </option>
                   ))}
                 </select>
-                <label className="row" style={{ fontSize: 12 }}>
+                <label className="row" htmlFor="git-merge-noff" style={{ fontSize: 12 }}>
                   <input
+                    id="git-merge-noff"
                     type="checkbox"
                     checked={mergeNoFf}
                     onChange={(e) => setMergeNoFf(e.target.checked)}
@@ -763,10 +903,11 @@ export function GitCloudLab({
 
             <div className="git-action-group">
               <span className="field-label">Cherry-Pick &amp; Safe Revert</span>
-              <div className="row">
+              <div className="row-wrap">
                 <select
                   aria-label="Cherry-pick commit hash"
                   className="select"
+                  style={{ flex: '1 1 160px', minWidth: 0 }}
                   value={cherryHash}
                   onChange={(e) => setCherryHash(e.target.value)}
                 >
@@ -788,10 +929,11 @@ export function GitCloudLab({
                   cherry-pick
                 </button>
               </div>
-              <div className="row">
+              <div className="row-wrap">
                 <select
                   aria-label="Revert commit hash"
                   className="select"
+                  style={{ flex: '1 1 160px', minWidth: 0 }}
                   value={revertHash}
                   onChange={(e) => setRevertHash(e.target.value)}
                 >
@@ -821,7 +963,7 @@ export function GitCloudLab({
                 <input
                   aria-label="Reset target ref"
                   className="input mono"
-                  style={{ flex: 1, minWidth: 120 }}
+                  style={{ flex: '1 1 120px', minWidth: 0 }}
                   value={resetRef}
                   placeholder="HEAD~1 or HEAD@{1}"
                   onChange={(e) => setResetRef(e.target.value)}
@@ -841,10 +983,11 @@ export function GitCloudLab({
                   </button>
                 ))}
               </div>
-              <div className="row">
+              <div className="row-wrap">
                 <input
                   aria-label="Stash label"
                   className="input"
+                  style={{ flex: '1 1 160px', minWidth: 0 }}
                   value={stashLabel}
                   placeholder="stash label"
                   onChange={(e) => setStashLabel(e.target.value)}
@@ -875,10 +1018,12 @@ export function GitCloudLab({
           {/* Live Reflog Drawer */}
           <div className="stack">
             <div className="row-wrap">
-              <strong style={{ fontSize: 13.5 }}>Live Reflog (`git reflog`)</strong>
+              <strong style={{ fontSize: 13.5 }}>
+                Live Reflog (<code>git reflog</code>)
+              </strong>
               <span className="badge">Every HEAD movement is recorded locally</span>
             </div>
-            <div className="reflog-table-wrap">
+            <div className="reflog-table-wrap table-scroll">
               <table className="table">
                 <thead>
                   <tr>
@@ -925,17 +1070,22 @@ export function GitCloudLab({
       )}
 
       {/* ====================================================================
-          TAB 2: GCP + VERTEX AI + GKE TOPOLOGY & $300 COST ESTIMATOR
+          TAB 2: GCP + VERTEX AI + GKE TOPOLOGY & DYNAMIC BUDGET ESTIMATOR
          ==================================================================== */}
       {tab === 'gcp' && (
-        <div className="stack">
+        <div
+          id="git-cloud-panel-gcp"
+          role="tabpanel"
+          aria-labelledby="git-cloud-tab-gcp"
+          className="stack"
+        >
           <div className="panel">
             <div className="panel-header">
               <div>
                 <h2 className="panel-title">GCP, Vertex AI &amp; GKE End-to-End Blueprint</h2>
                 <p className="panel-subtitle">
                   Click any GCP service node to inspect free-tier quotas, local open-source
-                  equivalents, and $300 credit-burn traps.
+                  equivalents, and {budgetHeadlineLabel} credit-burn traps.
                 </p>
               </div>
               <button
@@ -1057,9 +1207,11 @@ export function GitCloudLab({
                             strokeWidth={2.4}
                             className="svg-edge-active"
                           />
-                          <circle r="3.6" fill="#38bdf8">
-                            <animateMotion dur="2s" repeatCount="indefinite" path={d} />
-                          </circle>
+                          {!prefersReducedMotion && (
+                            <circle r="3.6" fill="#38bdf8">
+                              <animateMotion dur="2s" repeatCount="indefinite" path={d} />
+                            </circle>
+                          )}
                         </>
                       )}
                     </g>
@@ -1167,19 +1319,26 @@ export function GitCloudLab({
                 <strong>Always Free / Tier Note:</strong> {selectedGcpNode.freeTierNote}
               </div>
               <div className="callout callout-warn">
-                <strong>$300 Credit Burn Trap:</strong> {selectedGcpNode.creditTrap}
+                <strong>Credit Burn Trap ({isGdp10Mode ? '$10/mo GDP' : '$300 Trial'}):</strong>{' '}
+                {selectedGcpNode.creditTrap}
               </div>
             </div>
           </div>
 
-          {/* $300 Free-Credit Workload Estimator */}
+          {/* Dynamic Budget Workload Estimator */}
           <div className="panel">
             <div className="panel-header">
               <div>
-                <h3 className="panel-title">$300 GCP Free-Trial Credit Cost Estimator</h3>
+                <h3 className="panel-title">
+                  {isGdp10Mode
+                    ? '$10/mo GDP Recurring Budget Estimator (Safe Cap $8.00)'
+                    : `$${gcpEstimate.creditBudgetUsd} GCP 90-Day Trial Credit Cost Estimator`}
+                </h3>
                 <p className="panel-subtitle">
-                  Tune BigQuery scans, Dataflow workers, Cloud Composer, GKE GPUs, and Vertex AI
-                  endpoints to model burn rate before deploying.
+                  Tune BigQuery scans, GCS region, Artifact Registry, ephemeral GKE bursts, Cloud
+                  SQL, LB/NAT traps, and Vertex AI endpoints against your{' '}
+                  {isGdp10Mode ? '$10/mo GDP ($8.00 safe cap)' : `$${gcpEstimate.creditBudgetUsd} trial`}{' '}
+                  ceiling.
                 </p>
               </div>
               <span
@@ -1210,12 +1369,33 @@ export function GitCloudLab({
               </span>
             </div>
 
-            <div className="row-wrap">
+            <div className="row-wrap" role="group" aria-label="GCP Budget Profile Switcher">
+              <span className="field-label">Budget Profile:</span>
+              <button
+                type="button"
+                aria-pressed={isGdp10Mode}
+                className={`pill ${isGdp10Mode ? 'active' : ''}`}
+                onClick={() => handleSelectBudgetMode('gdp-10-monthly')}
+              >
+                $10/mo GDP Recurring (Safe Cap $8)
+              </button>
+              <button
+                type="button"
+                aria-pressed={!isGdp10Mode}
+                className={`pill ${!isGdp10Mode ? 'active' : ''}`}
+                onClick={() => handleSelectBudgetMode('trial-300-onetime')}
+              >
+                $300 90-Day Trial
+              </button>
+            </div>
+
+            <div className="row-wrap" role="group" aria-label="GCP Workload Presets">
               <span className="field-label">Workload Presets:</span>
               {GCP_WORKLOAD_PRESETS.map((preset) => (
                 <button
                   key={preset.id}
                   type="button"
+                  aria-pressed={gcpPresetId === preset.id}
                   className={`pill ${gcpPresetId === preset.id ? 'active' : ''}`}
                   onClick={() => handleLoadGcpPreset(preset.id)}
                 >
@@ -1233,36 +1413,93 @@ export function GitCloudLab({
                 <span className="metric-value">${gcpEstimate.dailyUsd.toFixed(2)}</span>
                 <span className="metric-label">Daily Burn Rate</span>
               </div>
-              <div className="metric-card">
-                <span className="metric-value">
-                  {gcpEstimate.creditRunwayDays === null
-                    ? 'Infinite'
-                    : `${gcpEstimate.creditRunwayDays}d`}
-                </span>
-                <span className="metric-label">$300 Credit Runway</span>
-              </div>
+              {isGdp10Mode ? (
+                <div className="metric-card">
+                  <span className="metric-value">
+                    {safeBufferRemainingUsd >= 0
+                      ? `$${safeBufferRemainingUsd.toFixed(2)}`
+                      : `-$${Math.abs(safeBufferRemainingUsd).toFixed(2)}`}
+                  </span>
+                  <span className="metric-label">
+                    Safe Buffer Remaining (${gcpEstimate.safetyBufferUsd.toFixed(2)} Cap)
+                  </span>
+                </div>
+              ) : (
+                <div className="metric-card">
+                  <span className="metric-value">
+                    {gcpEstimate.creditRunwayDays === null
+                      ? 'Infinite'
+                      : `${gcpEstimate.creditRunwayDays}d`}
+                  </span>
+                  <span className="metric-label">${gcpEstimate.creditBudgetUsd} Credit Runway</span>
+                </div>
+              )}
               <div className="metric-card">
                 <span className="metric-value">{monthlySpendPct}%</span>
-                <span className="metric-label">Monthly Share of $300 Budget</span>
+                <span className="metric-label">
+                  Monthly Share of ${gcpEstimate.creditBudgetUsd} Budget
+                </span>
               </div>
             </div>
 
-            <div className="gcp-cost-gauge" aria-label="Monthly Burn vs $300 Budget">
+            <div className="stack" style={{ gap: 6 }}>
+              <div style={{ position: 'relative' }}>
+                <div
+                  className="gcp-cost-gauge"
+                  role="progressbar"
+                  aria-label={`Monthly Burn vs $${gcpEstimate.creditBudgetUsd} Budget (${monthlySpendPct}%)`}
+                  aria-valuenow={Math.min(100, Math.max(0, Math.round(monthlySpendPct)))}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                >
+                  <div
+                    className={`gcp-gauge-fill ${
+                      gcpEstimate.riskLevel === 'burn-alert'
+                        ? 'err'
+                        : gcpEstimate.riskLevel === 'watch'
+                          ? 'warn'
+                          : ''
+                    }`}
+                    style={{ width: `${monthlySpendPct}%` }}
+                  />
+                </div>
+                <div
+                  aria-hidden="true"
+                  title={`80% Safety Buffer ($${gcpEstimate.safetyBufferUsd.toFixed(2)})`}
+                  style={{
+                    position: 'absolute',
+                    left: '80%',
+                    top: -3,
+                    bottom: -3,
+                    width: 2,
+                    background: 'var(--warn)',
+                    pointerEvents: 'none',
+                  }}
+                />
+              </div>
               <div
-                className={`gcp-gauge-fill ${
-                  gcpEstimate.riskLevel === 'burn-alert'
-                    ? 'err'
-                    : gcpEstimate.riskLevel === 'watch'
-                      ? 'warn'
-                      : ''
-                }`}
-                style={{ width: `${monthlySpendPct}%` }}
-              />
+                className="row-wrap mono"
+                style={{ fontSize: 11.5, color: 'var(--text-muted)', justifyContent: 'space-between' }}
+              >
+                <span>$0.00</span>
+                <span
+                  style={{
+                    color: gcpEstimate.withinSafetyBuffer ? 'var(--ok-text)' : 'var(--err-text)',
+                  }}
+                >
+                  Safe Cap (80%): ${gcpEstimate.safetyBufferUsd.toFixed(2)}{' '}
+                  {gcpEstimate.withinSafetyBuffer ? '(Within Buffer)' : '(Exceeded)'}
+                </span>
+                <span>
+                  ${gcpEstimate.creditBudgetUsd.toFixed(2)}
+                  {isGdp10Mode ? '/mo' : ' Trial'}
+                </span>
+              </div>
             </div>
 
             <div className="grid-3">
               <div className="git-action-group">
-                <span className="field-label">Storage, BigQuery &amp; Pub/Sub</span>
+                <span className="field-label">Storage, Registry &amp; BigQuery</span>
                 <label className="field-label" htmlFor="gcp-bq-scan">
                   BigQuery Monthly Scan: {gcpConfig.bqMonthlyScanTb} TB
                 </label>
@@ -1278,8 +1515,9 @@ export function GitCloudLab({
                     setGcpConfig((prev) => ({ ...prev, bqMonthlyScanTb: Number(e.target.value) }))
                   }
                 />
-                <label className="row" style={{ fontSize: 12.5 }}>
+                <label className="row" htmlFor="gcp-bq-partition" style={{ fontSize: 12.5 }}>
                   <input
+                    id="gcp-bq-partition"
                     type="checkbox"
                     checked={gcpConfig.bqPartitionedAndClustered}
                     onChange={(e) =>
@@ -1306,10 +1544,39 @@ export function GitCloudLab({
                     setGcpConfig((prev) => ({ ...prev, gcsStorageGb: Number(e.target.value) }))
                   }
                 />
+                <label className="row" htmlFor="gcp-non-us-gcs" style={{ fontSize: 12.5 }}>
+                  <input
+                    id="gcp-non-us-gcs"
+                    type="checkbox"
+                    checked={Boolean(gcpConfig.nonUsGcsRegion)}
+                    onChange={(e) =>
+                      setGcpConfig((prev) => ({ ...prev, nonUsGcsRegion: e.target.checked }))
+                    }
+                  />
+                  Non-US GCS Region (forfeits 5 GB US Always Free)
+                </label>
+                <label className="field-label" htmlFor="gcp-ar-gb">
+                  Artifact Registry: {gcpConfig.artifactRegistryGb ?? 0} GB (0.5 GB free)
+                </label>
+                <input
+                  id="gcp-ar-gb"
+                  className="slider"
+                  type="range"
+                  min={0}
+                  max={20}
+                  step={0.5}
+                  value={gcpConfig.artifactRegistryGb ?? 0}
+                  onChange={(e) =>
+                    setGcpConfig((prev) => ({
+                      ...prev,
+                      artifactRegistryGb: Number(e.target.value),
+                    }))
+                  }
+                />
               </div>
 
               <div className="git-action-group">
-                <span className="field-label">Dataflow, Composer &amp; Cloud Run</span>
+                <span className="field-label">Dataflow, Composer, Cloud Run &amp; Traps</span>
                 <label className="field-label" htmlFor="gcp-df-hours">
                   Dataflow Hours / Day: {gcpConfig.dataflowStreamingHoursPerDay}h ({gcpConfig.dataflowWorkers}{' '}
                   workers)
@@ -1330,8 +1597,9 @@ export function GitCloudLab({
                     }));
                   }}
                 />
-                <label className="row" style={{ fontSize: 12.5 }}>
+                <label className="row" htmlFor="gcp-composer-enabled" style={{ fontSize: 12.5 }}>
                   <input
+                    id="gcp-composer-enabled"
                     type="checkbox"
                     checked={gcpConfig.composerEnabled}
                     onChange={(e) =>
@@ -1357,10 +1625,35 @@ export function GitCloudLab({
                     }))
                   }
                 />
+                <label className="row" htmlFor="gcp-lb-enabled" style={{ fontSize: 12.5 }}>
+                  <input
+                    id="gcp-lb-enabled"
+                    type="checkbox"
+                    checked={Boolean(gcpConfig.loadBalancerEnabled)}
+                    onChange={(e) =>
+                      setGcpConfig((prev) => ({ ...prev, loadBalancerEnabled: e.target.checked }))
+                    }
+                  />
+                  Global HTTP(S) Load Balancer (+$18/mo trap)
+                </label>
+                <label className="row" htmlFor="gcp-nat-enabled" style={{ fontSize: 12.5 }}>
+                  <input
+                    id="gcp-nat-enabled"
+                    type="checkbox"
+                    checked={Boolean(gcpConfig.vpcConnectorOrNatEnabled)}
+                    onChange={(e) =>
+                      setGcpConfig((prev) => ({
+                        ...prev,
+                        vpcConnectorOrNatEnabled: e.target.checked,
+                      }))
+                    }
+                  />
+                  VPC Connector / Cloud NAT (+$15/mo trap)
+                </label>
               </div>
 
               <div className="git-action-group">
-                <span className="field-label">GKE &amp; Vertex AI GPUs</span>
+                <span className="field-label">Ephemeral GKE, Cloud SQL &amp; Vertex AI</span>
                 <label className="field-label" htmlFor="gcp-gke-mode">
                   GKE Mode
                 </label>
@@ -1374,8 +1667,14 @@ export function GitCloudLab({
                       ...prev,
                       gkeMode: mode,
                       gkeNodes: mode !== 'none' && prev.gkeNodes === 0 ? 2 : prev.gkeNodes,
-                      gkeHoursPerDay:
-                        mode !== 'none' && prev.gkeHoursPerDay === 0 ? 8 : prev.gkeHoursPerDay,
+                      gkeMonthlyHours:
+                        mode === 'none'
+                          ? 0
+                          : prev.gkeMonthlyHours !== undefined
+                            ? prev.gkeMonthlyHours
+                            : prev.gkeHoursPerDay === 0
+                              ? 2
+                              : undefined,
                     }));
                   }}
                 >
@@ -1383,6 +1682,52 @@ export function GitCloudLab({
                   <option value="autopilot">GKE Autopilot</option>
                   <option value="standard">GKE Standard</option>
                 </select>
+                <label className="field-label" htmlFor="gcp-gke-monthly-hrs">
+                  {effectiveGkeMonthlyHours > 40
+                    ? `Always-On GKE: ${effectiveGkeMonthlyHours}h/mo (${gcpConfig.gkeHoursPerDay}h/day; drag slider to cap 0-40h burst)`
+                    : `Ephemeral GKE Burst Hours/Mo: ${effectiveGkeMonthlyHours}h (${
+                        gcpConfig.gkeMonthlyHours !== undefined
+                          ? `${gcpConfig.gkeMonthlyHours}h/mo burst`
+                          : `${gcpConfig.gkeHoursPerDay}h/day`
+                      })`}
+                </label>
+                <input
+                  id="gcp-gke-monthly-hrs"
+                  className="slider"
+                  type="range"
+                  min={0}
+                  max={40}
+                  step={1}
+                  value={Math.min(40, effectiveGkeMonthlyHours)}
+                  onChange={(e) => {
+                    const hrs = Number(e.target.value);
+                    setGcpConfig((prev) => ({
+                      ...prev,
+                      gkeMonthlyHours: hrs,
+                      gkeHoursPerDay: 0,
+                      gkeMode: hrs > 0 && prev.gkeMode === 'none' ? 'autopilot' : prev.gkeMode,
+                      gkeNodes: hrs > 0 && prev.gkeNodes === 0 ? 2 : prev.gkeNodes,
+                    }));
+                  }}
+                />
+                <label className="field-label" htmlFor="gcp-sql-hours">
+                  Cloud SQL (db-f1-micro) Hours/Mo: {gcpConfig.cloudSqlHoursPerMonth ?? 0}h
+                </label>
+                <input
+                  id="gcp-sql-hours"
+                  className="slider"
+                  type="range"
+                  min={0}
+                  max={720}
+                  step={2}
+                  value={gcpConfig.cloudSqlHoursPerMonth ?? 0}
+                  onChange={(e) =>
+                    setGcpConfig((prev) => ({
+                      ...prev,
+                      cloudSqlHoursPerMonth: Number(e.target.value),
+                    }))
+                  }
+                />
                 <label className="field-label" htmlFor="gcp-vtx-ep">
                   Vertex Endpoint L4 Hours/Day: {gcpConfig.vertexEndpointGpuHoursPerDay}h
                 </label>
@@ -1441,28 +1786,507 @@ export function GitCloudLab({
               </ul>
             </div>
 
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>GCP Service</th>
-                  <th>Monthly Cost</th>
-                  <th>Share</th>
-                  <th>Notes</th>
-                </tr>
-              </thead>
-              <tbody>
-                {gcpEstimate.breakdown.map((row) => (
-                  <tr key={row.serviceId}>
-                    <td>
-                      <strong>{row.serviceName}</strong>
-                    </td>
-                    <td className="mono">${row.monthlyUsd.toFixed(2)}</td>
-                    <td className="mono">{row.sharePct}%</td>
-                    <td>{row.note}</td>
+            <div className="table-scroll">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>GCP Service</th>
+                    <th>Monthly Cost</th>
+                    <th>Share</th>
+                    <th>Notes</th>
                   </tr>
+                </thead>
+                <tbody>
+                  {gcpEstimate.breakdown.map((row) => (
+                    <tr key={row.serviceId}>
+                      <td>
+                        <strong>{row.serviceName}</strong>
+                      </td>
+                      <td className="mono">${row.monthlyUsd.toFixed(2)}</td>
+                      <td className="mono">{row.sharePct}%</td>
+                      <td>{row.note}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ====================================================================
+          TAB 3: VPC, K8S NETWORKPOLICY, IAM WIF TRACER & MULTI-CLOUD COST
+         ==================================================================== */}
+      {tab === 'net-iam' && (
+        <div
+          id="git-cloud-panel-net-iam"
+          role="tabpanel"
+          aria-labelledby="git-cloud-tab-net-iam"
+          className="stack"
+        >
+          <div className="panel">
+            <div className="panel-header">
+              <div>
+                <h2 className="panel-title">
+                  VPC CIDR, K8s NetworkPolicy CoreDNS &amp; GitHub OIDC WIF Tracer
+                </h2>
+                <p className="panel-subtitle">
+                  Trace pod egress across Alias IP CIDRs, default-deny UDP/53 DNS &amp; TCP/443
+                  rules, Private Google Access vs Cloud NAT, and WIF <code>attribute_condition</code>.
+                </p>
+              </div>
+              <div className="row-wrap">
+                <span className={`badge ${netIamTrace.overallAllowed ? 'badge-ok' : 'badge-err'}`}>
+                  {netIamTrace.overallAllowed ? (
+                    <>
+                      <CheckIcon size={12} />
+                      <span>PATH ALLOW</span>
+                    </>
+                  ) : (
+                    <>
+                      <XMarkIcon size={12} />
+                      <span>PATH DROP</span>
+                    </>
+                  )}
+                </span>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${isDone('gcp-net-iam') ? 'btn-secondary' : 'btn-primary'}`}
+                  onClick={() => onCompleteActivity('gcp-net-iam')}
+                >
+                  {isDone('gcp-net-iam')
+                    ? 'Completed: VPC & IAM Tracer'
+                    : 'Mark Network & IAM Complete'}
+                </button>
+              </div>
+            </div>
+
+            <div className="row-wrap" role="group" aria-label="Network and IAM Presets">
+              <span className="field-label">Network &amp; IAM Presets:</span>
+              {CLOUD_NETWORK_IAM_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  aria-pressed={netIamPresetId === preset.id}
+                  className={`pill ${netIamPresetId === preset.id ? 'active' : ''}`}
+                  onClick={() => handleLoadNetIamPreset(preset.id)}
+                >
+                  {preset.title}
+                </button>
+              ))}
+              <button
+                type="button"
+                className="pill"
+                onClick={() =>
+                  setNetIamInput((prev) => ({
+                    ...prev,
+                    tokenRepo: 'fork-attacker/beelzebub-prod',
+                    tokenRef: 'refs/heads/main',
+                  }))
+                }
+              >
+                Simulate Untrusted Fork OIDC Token
+              </button>
+              <button
+                type="button"
+                className="pill"
+                onClick={() =>
+                  setNetIamInput((prev) => ({
+                    ...prev,
+                    tokenRepo: prev.expectedRepo,
+                    tokenRef: prev.expectedRef,
+                  }))
+                }
+              >
+                Restore Expected Token
+              </button>
+            </div>
+
+            <div className="grid-3">
+              <div className="git-action-group">
+                <span className="field-label">VPC &amp; GKE Alias IP CIDRs</span>
+                <label className="field-label" htmlFor="net-vpc-cidr">
+                  VPC Primary Subnet CIDR
+                </label>
+                <input
+                  id="net-vpc-cidr"
+                  className="input mono"
+                  value={netIamInput.vpcPrimaryCidr}
+                  onChange={(e) =>
+                    setNetIamInput((prev) => ({ ...prev, vpcPrimaryCidr: e.target.value }))
+                  }
+                />
+                <label className="field-label" htmlFor="net-pod-cidr">
+                  GKE Pod Secondary CIDR
+                </label>
+                <input
+                  id="net-pod-cidr"
+                  className="input mono"
+                  value={netIamInput.gkePodCidr}
+                  onChange={(e) =>
+                    setNetIamInput((prev) => ({ ...prev, gkePodCidr: e.target.value }))
+                  }
+                />
+                <label className="field-label" htmlFor="net-svc-cidr">
+                  GKE Service Secondary CIDR
+                </label>
+                <input
+                  id="net-svc-cidr"
+                  className="input mono"
+                  value={netIamInput.gkeServiceCidr}
+                  onChange={(e) =>
+                    setNetIamInput((prev) => ({ ...prev, gkeServiceCidr: e.target.value }))
+                  }
+                />
+              </div>
+
+              <div className="git-action-group">
+                <span className="field-label">K8s NetworkPolicy &amp; Google API Egress</span>
+                <label className="row" htmlFor="net-default-deny" style={{ fontSize: 12.5 }}>
+                  <input
+                    id="net-default-deny"
+                    type="checkbox"
+                    checked={netIamInput.k8sDefaultDenyEgress}
+                    onChange={(e) =>
+                      setNetIamInput((prev) => ({
+                        ...prev,
+                        k8sDefaultDenyEgress: e.target.checked,
+                      }))
+                    }
+                  />
+                  Default-Deny Egress NetworkPolicy
+                </label>
+                <label className="row" htmlFor="net-coredns-53" style={{ fontSize: 12.5 }}>
+                  <input
+                    id="net-coredns-53"
+                    type="checkbox"
+                    checked={netIamInput.allowCoreDnsUdp53}
+                    onChange={(e) =>
+                      setNetIamInput((prev) => ({
+                        ...prev,
+                        allowCoreDnsUdp53: e.target.checked,
+                      }))
+                    }
+                  />
+                  Allow CoreDNS / kube-dns (UDP/TCP 53)
+                </label>
+                <label className="row" htmlFor="net-https-443" style={{ fontSize: 12.5 }}>
+                  <input
+                    id="net-https-443"
+                    type="checkbox"
+                    checked={netIamInput.allowHttps443Egress}
+                    onChange={(e) =>
+                      setNetIamInput((prev) => ({
+                        ...prev,
+                        allowHttps443Egress: e.target.checked,
+                      }))
+                    }
+                  />
+                  Allow Outbound TLS (TCP 443)
+                </label>
+                <label className="field-label" htmlFor="net-api-egress">
+                  Google API Egress Mode
+                </label>
+                <select
+                  id="net-api-egress"
+                  className="select"
+                  value={netIamInput.googleApiEgressMode}
+                  onChange={(e) =>
+                    setNetIamInput((prev) => ({
+                      ...prev,
+                      googleApiEgressMode: e.target.value as GoogleApiEgressMode,
+                    }))
+                  }
+                >
+                  <option value="private-google-access">Private Google Access ($0/mo)</option>
+                  <option value="private-service-connect">Private Service Connect (~$7/mo)</option>
+                  <option value="cloud-nat">Cloud NAT Gateway (~$15/mo trap)</option>
+                  <option value="public-internet">Public Internet Egress</option>
+                </select>
+              </div>
+
+              <div className="git-action-group">
+                <span className="field-label">GitHub Actions OIDC WIF Policy</span>
+                <label className="field-label" htmlFor="net-iam-mode">
+                  CI/CD IAM Auth Mode
+                </label>
+                <select
+                  id="net-iam-mode"
+                  className="select"
+                  value={netIamInput.iamAuthMode}
+                  onChange={(e) =>
+                    setNetIamInput((prev) => ({
+                      ...prev,
+                      iamAuthMode: e.target.value as IamAuthMode,
+                    }))
+                  }
+                >
+                  <option value="github-oidc-wif">GitHub OIDC Workload Identity Federation</option>
+                  <option value="static-sa-json-key">Static SA JSON Key (Legacy Anti-Pattern)</option>
+                </select>
+                <label className="field-label" htmlFor="net-expected-repo">
+                  Expected Repo / Token Repo
+                </label>
+                <div className="row-wrap">
+                  <input
+                    id="net-expected-repo"
+                    aria-label="Expected repository"
+                    className="input mono"
+                    style={{ flex: '1 1 160px', minWidth: 0 }}
+                    value={netIamInput.expectedRepo}
+                    onChange={(e) =>
+                      setNetIamInput((prev) => ({ ...prev, expectedRepo: e.target.value }))
+                    }
+                  />
+                  <input
+                    id="net-token-repo"
+                    aria-label="Incoming OIDC token repository"
+                    className="input mono"
+                    style={{ flex: '1 1 160px', minWidth: 0 }}
+                    value={netIamInput.tokenRepo}
+                    onChange={(e) =>
+                      setNetIamInput((prev) => ({ ...prev, tokenRepo: e.target.value }))
+                    }
+                  />
+                </div>
+                <label className="field-label" htmlFor="net-expected-ref">
+                  Expected Branch Ref / Token Ref
+                </label>
+                <div className="row-wrap">
+                  <input
+                    id="net-expected-ref"
+                    aria-label="Expected branch ref"
+                    className="input mono"
+                    style={{ flex: '1 1 160px', minWidth: 0 }}
+                    value={netIamInput.expectedRef ?? ''}
+                    onChange={(e) =>
+                      setNetIamInput((prev) => ({ ...prev, expectedRef: e.target.value }))
+                    }
+                  />
+                  <input
+                    id="net-token-ref"
+                    aria-label="Incoming OIDC token ref"
+                    className="input mono"
+                    style={{ flex: '1 1 160px', minWidth: 0 }}
+                    value={netIamInput.tokenRef ?? ''}
+                    onChange={(e) =>
+                      setNetIamInput((prev) => ({ ...prev, tokenRef: e.target.value }))
+                    }
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="field">
+              <label className="field-label" htmlFor="net-wif-cond">
+                WIF Provider CEL <code>attribute_condition</code>
+              </label>
+              <input
+                id="net-wif-cond"
+                className="input mono"
+                value={netIamInput.wifAttributeCondition}
+                placeholder="assertion.repository == 'acme/beelzebub-prod' && assertion.ref == 'refs/heads/main'"
+                onChange={(e) =>
+                  setNetIamInput((prev) => ({ ...prev, wifAttributeCondition: e.target.value }))
+                }
+              />
+            </div>
+
+            <div className="metric-grid">
+              <div className="metric-card">
+                <span className="metric-value">
+                  {netIamTrace.overallAllowed ? 'ALLOW' : 'DROP'}
+                </span>
+                <span className="metric-label">End-to-End Trace Verdict</span>
+              </div>
+              <div className="metric-card">
+                <span className="metric-value">
+                  {netIamTrace.dnsReachable ? 'REACHABLE' : 'BLOCKED'}
+                </span>
+                <span className="metric-label">CoreDNS UDP/53 Resolution</span>
+              </div>
+              <div className="metric-card">
+                <span className="metric-value">
+                  {netIamTrace.tokenAccepted ? 'ACCEPTED' : 'REJECTED'}
+                </span>
+                <span className="metric-label">OIDC STS Token Exchange</span>
+              </div>
+              <div className="metric-card">
+                <span className="metric-value">
+                  ${netIamTrace.estimatedNetworkIdleUsd.toFixed(2)}/mo
+                </span>
+                <span className="metric-label">Network Gateway Idle Fee</span>
+              </div>
+            </div>
+
+            <div className="stack">
+              {netIamTrace.hops.map((hop) => (
+                <div
+                  key={hop.hopId}
+                  className={`callout ${
+                    hop.status === 'pass'
+                      ? 'callout-ok'
+                      : hop.status === 'warn'
+                        ? 'callout-warn'
+                        : 'callout-err'
+                  }`}
+                >
+                  <div className="row-wrap">
+                    <strong>{hop.title}</strong>
+                    <span
+                      className={`badge ${
+                        hop.status === 'pass'
+                          ? 'badge-ok'
+                          : hop.status === 'warn'
+                            ? 'badge-warn'
+                            : 'badge-err'
+                      }`}
+                    >
+                      {hop.status === 'pass'
+                        ? 'ALLOW'
+                        : hop.status === 'warn'
+                          ? 'WARN'
+                          : 'DROP'}
+                    </span>
+                  </div>
+                  <div style={{ marginTop: 4, fontSize: 12.5 }}>{hop.detail}</div>
+                </div>
+              ))}
+            </div>
+
+            {netIamTrace.warnings.length > 0 && (
+              <div className="callout callout-warn">
+                <strong>Network &amp; FinOps Warnings:</strong>
+                <ul className="lesson-bullets" style={{ marginTop: 6 }}>
+                  {netIamTrace.warnings.map((w, idx) => (
+                    <li key={idx}>{w}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {netIamTrace.remediations.length > 0 && (
+              <div className="callout callout-err">
+                <strong>Required Remediations:</strong>
+                <ul className="lesson-bullets" style={{ marginTop: 6 }}>
+                  {netIamTrace.remediations.map((rem, idx) => (
+                    <li key={idx}>{rem}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+
+          {/* Multi-Cloud Cost Crosswalk Panel */}
+          <div className="panel">
+            <div className="panel-header">
+              <div>
+                <h2 className="panel-title">
+                  Multi-Cloud Workload Crosswalk (GCP vs AWS vs Azure)
+                </h2>
+                <p className="panel-subtitle">
+                  Compare service equivalents and monthly spend for your current GCP workload
+                  configuration across AWS and Azure.
+                </p>
+              </div>
+              <span className="badge badge-ok">Cheapest: {multiCloud.cheapestProvider}</span>
+            </div>
+
+            <div className="row-wrap" role="group" aria-label="Multi-Cloud Compare Presets">
+              <span className="field-label">Compare Preset:</span>
+              {GCP_WORKLOAD_PRESETS.map((preset) => (
+                <button
+                  key={`mc-${preset.id}`}
+                  type="button"
+                  aria-pressed={gcpPresetId === preset.id}
+                  className={`pill ${gcpPresetId === preset.id ? 'active' : ''}`}
+                  onClick={() => handleLoadGcpPreset(preset.id)}
+                >
+                  {preset.title}
+                </button>
+              ))}
+            </div>
+
+            <div className="metric-grid">
+              <div className="metric-card">
+                <span className="metric-value">${multiCloud.gcpTotalUsd.toFixed(2)}</span>
+                <span className="metric-label">GCP Monthly Total</span>
+              </div>
+              <div className="metric-card">
+                <span className="metric-value">${multiCloud.awsTotalUsd.toFixed(2)}</span>
+                <span className="metric-label">AWS Monthly Total</span>
+              </div>
+              <div className="metric-card">
+                <span className="metric-value">${multiCloud.azureTotalUsd.toFixed(2)}</span>
+                <span className="metric-label">Azure Monthly Total</span>
+              </div>
+              <div className="metric-card">
+                <span className="metric-value">{multiCloud.cheapestProvider}</span>
+                <span className="metric-label">Lowest Monthly Spend</span>
+              </div>
+            </div>
+
+            <div className="callout callout-ok">
+              <strong>Multi-Cloud FinOps Takeaways:</strong>
+              <ul className="lesson-bullets" style={{ marginTop: 6 }}>
+                {multiCloud.takeaways.map((item, idx) => (
+                  <li key={idx}>{item}</li>
                 ))}
-              </tbody>
-            </table>
+              </ul>
+            </div>
+
+            <div className="table-scroll">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Domain</th>
+                    <th>GCP Service</th>
+                    <th>GCP $/mo</th>
+                    <th>AWS Equivalent</th>
+                    <th>AWS $/mo</th>
+                    <th>Azure Equivalent</th>
+                    <th>Azure $/mo</th>
+                    <th>FinOps Note</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {multiCloud.rows.map((row) => (
+                    <tr key={row.domain}>
+                      <td>
+                        <strong>{row.domain}</strong>
+                      </td>
+                      <td>{row.gcpService}</td>
+                      <td className="mono">${row.gcpUsd.toFixed(2)}</td>
+                      <td>{row.awsService}</td>
+                      <td className="mono">${row.awsUsd.toFixed(2)}</td>
+                      <td>{row.azureService}</td>
+                      <td className="mono">${row.azureUsd.toFixed(2)}</td>
+                      <td>{row.note}</td>
+                    </tr>
+                  ))}
+                  <tr>
+                    <td>
+                      <strong>Total</strong>
+                    </td>
+                    <td />
+                    <td className="mono">
+                      <strong>${multiCloud.gcpTotalUsd.toFixed(2)}</strong>
+                    </td>
+                    <td />
+                    <td className="mono">
+                      <strong>${multiCloud.awsTotalUsd.toFixed(2)}</strong>
+                    </td>
+                    <td />
+                    <td className="mono">
+                      <strong>${multiCloud.azureTotalUsd.toFixed(2)}</strong>
+                    </td>
+                    <td>
+                      <strong>Cheapest: {multiCloud.cheapestProvider}</strong>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       )}

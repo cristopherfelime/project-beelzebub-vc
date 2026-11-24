@@ -1,0 +1,8 @@
+LAST SEEN   TYPE      REASON             OBJECT                               MESSAGE
+2m14s       Normal    ScalingReplicaSet  deployment/checkout-api              Scaled up replica set checkout-api-7d4b9f6b8c to 1 from 0
+2m12s       Normal    Scheduled          pod/checkout-api-7d4b9f6b8c-9x2m4   Successfully assigned prod-payments/checkout-api-7d4b9f6b8c-9x2m4 to gke-prod-pool-2-4c11b0
+2m10s       Normal    Created            pod/checkout-api-7d4b9f6b8c-9x2m4   Created container checkout-api
+2m09s       Normal    Started            pod/checkout-api-7d4b9f6b8c-9x2m4   Started container checkout-api
+2m08s       Warning   BackOff            pod/checkout-api-7d4b9f6b8c-9x2m4   Container exited with ConnectionRefusedError: [Errno 111] Connect call failed ('127.0.0.1', 19092)
+2m06s       Normal    Killing            pod/checkout-api-5f2a8d1c3-k8v9p   Stopping container checkout-api (no preStop hook; SIGTERM delivered immediately while ingress still routing traffic)
+1m51s       Warning   EndpointDrainLag   ingress/checkout-ingress           Upstream 502 spike detected for 30s during EndpointSlice sync lag

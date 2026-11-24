@@ -10,7 +10,7 @@ Build a **100% offline local Medallion Lakehouse** powered by **DuckDB + Polars 
 
 ---
 
-## 2. Project Setup & Suggested Layout
+## 2. Project Setup, Starter Datasets & Suggested Layout
 
 ```bash
 mkdir cap-01-medallion-lakehouse && cd cap-01-medallion-lakehouse
@@ -19,6 +19,8 @@ uv init --python 3.12
 uv add polars duckdb pydantic
 uv add --dev pytest mypy
 ```
+
+Starter dirty multi-day fixtures are bundled in `project-beelzebub-vc` under `capstones/datasets/cap-01/` (`day1_orders.jsonl`, `day2_orders.jsonl`, `merchants_day1.csv`, `merchants_day2_multichange.csv`, which includes multiple chronological updates for the same `merchant_id` inside one backfill batch).
 
 Recommended layout:
 
@@ -88,10 +90,12 @@ cap-01-medallion-lakehouse/
 2. Merge feature branches onto `main` with `--no-ff` (zero direct feature commits on `main`).
 3. Keep `data/`, `*.parquet`, `*.duckdb`, `.venv/`, `.env` out of Git via `.gitignore` (commit only tiny synthetic CSV/JSONL test fixtures under `tests/fixtures/` if < 50 KB).
 4. Create an annotated tag: `git tag -a v0.1.0 -m "cap-01 medallion scd2 submission"`.
-5. Run the Beelzebub Git auditor:
+5. Run the Beelzebub Git auditor and Capstone verifier:
    ```bash
    python3 capstones/tools/git_audit.py /path/to/cap-01-medallion-lakehouse \
      --json --require-tag --max-direct-main 0 > GIT_AUDIT.json
+   python3 capstones/tools/verify_capstone.py --capstone cap-01 \
+     --repo /path/to/cap-01-medallion-lakehouse --json --out VERIFY_REPORT.json
    ```
 
 ---

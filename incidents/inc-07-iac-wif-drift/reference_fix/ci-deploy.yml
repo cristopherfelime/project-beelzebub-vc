@@ -1,0 +1,58 @@
+name: Deploy Cloud Run via Keyless WIF
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      REGION: us-central1
+      SERVICE_NAME: beelzebub-ingest-api
+      IMAGE_REPO: ${{ vars.ARTIFACT_REGISTRY_IMAGE }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Authenticate to GCP using OIDC Workload Identity Federation
+        id: gcp-auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOYER_SERVICE_ACCOUNT }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Resolve immutable OCI manifest digest
+        id: resolve-digest
+        env:
+          GIT_SHA: ${{ github.sha }}
+        run: |
+          IMAGE_DIGEST="$(gcloud artifacts docker images describe "${IMAGE_REPO}:${GIT_SHA}" --format='value(image_summary.digest)')"
+          echo "digest=${IMAGE_DIGEST}" >> "${GITHUB_OUTPUT}"
+
+      - name: Deploy container image to Cloud Run
+        env:
+          IMAGE_DIGEST: ${{ steps.resolve-digest.outputs.digest }}
+        run: |
+          if [[ ! "${IMAGE_DIGEST}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "ERROR: Invalid OCI digest '${IMAGE_DIGEST}'. Expected sha256:<64-hex>." >&2
+            exit 1
+          fi
+
+          gcloud run deploy "${SERVICE_NAME}" \
+            --region "${REGION}" \
+            --image "${IMAGE_REPO}@${IMAGE_DIGEST}" \
+            --min-instances 0 \
+            --cpu-throttling \
+            --ingress all \
+            --no-allow-unauthenticated \
+            --quiet

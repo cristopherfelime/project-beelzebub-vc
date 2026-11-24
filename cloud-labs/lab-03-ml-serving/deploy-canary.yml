@@ -1,0 +1,136 @@
+name: Deploy ML Serving Canary (Keyless WIF + OCI Digest)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  canary-deploy:
+    runs-on: ubuntu-latest
+    env:
+      REGION: us-central1
+      SERVICE_NAME: lab03-ml-serving
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Authenticate to GCP via Keyless OIDC WIF
+        id: gcp-auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOYER_SERVICE_ACCOUNT }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Configure Docker auth for Artifact Registry
+        run: gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
+
+      - name: Build and push immutable ONNX serving container
+        id: build_push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ vars.ARTIFACT_REGISTRY_IMAGE }}:${{ github.sha }}
+
+      - name: Pin current healthy revision with 'stable' traffic tag before canary deploy
+        run: |
+          SERVICE_JSON="$(gcloud run services describe "${SERVICE_NAME}" \
+            --region "${REGION}" \
+            --format=json)"
+          STABLE_REV="$(python3 -c '
+          import json, sys
+          raw = sys.stdin.read().strip()
+          if not raw:
+              sys.exit(0)
+          data = json.loads(raw)
+          status = data.get("status") or {}
+          traffic = [t for t in (status.get("traffic") or []) if isinstance(t, dict)]
+          for entry in traffic:
+              if entry.get("tag") == "stable" and entry.get("revisionName") and not entry.get("latestRevision"):
+                  sys.exit(0)
+          concrete = [
+              t for t in traffic
+              if t.get("revisionName") and int(t.get("percent") or 0) > 0 and not t.get("latestRevision")
+          ]
+          if concrete:
+              print(max(concrete, key=lambda t: int(t.get("percent") or 0))["revisionName"])
+              sys.exit(0)
+          serving = [t for t in traffic if t.get("revisionName") and int(t.get("percent") or 0) > 0]
+          if serving:
+              print(max(serving, key=lambda t: int(t.get("percent") or 0))["revisionName"])
+              sys.exit(0)
+          latest_ready = status.get("latestReadyRevisionName") or ""
+          if latest_ready:
+              print(latest_ready)
+          ' <<< "${SERVICE_JSON}")"
+          if [[ -n "${STABLE_REV}" ]]; then
+            gcloud run services update-traffic "${SERVICE_NAME}" \
+              --region "${REGION}" \
+              --update-tags "stable=${STABLE_REV}" \
+              --quiet
+          fi
+
+      - name: Deploy tagged canary revision (0% traffic) with validated OCI digest
+        env:
+          IMAGE_REPO: ${{ vars.ARTIFACT_REGISTRY_IMAGE }}
+          IMAGE_DIGEST: ${{ steps.build_push.outputs.digest }}
+        run: |
+          if [[ ! "${IMAGE_DIGEST}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "ERROR: Invalid OCI digest '${IMAGE_DIGEST}'." >&2
+            exit 1
+          fi
+
+          gcloud run deploy "${SERVICE_NAME}" \
+            --region "${REGION}" \
+            --image "${IMAGE_REPO}@${IMAGE_DIGEST}" \
+            --min-instances 0 \
+            --max-instances 3 \
+            --cpu-throttling \
+            --ingress all \
+            --no-allow-unauthenticated \
+            --no-traffic \
+            --tag canary \
+            --quiet
+
+      - name: Smoke-test tagged canary URL and promote to 90/10 split (rollback to stable on failure)
+        run: |
+          CANARY_SERVICE_JSON="$(gcloud run services describe "${SERVICE_NAME}" \
+            --region "${REGION}" \
+            --format=json)"
+          CANARY_URL="$(python3 -c '
+          import json, sys
+          data = json.load(sys.stdin)
+          for entry in (data.get("status") or {}).get("traffic") or []:
+              if isinstance(entry, dict) and entry.get("tag") == "canary" and entry.get("url"):
+                  print(entry["url"])
+                  break
+          ' <<< "${CANARY_SERVICE_JSON}")"
+          if [[ -z "${CANARY_URL}" ]]; then
+            echo "ERROR: Unable to resolve canary tag URL for '${SERVICE_NAME}'." >&2
+            gcloud run services update-traffic "${SERVICE_NAME}" --region "${REGION}" --to-tags "stable=100" --quiet || true
+            exit 1
+          fi
+
+          ID_TOKEN="$(gcloud auth print-identity-token --audiences="${CANARY_URL}")"
+          if ! curl -sf -H "Authorization: Bearer ${ID_TOKEN}" "${CANARY_URL}/healthz"; then
+            echo "ERROR: Canary smoke test failed; rolling back 100% traffic to stable tag." >&2
+            gcloud run services update-traffic "${SERVICE_NAME}" --region "${REGION}" --to-tags "stable=100" --quiet
+            exit 1
+          fi
+
+          gcloud run services update-traffic "${SERVICE_NAME}" \
+            --region "${REGION}" \
+            --to-tags "stable=90,canary=10" \
+            --quiet
+          # Emergency rollback (never route to latest revision, which shifts 100% onto the broken canary):
+          # gcloud run services update-traffic "${SERVICE_NAME}" --region "${REGION}" --to-tags "stable=100" --quiet

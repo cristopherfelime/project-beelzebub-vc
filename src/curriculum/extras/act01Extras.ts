@@ -56,12 +56,12 @@ export const ACT_01_EXTRAS: ExtraContentPack = {
     {
       id: 'fc-git-06',
       tag: 'git',
-      prompt: 'Why is `git worktree add` superior to `git stash` for parallel tasks, and why is `git rm .env` alone insufficient for leaked secrets?',
-      hint: 'Think concurrent working directories vs immutable ancestor commits.',
+      prompt: 'Why is `git worktree add` cleaner than `git stash` for urgent parallel branch fixes?',
+      hint: 'Concurrent working directories sharing one `.git` store vs popping dirty stash state.',
       answer:
-        '`git worktree add ../hotfix main` checks out another branch in a separate directory sharing the same `.git` object store, so you can run tests or review PRs without stashing or cancelling long builds. Meanwhile, `git rm .env` only deletes `.env` from the next commit while leaving the secret inside earlier Git commit blobs forever; you must rotate the credential immediately and purge history with `git filter-repo` if leaked.',
+        '`git worktree add ../hotfix main` checks out another branch in a separate directory sharing the same `.git` object store, so you can run tests or review a PR without stashing WIP edits or canceling active dev servers.',
       pitfall:
-        'Forgetting `.env`, `*.pem`, `*.key`, and `__pycache__/` in `.gitignore` before the first `git add`; `git_audit.py` inspects `HEAD` AND commit history for exposed secrets.',
+        'Checking out the same branch in two active worktrees simultaneously (Git blocks this) or deleting a worktree folder without `git worktree prune`.',
     },
 
     // ======================== GCP (4 cards) ========================
@@ -69,11 +69,11 @@ export const ACT_01_EXTRAS: ExtraContentPack = {
       id: 'fc-gcp-01',
       tag: 'gcp',
       prompt: 'What 3 billing guardrails protect a $300 GCP Free-Trial account during solo engineering?',
-      hint: 'Alerts, query byte caps, and avoiding static service account JSON keys.',
+      hint: 'Alerts, query byte caps, and keyless ADC/WIF authentication.',
       answer:
-        '1) Set Cloud Billing budgets and Pub/Sub alerts at 10%, 25%, 50%, and 80% ($30/$75/$150/$240). 2) Enforce `bq query --dry_run` and `maximum_bytes_billed` on BigQuery jobs plus Cloud Monitoring idle-VM/Cloud SQL teardown checks. 3) Authenticate locally via `gcloud auth application-default login` (ADC) and Workload Identity in cloud workloads instead of downloading static `service-account.json` keys.',
+        '1) Create Cloud Billing budgets with alerts at 10%/25%/50%/80%. 2) Gate BigQuery runs with `bq query --dry_run` and `maximum_bytes_billed`, plus idle resource teardown checks. 3) Authenticate locally via `gcloud auth application-default login` (ADC) instead of exporting static JSON keys.',
       pitfall:
-        'Assuming billing alerts auto-stop running services; budgets only notify unless you explicitly hook a Cloud Function or stop idle compute/SQL resources.',
+        'Assuming billing alerts automatically stop running services; budgets only emit notifications unless wired to an automated teardown action.',
     },
     {
       id: 'fc-gcp-02',
@@ -88,12 +88,12 @@ export const ACT_01_EXTRAS: ExtraContentPack = {
     {
       id: 'fc-gcp-03',
       tag: 'gcp',
-      prompt: 'How do BigQuery `PARTITION BY`, `CLUSTER BY`, `require_partition_filter`, and avoiding `SELECT *` cut $6.25/TiB costs?',
-      hint: 'Columnar Capacitor storage + sargable partition pruning + dry-run byte estimation.',
+      prompt: 'How do BigQuery `PARTITION BY`, `CLUSTER BY`, and `require_partition_filter` cut $6.25/TiB query bills?',
+      hint: 'Columnar Capacitor pruning + sargable partition filtering.',
       answer:
-        'BigQuery charges on-demand queries at ~$6.25/TiB scanned (after 1 TiB/month free tier). Selecting only needed columns slashes bytes read in columnar Capacitor files. `PARTITION BY DATE(event_ts)` with `require_partition_filter = true` prunes unrelated date directories, and `CLUSTER BY tenant_id, status` co-locates sorted blocks inside partitions. Always run `bq query --dry_run` first.',
+        'BigQuery on-demand billing charges ~$6.25/TiB scanned after 1 TiB/mo free. Selecting explicit columns skips unused Capacitor columns, `PARTITION BY DATE(event_ts)` with `require_partition_filter = true` prunes unrelated date partitions, and `CLUSTER BY tenant_id` co-locates sorted blocks inside each partition.',
       pitfall:
-        'Wrapping the partition column in a function like `WHERE FORMAT_DATE("%Y-%m", event_ts) = "2026-11"` prevents partition pruning and triggers a full multi-TB table scan.',
+        'Wrapping the partition column in `FORMAT_DATE(...)` or `EXTRACT(...)` in `WHERE`, which disables pruning and scans the full multi-TB table.',
     },
     {
       id: 'fc-gcp-04',
@@ -106,7 +106,7 @@ export const ACT_01_EXTRAS: ExtraContentPack = {
         'Leaving a multi-vCPU Cloud SQL instance or Memorystore cluster provisioned between study sessions silently drains credits overnight.',
     },
 
-    // ======================== DE (6 cards) ========================
+    // ======================== DE (6 existing + 6 new = 12 cards) ========================
     {
       id: 'fc-de-10',
       tag: 'de',
@@ -130,42 +130,144 @@ export const ACT_01_EXTRAS: ExtraContentPack = {
     {
       id: 'fc-de-12',
       tag: 'de',
-      prompt: 'How do Parquet Row Group statistics, Dictionary/RLE encoding, and Apache Arrow enable zero-copy analytical speed?',
-      hint: 'Contrast disk pruning metadata against standardized in-memory columnar buffers.',
+      prompt: 'How do Parquet Row Group zonemaps and Apache Arrow enable zero-copy analytical speed?',
+      hint: 'Disk footer skipping vs standardized in-memory columnar buffers.',
       answer:
-        'Parquet partitions rows into Row Groups (~128 MB uncompressed) containing per-column chunks compressed with Dictionary + RLE encoding, plus min/max zonemaps in the file footer so engines skip entire non-matching row groups and unread columns. Apache Arrow standardizes columnar memory buffers in RAM so DuckDB, Polars, and PyArrow exchange tables via C Data Interface pointers with zero serialization copy.',
+        'Parquet stores min/max statistics in Row Group footers (~128 MB) with Dictionary/RLE compression so readers skip irrelevant row groups and unread columns. Apache Arrow standardizes in-memory columnar layouts so DuckDB, Polars, and PyArrow share tables via C Data Interface pointers without serialization copies.',
       pitfall:
-        'Storing millions of tiny 50-KB Parquet files defeats row-group pruning and turns object-store reads into footer/LIST latency bottlenecks.',
+        'Writing millions of tiny 50-KB Parquet files defeats row-group pruning and turns reads into object-store LIST/footer latency.',
     },
     {
       id: 'fc-de-13',
       tag: 'de',
-      prompt: 'How do SCD Type 2 tables preserve point-in-time dimension history, and how do Bronze/Silver/Gold Medallion layers isolate failures?',
-      hint: 'Think effective timestamps + current flag + immutable raw replay.',
+      prompt: 'How do SCD Type 2 tables track history, and how do Bronze/Silver/Gold layers isolate pipeline bugs?',
+      hint: 'Effective validity windows (`valid_from`/`valid_to`) plus immutable raw replay.',
       answer:
-        'SCD Type 2 tracks attribute changes by closing the previous active row (`valid_to = change_ts`, `is_current = false`) and inserting a new version row (`valid_from = change_ts`, `valid_to = 9999-12-31`, `is_current = true`, plus `row_hash` for change detection). Medallion separates immutable raw landing (Bronze), validated/typed/quarantined entities (Silver), and business-ready dimensional marts (Gold) so schema fixes replay cleanly from Bronze.',
+        'SCD Type 2 closes the prior active row (`valid_to = ts`, `is_current = false`) and inserts a new row (`valid_from = ts`, `is_current = true`) on attribute changes. Medallion layers separate immutable raw Bronze from validated Silver and business Gold marts so schema bugs replay cleanly from Bronze.',
       pitfall:
-        'Overwriting customer tier in-place (SCD Type 1) destroys historical revenue attribution when joining old fact orders to current dimension rows.',
+        'Overwriting customer tier in-place (SCD Type 1) corrupts historical point-in-time revenue joins.',
     },
     {
       id: 'fc-de-14',
       tag: 'de',
-      prompt: 'Why do DuckDB and Polars LazyFrames crush Spark on 1-50 GB datasets, and how does `.collect()` defeat lazy execution?',
-      hint: 'Cluster boot/JVM shuffle overhead vs vectorized single-node projection pushdown.',
+      prompt: 'Why do DuckDB and Polars LazyFrames beat Spark on 1-50 GB datasets, and how does early `.collect()` break that?',
+      hint: 'Vectorized single-node SIMD pushdown vs premature RAM materialization.',
       answer:
-        'DuckDB and Polars execute multi-threaded vectorized SIMD kernels over Arrow/Parquet with zero JVM startup, network shuffle, or cluster provisioning tax -- routinely beating Spark by 10x-50x on single-node NVMe hardware (1-100 GB). Calling `pl.scan_parquet(...).filter(...).select(...).collect(streaming=True)` pushes filters and column selection down to the Parquet reader before materializing RAM.',
+        'DuckDB and Polars run vectorized multi-threaded SIMD kernels over Parquet/Arrow with zero JVM or network shuffle tax on 1-50 GB data. Calling `pl.scan_parquet().filter().select().collect(engine="streaming")` pushes filters and column projections down before loading RAM.',
       pitfall:
-        'Calling `pl.read_parquet()` eagerly or placing `.collect()` BEFORE `.filter().select()` loads every column and row into memory and triggers OOM (`Exit 137`).',
+        'Calling `pl.read_parquet()` or `.collect()` BEFORE `.filter().select()` materializes every column and row in RAM and triggers OOM (`Exit 137`).',
     },
     {
       id: 'fc-de-15',
       tag: 'de',
-      prompt: 'How do Redis cache stampede defenses work, and why do multi-partition Cassandra queries fail at scale?',
-      hint: 'Compare TTL expiration storms against wide-partition vs scatter-gather reads.',
+      prompt: 'How do you prevent a Redis cache stampede (thundering herd) when a hot key expires?',
+      hint: 'Spread expiry windows and limit concurrent DB rebuilds to one caller.',
       answer:
-        'When a hot Redis cache-aside key expires at fixed TTL, thousands of concurrent misses stampede PostgreSQL; mitigate with randomized TTL jitter, single-flight distributed lock (`SET lock:<k> <token> NX PX 5000`), or stale-while-revalidate. In Cassandra (masterless AP LSM-Tree), rows hash by `partition_key` and sort within that partition by `clustering_key` -- queries missing the partition key trigger cluster-wide scatter-gather scans that collapse p99 latency.',
+        'When a hot cache-aside key expires at a fixed TTL, thousands of concurrent misses hit PostgreSQL at once. Defend with randomized TTL jitter, a single-flight lock (`SET lock:<key> <token> NX PX 3000`) so one worker rebuilds, or stale-while-revalidate refresh.',
       pitfall:
-        'Using `ALLOW FILTERING` in Cassandra or letting one partition accumulate millions of rows (unbounded partition growth) causes tombstone/heap OOMs.',
+        'Setting `ex=0` (infinite TTL) to dodge stampedes serves permanently stale configuration after updates.',
+    },
+    {
+      id: 'fc-de-16',
+      tag: 'de',
+      prompt: 'In SQL window functions, how does `ROWS BETWEEN 2 PRECEDING AND CURRENT ROW` differ from `RANGE BETWEEN`?',
+      hint: 'Physical row positions vs logical peer ties in the `ORDER BY` key.',
+      answer:
+        '`ROWS` counts a strict physical offset of N rows regardless of duplicate sort values. `RANGE` groups all peer rows sharing the exact same `ORDER BY` value together (or within a numeric/interval offset), which makes peer rows compute identical totals.',
+      pitfall:
+        'Expecting a 3-row moving average while forgetting the default `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW` when `ORDER BY` has ties.',
+    },
+    {
+      id: 'fc-de-17',
+      tag: 'de',
+      prompt: 'How does `QUALIFY` differ from `WHERE` and `HAVING` in DuckDB, BigQuery, and Snowflake SQL?',
+      hint: 'Remember SQL evaluation order: `WHERE` -> `GROUP BY` -> `HAVING` -> Window -> `QUALIFY`.',
+      answer:
+        '`WHERE` filters raw rows before aggregation, `HAVING` filters grouped aggregates, and `QUALIFY` filters window function results (`QUALIFY ROW_NUMBER() OVER (...) = 1`) directly without wrapping the query in a subquery or CTE.',
+      pitfall:
+        'Writing `WHERE ROW_NUMBER() OVER (...) = 1`, which fails with a syntax/grouping error because window functions run after `WHERE` and `HAVING`.',
+    },
+    {
+      id: 'fc-de-18',
+      tag: 'de',
+      prompt: 'What invariant must hold on the staging source table before executing `MERGE INTO target USING source`?',
+      hint: 'Multiple source rows matching the same target key.',
+      answer:
+        'The `source` relation must have at most ONE row per merge key (`QUALIFY ROW_NUMBER() OVER (PARTITION BY id ORDER BY updated_at DESC) = 1`); otherwise SQL throws a cardinality violation error or updates nondeterministically.',
+      pitfall:
+        'Running `MERGE INTO` straight from an un-deduplicated CDC landing batch containing both `INSERT` and `UPDATE` events for the same ID.',
+    },
+    {
+      id: 'fc-de-19',
+      tag: 'de',
+      prompt: 'How do you write an incremental `dbt` model that prunes cloud warehouse partitions cleanly?',
+      hint: 'Combine `is_incremental()` with a partition-column predicate rather than only `MAX(ts)` subqueries.',
+      answer:
+        'Inside `{% if is_incremental() %}`, filter on an explicit partition lookback window (`WHERE event_date >= DATE_SUB(CURRENT_DATE(), INTERVAL 2 DAY)`) alongside `unique_key` merge config so BigQuery/Snowflake prunes old partitions at plan time.',
+      pitfall:
+        'Using `WHERE event_ts > (SELECT MAX(event_ts) FROM {{ this }})` without a static partition filter, which triggers a full-table scan on dynamic BigQuery partitions.',
+    },
+    {
+      id: 'fc-de-20',
+      tag: 'de',
+      prompt: 'In `dbt snapshot`, when should you use `strategy="timestamp"` vs `strategy="check"`?',
+      hint: 'Reliable `updated_at` watermark vs comparing tracked columns directly.',
+      answer:
+        '`strategy="timestamp"` inspects a trusted `updated_at` column to detect changed rows quickly (`dbt_valid_from`, `dbt_valid_to`). `strategy="check"` hashes/compares `check_cols` when upstream sources lack a reliable modification timestamp.',
+      pitfall:
+        'Using `strategy="timestamp"` on a table whose `updated_at` stays null or unchanged during silent backfills.',
+    },
+    {
+      id: 'fc-de-23',
+      tag: 'de',
+      prompt: 'How do you extract filtered fields from JSON/JSONL API logs into clean TSV rows with `jq`?',
+      hint: 'Pipe `select(...)` into an array and `@tsv` with `-r` raw output.',
+      answer:
+        '`jq -r \'.items[] | select(.status == "error") | [.request_id, .code, .latency_ms] | @tsv\' logs.json` streams matching records into tab-delimited columns without quotes (`-r`). Add `-c` for compact JSONL output.',
+      pitfall:
+        'Omitting `-r` leaves JSON quotes around every extracted string when piping results into `awk`, `cut`, or `sort`.',
+    },
+    {
+      id: 'fc-de-24',
+      tag: 'de',
+      prompt: 'How do producer-owned YAML Data Contracts prevent silent downstream Silver/Gold breakage?',
+      hint: 'Schema + semantics + SLA freshness/volume/nullity verified in producer CI before merge.',
+      answer:
+        'A YAML Data Contract (ODCS-style) binds producers and consumers to explicit column types, non-null/range invariants, freshness SLAs, and owner metadata. Running contract schema diffs + Soda/Great Expectations/dbt checks in producer PR CI blocks breaking column drops or type widens before bad data lands in Bronze.',
+      pitfall:
+        'Relying solely on downstream BI dashboard failures to discover upstream renames hours after polluted partitions spread.',
+    },
+    {
+      id: 'fc-de-25',
+      tag: 'de',
+      prompt: 'What does a Semantic Layer (MetricFlow/Cube) solve, and how does Dagster differ from Airflow?',
+      hint: 'Single governed metric definition vs duplicated SQL, and Software-Defined Assets vs task DAGs.',
+      answer:
+        'A Semantic Layer centralizes metric joins, filters, and time-grain rollups once so BI dashboards and AI agents never drift on KPI math. Dagster models Software-Defined Assets (`@asset` + `@asset_check` with asset lineage and partitions), whereas Airflow schedules imperative task operators and Prefect targets dynamic Python flows.',
+      pitfall:
+        'Duplicating net-revenue `WHERE` exclusions across 12 SQL dashboards, or treating task exit status 0 as proof that produced data passed quality checks.',
+    },
+
+    // ======================== THEORY (2 new cards) ========================
+    {
+      id: 'fc-theory-15',
+      tag: 'theory',
+      prompt: 'Which Linux CLI commands diagnose listening sockets (`ss`), open file descriptors (`lsof`), and stalled syscalls (`strace`)?',
+      hint: 'Check bound TCP/UDP ports, process-to-socket ownership, and live network/file syscalls.',
+      answer:
+        '`ss -tulpn` lists listening TCP/UDP sockets and owning PIDs; `lsof -i :5432` (or `lsof -p <pid>`) reveals processes holding a port or deleted unclosed log files; `strace -f -e trace=network -p <pid>` traces live connect/sendto/recvfrom syscalls and errno.',
+      pitfall:
+        'Attaching `strace` without `-e trace=...` filtering on a busy server floods stderr and slows latency; avoid attaching unguarded `strace` in hot production.',
+    },
+    {
+      id: 'fc-theory-16',
+      tag: 'theory',
+      prompt: 'How do you confirm whether a vanished Linux worker was killed by the kernel OOM killer (`dmesg` + `/proc`)?',
+      hint: 'Inspect kernel ring-buffer OOM events and live `VmRSS` / `ps` rankings.',
+      answer:
+        'Run `dmesg -T | grep -iE "oom|killed process"` (or `journalctl -k`) to read exact `oom-kill` score, cgroup limit, and victim PID; inspect current memory hogs with `ps aux --sort=-%mem` or `grep VmRSS /proc/<pid>/status`.',
+      pitfall:
+        'Looking only at application logs after Exit Code 137 (`SIGKILL`) -- killed processes cannot flush stderr before kernel termination.',
     },
   ],
   drills: [
@@ -189,34 +291,31 @@ $ git push --force origin feat/payments
       options: [
         {
           id: 'a',
-          label:
-            'Use `git push --force-with-lease` (aborts if remote tracking ref moved) and recover pre-rebase SHAs via `git reflog` / `git reset` or `git cherry-pick`.',
+          label: 'Use `git push --tags --force` because tracking tags preserve and merge divergent remote commits.',
           explanation:
-            'Correct! `--force-with-lease` verifies the remote ref still matches your last fetched tracking branch before updating, and local `git reflog` records every pre-rebase HEAD SHA.',
+            '`--force` unconditionally overwrites remote branch heads regardless of tags; tags do not merge divergent commit graphs.',
         },
         {
           id: 'b',
-          label:
-            'Use `git push --tags --force` because tags automatically merge divergent remote commits.',
+          label: 'Run `git clean -fdx` followed by `git fetch` to restore overwritten remote commits from `.git/objects`.',
           explanation:
-            'Incorrect: `--force` still overwrites remote branch pointers unconditionally.',
+            '`git clean -fdx` permanently deletes untracked local files in the working tree and cannot restore rewritten branch refs.',
         },
         {
           id: 'c',
-          label:
-            'Run `git clean -fdx` immediately to restore deleted commits from `.git/objects`.',
+          label: 'Pre-rebase commits are unrecoverable locally because `git rebase` immediately garbage-collects old blobs.',
           explanation:
-            'Incorrect: `git clean -fdx` permanently deletes untracked files in your working tree and does not restore branch refs.',
+            'Git preserves unreachable pre-rebase commits in `.git/objects` indexed by `git reflog` for ~90 days until GC runs.',
         },
         {
           id: 'd',
-          label:
-            'Rebase commits cannot be recovered once `git rebase` finishes because Git deletes old blobs instantly.',
+          label: 'Use `git push --force-with-lease` on push and recover pre-rebase SHAs via `git reflog` reset.',
           explanation:
-            'Incorrect: Git keeps unreachable pre-rebase commits in `.git/objects` indexed by `git reflog` until garbage collection expires them.',
+            '`--force-with-lease` rejects pushes if remote tracking refs advanced unseen, while local `git reflog` holds every pre-rebase HEAD SHA.',
         },
       ],
-      correctOptionId: 'a',
+      correctOptionId: 'd',
+      diagnosticKeywords: ['force-with-lease', 'reflog', 'overwrite', 'rebase', 'remote'],
       rootCause:
         'Blind `git push --force` overwrote remote commits that had not been fetched locally, and lack of reflog inspection made the rewrite appear irreversible.',
       preventionRule:
@@ -244,35 +343,35 @@ df = (
       options: [
         {
           id: 'a',
-          label: 'Parquet files cannot be filtered without decompressing every string column into Python dicts.',
+          label: 'Parquet files must be decompressed completely into Python dictionaries before row filtering can evaluate.',
           explanation:
-            'Incorrect: Parquet footer statistics and column chunks enable Polars/DuckDB to skip entire row groups and unread columns.',
+            'Parquet row-group zonemaps and columnar chunks allow Polars and DuckDB to prune non-matching groups and skip unread columns.',
         },
         {
           id: 'b',
-          label:
-            'Calling `.collect()` immediately after `scan_parquet()` materialized all 60 columns and 48 GB of rows in RAM BEFORE `.filter()` and `.select()` could push down.',
+          label: 'Polars executes `scan_parquet()` single-threaded unless `n_threads=16` is set, stalling memory buffers.',
           explanation:
-            'Correct! `.collect()` breaks the lazy query plan barrier; moving `.filter().select()` BEFORE `.collect(streaming=True)` enables projection + predicate pushdown plus streaming execution.',
+            'Polars executes multi-threaded across CPU cores automatically; eager materialization rather than thread count caused the RAM blow-up.',
         },
         {
           id: 'c',
-          label: 'Polars only runs single-threaded unless `n_threads=64` is passed.',
+          label: 'Calling `.collect()` early materialized all 48 GB x 60 columns in RAM before filter/select pushdown.',
           explanation:
-            'Incorrect: Polars executes multi-threaded across all cores by default; eager materialization caused the RAM spike.',
+            '`.collect()` breaks the lazy query optimizer barrier; placing `.filter().select()` before `.collect(engine="streaming")` enables pushdown.',
         },
         {
           id: 'd',
-          label: 'Using `event_date` in `.filter()` disables Parquet compression.',
+          label: 'Filtering on a string `event_date` predicate disables dictionary encoding across Arrow buffers.',
           explanation:
-            'Incorrect: filtering on a partition/date column actually accelerates scans when kept in the lazy plan.',
+            'String partition/date filters actually accelerate scans via row-group statistics when kept inside the lazy query plan.',
         },
       ],
-      correctOptionId: 'b',
+      correctOptionId: 'c',
+      diagnosticKeywords: ['collect', 'lazy', 'pushdown', 'streaming', 'eager'],
       rootCause:
         'Early `.collect()` forced full eager materialization of the entire 48 GB x 60-column table prior to predicate and projection pushdown.',
       preventionRule:
-        'Keep the entire pipeline as a `LazyFrame` (`scan_parquet().filter().select()`), inspect `.explain()` for `PROJECT` and `SELECTION` pushdown, and sink via `.sink_parquet()` or `.collect(streaming=True)`.',
+        'Keep the entire pipeline as a `LazyFrame` (`scan_parquet().filter().select()`), inspect `.explain()` for `PROJECT` and `SELECTION` pushdown, and sink via `.sink_parquet()` or `.collect(engine="streaming")`.',
     },
     {
       id: 'gcp-bq-unpartitioned-scan',
@@ -293,31 +392,31 @@ WHERE FORMAT_DATE('%Y-%m-%d', DATE(event_ts)) = '2026-11-22'
       options: [
         {
           id: 'a',
-          label:
-            '`SELECT *` reads all columns, wrapping `event_ts` in `FORMAT_DATE(...)` disables partition pruning, and missing `require_partition_filter` + `maximum_bytes_billed` / `--dry_run` failed to block the full scan.',
+          label: 'BigQuery on-demand billing charges per output row returned after `WHERE` plus slot reservation idle seconds.',
           explanation:
-            'Correct! At $6.25/TiB, scanning 14 TB repeatedly exhausts $300 in just 4 queries; projecting needed columns, comparing the raw partition column (`DATE(event_ts) = DATE "2026-11-22"`), and enforcing byte caps prevent runaway bills.',
+            'On-demand BigQuery pricing (~$6.25/TiB) bills based on bytes scanned across referenced columns and partitions, not output row counts.',
         },
         {
           id: 'b',
-          label: 'BigQuery bills primarily on the number of rows returned after `WHERE`, not bytes read.',
+          label: '`SELECT *` scans all columns, `FORMAT_DATE(...)` breaks partition pruning, and byte caps were missing.',
           explanation:
-            'Incorrect: on-demand BigQuery pricing ($6.25/TiB) bills on bytes scanned from referenced columns/partitions, regardless of output size.',
+            'Non-sargable `FORMAT_DATE` forces a full 14 TB scan across every column without `require_partition_filter` or `maximum_bytes_billed` guards.',
         },
         {
           id: 'c',
-          label: 'Clustering by `merchant_id` doubles storage scan cost unless `ORDER BY` is present.',
+          label: 'Clustering by `merchant_id` forces full-table sorting across Capacitor blocks unless `ORDER BY` is included.',
           explanation:
-            'Incorrect: clustering reduces bytes scanned when filtering on `merchant_id`, provided partition pruning works.',
+            'Clustering physically groups sorted blocks inside partitions to reduce bytes read when filtering on `merchant_id`, with or without `ORDER BY`.',
         },
         {
           id: 'd',
-          label: 'BigQuery `WHERE` filters require `SELECT *` to activate Capacitor block skipping.',
+          label: 'BigQuery `WHERE` clauses require `SELECT *` to read partition header metadata from Capacitor storage.',
           explanation:
-            'Incorrect: `SELECT *` defeats BigQuery columnar pruning by forcing reads across every column.',
+            'Partition pruning uses table metadata automatically; `SELECT *` defeats columnar projection by scanning every column.',
         },
       ],
-      correctOptionId: 'a',
+      correctOptionId: 'b',
+      diagnosticKeywords: ['select *', 'partition', 'pruning', 'sargable', 'format_date'],
       rootCause:
         '`SELECT *` forced full-column scans while the non-sargable `FORMAT_DATE()` expression prevented partition elimination, scanning 14 TB on every dashboard refresh.',
       preventionRule:
@@ -348,35 +447,266 @@ WHERE FORMAT_DATE('%Y-%m-%d', DATE(event_ts)) = '2026-11-22'
       options: [
         {
           id: 'a',
-          label:
-            'Synchronized fixed-TTL expiry sends 4,000 simultaneous cache misses straight to Postgres; mitigate with randomized TTL jitter plus a single-flight `SET lock NX PX` (or stale-while-revalidate) so only 1 worker rebuilds the key.',
+          label: 'Fixed TTLs expire together causing 4,000 misses to hit Postgres; add TTL jitter and single-flight lock.',
           explanation:
-            'Correct! Adding jitter spreads expirations over time, and single-flight mutex / probabilistic early recomputation prevents thousands of identical concurrent DB queries for one hot key.',
+            'Synchronized expiration drives a thundering herd to Postgres; TTL jitter plus a `SET lock NX PX` mutex ensures only one worker rebuilds.',
         },
         {
           id: 'b',
-          label: 'Redis drops all keys alphabetically every 3,600 seconds by default.',
+          label: 'Redis triggers a synchronous background eviction sweep every 3,600 seconds across all hash buckets.',
           explanation:
-            'Incorrect: keys seeded together with identical `ex=3600` expire together.',
+            'Redis expires keys individually via lazy checks and incremental random sampling; keys expired simultaneously because all used `ex=3600`.',
         },
         {
           id: 'c',
-          label: 'Switch from `json.loads` to `pickle.loads` to reduce Postgres connections.',
+          label: 'Switching from `json.loads` to `pickle.loads` drops connection pressure by cutting worker CPU time.',
           explanation:
-            'Incorrect: serialization speed does not stop 4,000 cache-miss DB queries (and `pickle` on untrusted cache data is unsafe).',
+            'Serialization format does not prevent 4,000 simultaneous cache misses from querying Postgres (and `pickle` adds deserialization risk).',
         },
         {
           id: 'd',
-          label: 'Set `ex=0` so Redis never updates stale merchant config values.',
+          label: 'Setting `ex=0` keeps merchant configs cached permanently so Redis stops dropping active connection keys.',
           explanation:
-            'Incorrect: infinite TTL serves stale config indefinitely instead of safely refreshing.',
+            'Omitting expiration serves stale merchant config forever after edits rather than refreshing keys safely under load.',
         },
       ],
       correctOptionId: 'a',
+      diagnosticKeywords: ['stampede', 'ttl', 'jitter', 'single-flight', 'thundering'],
       rootCause:
         'Hot cache keys populated with identical deterministic TTLs expired concurrently, causing thousands of parallel requests to miss Redis and hammer PostgreSQL simultaneously.',
       preventionRule:
         'Add randomized TTL jitter (`3600 + random.randint(0, 300)`), enforce single-flight rebuild locking (`SET lock:<key> <token> NX PX 3000` with short backoff wait/stale fallback), and cap DB connection pools with PgBouncer.',
+    },
+    {
+      id: 'iac-terraform-state-lock',
+      track: 'gcp',
+      severity: 'critical',
+      title: 'T1: Concurrent Terraform Apply Races Without Remote State Lock & Hits 409 Conflict',
+      symptom:
+        'Two PR merge workflows run `terraform apply` simultaneously against staging; one creates duplicate Cloud Run/bucket bindings while the other fails with `Error 409: AlreadyExists` and leaves corrupted local state.',
+      artifactTitle: 'backend.tf + github_ci_apply.log',
+      artifactCode: `# infra/backend.tf
+terraform {
+  required_version = ">= 1.9.0"
+  backend "local" {
+    path = "terraform.tfstate"   # Ephemeral CI runner disk; zero remote lock!
+  }
+}
+
+resource "google_storage_bucket" "bronze_lake" {
+  name     = "beelzebub-bronze-staging"
+  location = "ASIA-SOUTHEAST1"
+}
+
+# CI Runner #1842 & Runner #1843 logs (overlapping merge runs):
+[Runner 1842] + google_storage_bucket.bronze_lake: Creating...
+[Runner 1843] + google_storage_bucket.bronze_lake: Creating...
+[Runner 1842] Creation complete after 3s [id=beelzebub-bronze-staging]
+[Runner 1843] Error: googleapi: Error 409: Your previous request to create
+              the named bucket succeeded and you already own it., conflict
+[Runner 1843] Warning: Failed to persist state; local runner workspace purged!`,
+      question:
+        'Why did concurrent CI merges race to create identical GCP infrastructure and lose state tracking?',
+      options: [
+        {
+          id: 'a',
+          label: 'GCP Cloud Storage buckets require a manual `terraform import` before Terraform can create them in CI.',
+          explanation:
+            'Terraform tracks newly created buckets directly once recorded in shared state; `import` is only needed for pre-existing unmanaged resources.',
+        },
+        {
+          id: 'b',
+          label: 'GitHub Actions runners serialize `terraform apply` automatically unless matrix parallel jobs are set.',
+          explanation:
+            'Separate workflow runs on concurrent merges execute in isolated runner VMs unless workflow `concurrency` groups or backend state locks guard them.',
+        },
+        {
+          id: 'c',
+          label: 'Using ephemeral `local` backend without GCS locking let two runners apply blind against empty state.',
+          explanation:
+            'Each CI runner saw an empty local state file and raced to create the same resources; GCS remote backend natively acquires a state lock.',
+        },
+        {
+          id: 'd',
+          label: 'Passing `-auto-approve` disables Terraform state lock acquisition inside GCP provider API calls.',
+          explanation:
+            '`-auto-approve` skips interactive confirmation prompts while still honoring backend state locks whenever a locking remote backend is configured.',
+        },
+      ],
+      correctOptionId: 'c',
+      diagnosticKeywords: ['state', 'lock', 'concurrent', 'drift', 'backend'],
+      rootCause:
+        'Storing `terraform.tfstate` locally on ephemeral CI runners gave each concurrent pipeline an empty, unlocked view of infrastructure, causing duplicate creation races and 409 conflicts.',
+      preventionRule:
+        'Store state in a versioned GCS `backend "gcs"` bucket (which provides automatic object-generation locking -- never pass `-lock=false`), gate CI applies with GitHub `concurrency` groups, and run `terraform plan -out=tfplan`.',
+    },
+    {
+      id: 'de-scd2-duplicate-current',
+      track: 'de',
+      severity: 'critical',
+      title: 'D3: Multi-Change Backfill Creates Two `is_current = TRUE` Rows in SCD Type 2 Dimension',
+      symptom:
+        'After replaying 48 hours of merchant tier updates, downstream daily revenue reports suddenly double for 112 merchants because the dimension join matches two active rows.',
+      artifactTitle: 'merge_dim_merchant_scd2.sql + query_result',
+      artifactCode: `-- Staging batch contains TWO updates for m_402 in one backfill run:
+-- (m_402, tier='pro', ts='10:00') AND (m_402, tier='enterprise', ts='14:00')
+MERGE INTO dim_merchant_scd2 AS tgt
+USING stg_merchant_changes AS src
+  ON tgt.merchant_id = src.merchant_id AND tgt.is_current = TRUE
+WHEN MATCHED AND tgt.row_hash <> src.row_hash THEN
+  UPDATE SET is_current = FALSE, valid_to = src.updated_at;
+
+INSERT INTO dim_merchant_scd2 (merchant_id, tier, valid_from, valid_to, is_current)
+SELECT merchant_id, tier, updated_at, TIMESTAMP '9999-12-31', TRUE
+FROM stg_merchant_changes;   -- Inserts BOTH 10:00 and 14:00 as is_current=TRUE!
+
+-- Post-backfill audit query:
+-- merchant_id | tier       | valid_from | is_current
+-- m_402       | pro        | 10:00:00   | TRUE   <-- BUG!
+-- m_402       | enterprise | 14:00:00   | TRUE   <-- DUPLICATE ACTIVE!`,
+      question:
+        'Why did this SCD Type 2 backfill leave two active `is_current = TRUE` rows for merchant `m_402`?',
+      options: [
+        {
+          id: 'a',
+          label: 'PostgreSQL/DuckDB `MERGE INTO` executes `INSERT` before `UPDATE`, ignoring `row_hash` changes.',
+          explanation:
+            '`MERGE` evaluates `WHEN MATCHED` against the snapshot before `INSERT`; the standalone `INSERT` blindly flagged every historical batch row active.',
+        },
+        {
+          id: 'b',
+          label: 'Using `TIMESTAMP \'9999-12-31\'` overflows 64-bit Parquet microsecond range and disables indexing.',
+          explanation:
+            'Year 9999 timestamps fit well within standard warehouse `TIMESTAMP` bounds and did not cause duplicate active flags.',
+        },
+        {
+          id: 'c',
+          label: 'Checking `tgt.row_hash <> src.row_hash` fails whenever two updates have different `updated_at` timestamps.',
+          explanation:
+            'Comparing content `row_hash` is the correct change-detection pattern; the bug is inserting multi-version batch rows all marked `is_current = TRUE`.',
+        },
+        {
+          id: 'd',
+          label: 'Unchained multi-change batch inserted both versions with `is_current = TRUE` without windowing.',
+          explanation:
+            'When a backfill holds multiple changes per key, only the latest version is `is_current = TRUE`; earlier rows must chain `LEAD(updated_at)` as `valid_to`.',
+        },
+      ],
+      correctOptionId: 'd',
+      diagnosticKeywords: ['scd2', 'is_current', 'duplicate', 'backfill', 'dedup'],
+      rootCause:
+        'Unordered multi-version backfill rows were blindly inserted with `is_current = TRUE`, violating the single-active-row invariant per natural key.',
+      preventionRule:
+        'Collapse/order intra-batch history via window functions (`LEAD(updated_at) OVER (PARTITION BY merchant_id ORDER BY updated_at)` for `valid_to`, `LEAD(...) IS NULL` for `is_current`) AND add a partial unique index `UNIQUE (merchant_id) WHERE is_current`.',
+    },
+    {
+      id: 'de-dbt-incremental-full-scan',
+      track: 'de',
+      severity: 'important',
+      title: 'D4: `dbt` Incremental Model Scans Full 18 TB Partitioned Raw Table Every Hour',
+      symptom:
+        'Hourly `dbt run --select fct_events` completes without SQL errors, yet BigQuery billing logs show 18.4 TB scanned per run instead of ~15 GB.',
+      artifactTitle: 'models/marts/fct_events.sql + bq_job_meta.log',
+      artifactCode: `{{ config(
+    materialized='incremental',
+    unique_key='event_id',
+    partition_by={'field': 'event_date', 'data_type': 'date'}
+) }}
+
+SELECT event_id, merchant_id, DATE(event_ts) AS event_date, event_ts, amount_cents
+FROM {{ source('raw', 'events_partitioned') }}
+{% if is_incremental() %}
+  -- BigQuery cannot compute dynamic scalar subquery before partition pruning!
+  WHERE DATE(event_ts) >= (SELECT MAX(event_date) FROM {{ this }})
+{% endif %}
+
+-- Cloud Logging BigQuery Job Audit:
+-- totalBytesBilled: 18420811402240 (18.4 TB FULL TABLE SCAN!)
+-- referencedTables: raw.events_partitioned [partitions_pruned: 0 / 1095]`,
+      question:
+        'Why did BigQuery scan all 1,095 daily partitions on an incremental `dbt` run?',
+      options: [
+        {
+          id: 'a',
+          label: 'Dynamic scalar subquery `(SELECT MAX(...))` prevents compile-time partition pruning on BigQuery.',
+          explanation:
+            'BigQuery needs a constant or pre-computed literal/script variable in `WHERE` (or `insert_overwrite` static partitions) to prune partitions before scanning.',
+        },
+        {
+          id: 'b',
+          label: 'Setting `unique_key` forces `dbt` to drop and rebuild the full destination table on every run.',
+          explanation:
+            '`unique_key` instructs `dbt` to generate a `MERGE` statement rather than `DROP/CREATE`, though unpruned source scans inflate merge bytes read.',
+        },
+        {
+          id: 'c',
+          label: 'Wrapping `event_ts` inside `DATE(event_ts)` in the `SELECT` list breaks `dbt` macro compilation.',
+          explanation:
+            'Projection expressions in `SELECT` do not affect partition pruning; the dynamic subquery inside the `WHERE` predicate defeated pruning.',
+        },
+        {
+          id: 'd',
+          label: 'The `is_incremental()` macro evaluates to `False` whenever `partition_by` is configured on BigQuery.',
+          explanation:
+            '`is_incremental()` returns `True` whenever the target table already exists and `--full-refresh` is not passed, regardless of `partition_by`.',
+        },
+      ],
+      correctOptionId: 'a',
+      diagnosticKeywords: ['incremental', 'partition', 'full scan', 'where', 'dbt'],
+      rootCause:
+        'A dynamic `(SELECT MAX(event_date) FROM {{ this }})` subquery inside `WHERE` cannot be evaluated statically before BigQuery plans partition pruning, triggering a full 18.4 TB scan every hour.',
+      preventionRule:
+        'Declare a dbt pre-hook or SQL variable / bounded constant lookback window (`WHERE DATE(event_ts) >= DATE_SUB(CURRENT_DATE(), INTERVAL 2 DAY)` or `incremental_strategy="insert_overwrite"` with `partitions`) and enforce `require_partition_filter = true`.',
+    },
+    {
+      id: 'de-data-contract-breaking-drop',
+      track: 'de',
+      severity: 'critical',
+      title: 'D6: Unannounced Column Rename Breaks Downstream dbt Marts & Semantic KPIs',
+      symptom:
+        'Executive revenue dashboards drop to zero after an upstream checkout service deploy renames `net_amount_cents` to `net_total_cents`; Airflow tasks stay green while stale fallback views hide the mismatch for 14 hours.',
+      artifactTitle: 'contracts/orders_v1.yaml + ci_diff.log',
+      artifactCode: `# Producer PR modified Postgres/Avro export without updating contract:
+- name: net_amount_cents   # REMOVED in checkout-service PR #412
++ name: net_total_cents    # Silent breaking rename!
+
+# Downstream dbt model & MetricFlow semantic_model still query:
+# SUM(COALESCE(net_amount_cents, 0)) / 100.0 AS net_revenue_usd
+# Result: 0 errors raised if SELECT reads nullable JSON field, KPI drops to $0.00!`,
+      question:
+        'Why did a breaking upstream column rename reach production dashboards silently with zero CI block?',
+      options: [
+        {
+          id: 'a',
+          label: 'Upstream silently dropped net_amount_cents without a YAML Data Contract CI compatibility diff.',
+          explanation:
+            'Without an enforced producer-owned YAML Data Contract check + Soda/Great Expectations schema gate in CI, breaking renames slip straight into production and poison downstream marts.',
+        },
+        {
+          id: 'b',
+          label: 'MetricFlow semantic definitions cannot aggregate BigQuery numeric fields whenever dbt SQL models rename columns.',
+          explanation:
+            'MetricFlow compiles valid SQL cleanly for any declared column; the failure occurred because upstream broke the schema contract without CI enforcement.',
+        },
+        {
+          id: 'c',
+          label: 'Airflow sensors skip downstream dbt models automatically whenever OpenLineage lineage events lack tags.',
+          explanation:
+            'OpenLineage emits passive observability metadata and never silently skips Airflow sensors; missing contract enforcement allowed the bad deploy.',
+        },
+        {
+          id: 'd',
+          label: 'Soda freshness checks ignore missing columns unless Dagster asset materializations run hourly in prod.',
+          explanation:
+            'Soda schema checks detect missing columns regardless of orchestrator schedule once wired into CI/CD or Dagster `@asset_check` gates.',
+        },
+      ],
+      correctOptionId: 'a',
+      diagnosticKeywords: ['contract', 'schema', 'breaking', 'drop', 'lineage'],
+      rootCause:
+        'Checkout service shipped an unversioned breaking column rename without an automated Data Contract schema compatibility check in producer CI or a downstream non-null/schema DQ gate.',
+      preventionRule:
+        'Version producer-owned YAML Data Contracts (`contracts/*.yaml`), block breaking drops/renames in producer CI (`datacontract diff`), fail fast with Soda/Great Expectations/Elementary schema+freshness checks, and map downstream MetricFlow impact via OpenLineage.',
     },
   ],
 };

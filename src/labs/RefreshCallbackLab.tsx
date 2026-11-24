@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { FLASHCARDS } from '../data/flashcards';
 import { getDueCards } from '../state/progressStore';
 import type { FlashcardTag, ProgressSnapshot, ReviewRating } from '../types/sandbox';
@@ -52,6 +52,8 @@ export function RefreshCallbackLab({
   const [cardIndex, setCardIndex] = useState<number>(0);
   const [showHint, setShowHint] = useState<boolean>(false);
   const [showAnswer, setShowAnswer] = useState<boolean>(false);
+  const [requireRecallTyping, setRequireRecallTyping] = useState<boolean>(true);
+  const [recallDraft, setRecallDraft] = useState<string>('');
 
   const progressiveMode = Boolean(hasCurriculumChapters && unlockedCardIds);
 
@@ -105,7 +107,14 @@ export function RefreshCallbackLab({
   const resetRevealState = () => {
     setShowHint(false);
     setShowAnswer(false);
+    setRecallDraft('');
   };
+
+  useEffect(() => {
+    setShowHint(false);
+    setShowAnswer(false);
+    setRecallDraft('');
+  }, [activeCard?.id]);
 
   const handleTagChange = (nextTag: TagFilter) => {
     setTagFilter(nextTag);
@@ -130,6 +139,7 @@ export function RefreshCallbackLab({
   };
 
   const activeReview = activeCard ? cardReviews[activeCard.id] : undefined;
+  const trimmedRecall = recallDraft.trim();
 
   return (
     <div className="stack">
@@ -143,20 +153,32 @@ export function RefreshCallbackLab({
             </p>
           </div>
           <div className="row-wrap">
-            <button
-              type="button"
-              className={`pill ${queueMode === 'due' ? 'active' : ''}`}
-              onClick={() => handleQueueModeChange('due')}
-            >
-              Due Now ({dueCards.length})
-            </button>
-            <button
-              type="button"
-              className={`pill ${queueMode === 'all' ? 'active' : ''}`}
-              onClick={() => handleQueueModeChange('all')}
-            >
-              All Cards ({filteredAllCards.length})
-            </button>
+            <label className="row" style={{ gap: 6, cursor: 'pointer', fontSize: 12.5 }}>
+              <input
+                type="checkbox"
+                checked={requireRecallTyping}
+                onChange={(e) => setRequireRecallTyping(e.target.checked)}
+              />
+              <span>Require Active Recall Typing</span>
+            </label>
+            <div className="row-wrap" role="group" aria-label="Flashcard Queue Mode">
+              <button
+                type="button"
+                aria-pressed={queueMode === 'due'}
+                className={`pill ${queueMode === 'due' ? 'active' : ''}`}
+                onClick={() => handleQueueModeChange('due')}
+              >
+                Due Now ({dueCards.length})
+              </button>
+              <button
+                type="button"
+                aria-pressed={queueMode === 'all'}
+                className={`pill ${queueMode === 'all' ? 'active' : ''}`}
+                onClick={() => handleQueueModeChange('all')}
+              >
+                All Cards ({filteredAllCards.length})
+              </button>
+            </div>
           </div>
         </div>
 
@@ -186,11 +208,12 @@ export function RefreshCallbackLab({
           </div>
         )}
 
-        <div className="row-wrap">
+        <div className="row-wrap" role="group" aria-label="Filter Flashcards by Tag">
           {TAG_FILTERS.map((tag) => (
             <button
               key={tag.id}
               type="button"
+              aria-pressed={tagFilter === tag.id}
               className={`pill ${tagFilter === tag.id ? 'active' : ''}`}
               onClick={() => handleTagChange(tag.id)}
             >
@@ -342,6 +365,30 @@ export function RefreshCallbackLab({
             </h3>
           </div>
 
+          {!showAnswer && requireRecallTyping && (
+            <div className="hypothesis-box">
+              <div className="field">
+                <label className="field-label" htmlFor="flashcard-recall-input">
+                  Active Recall (write from memory before revealing the answer)
+                </label>
+                <textarea
+                  id="flashcard-recall-input"
+                  className="input"
+                  rows={3}
+                  placeholder="Type your recall from memory before revealing the answer... (Ctrl/Cmd+Enter to reveal)"
+                  value={recallDraft}
+                  onChange={(e) => setRecallDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && trimmedRecall.length > 0) {
+                      e.preventDefault();
+                      setShowAnswer(true);
+                    }
+                  }}
+                />
+              </div>
+            </div>
+          )}
+
           <div className="row-wrap">
             <button
               type="button"
@@ -351,13 +398,25 @@ export function RefreshCallbackLab({
               {showHint ? 'Hide Hint' : 'Show Hint'}
             </button>
             {!showAnswer && (
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                onClick={() => setShowAnswer(true)}
-              >
-                Reveal Answer
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  disabled={requireRecallTyping && trimmedRecall.length === 0}
+                  onClick={() => setShowAnswer(true)}
+                >
+                  Reveal Answer
+                </button>
+                {requireRecallTyping && trimmedRecall.length === 0 && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => setShowAnswer(true)}
+                  >
+                    Draw a Blank &mdash; Reveal Answer
+                  </button>
+                )}
+              </>
             )}
           </div>
 
@@ -369,13 +428,31 @@ export function RefreshCallbackLab({
 
           {showAnswer && (
             <div className="stack">
-              <div className="callout callout-ok">
-                <strong>Answer:</strong> {activeCard.answer}
-              </div>
-
-              <div className="callout callout-warn">
-                <strong>Common Pitfall:</strong> {activeCard.pitfall}
-              </div>
+              {trimmedRecall.length > 0 ? (
+                <div className="crucible-grid">
+                  <div className="callout">
+                    <strong>Your Typed Recall</strong>
+                    <p style={{ margin: '6px 0 0', whiteSpace: 'pre-wrap' }}>{trimmedRecall}</p>
+                  </div>
+                  <div className="stack">
+                    <div className="callout callout-ok">
+                      <strong>Canonical Answer:</strong> {activeCard.answer}
+                    </div>
+                    <div className="callout callout-warn">
+                      <strong>Production Pitfall:</strong> {activeCard.pitfall}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div className="callout callout-ok">
+                    <strong>Canonical Answer:</strong> {activeCard.answer}
+                  </div>
+                  <div className="callout callout-warn">
+                    <strong>Production Pitfall:</strong> {activeCard.pitfall}
+                  </div>
+                </>
+              )}
 
               <div>
                 <strong>Rate Recall (SM-2 Schedule):</strong>

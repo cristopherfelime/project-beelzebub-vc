@@ -25,27 +25,31 @@ export const CHAOS_DRILLS: ChaosDrill[] = [
     options: [
       {
         id: 'a',
-        label: 'Kafka returns KAFKA_ADVERTISED_LISTENERS ("kafka:9092") inside metadata; host OS cannot resolve container hostname "kafka".',
+        label: 'Kafka 3.8 requires SASL_SSL encryption whenever broker ports are published to the Docker host.',
         explanation:
-          'Correct! Bootstrap hits 9092, receives broker metadata pointing to "kafka:9092", and subsequent partition leader connections fail on the host unless separate INTERNAL/EXTERNAL listeners are configured.',
+          'PLAINTEXT listeners work across published Docker ports once advertised addresses resolve on the host; TLS is not forced by port mapping.',
       },
       {
         id: 'b',
-        label: 'Kafka 3.8 requires TLS whenever ports are mapped to the host.',
-        explanation: 'Incorrect: PLAINTEXT works fine over mapped ports when advertised properly.',
+        label: 'Controller port 9093 must also be published so producers can fetch partition leader elections.',
+        explanation:
+          'KRaft controller port 9093 handles internal broker quorum metadata only; external producers communicate solely through client listeners.',
       },
       {
         id: 'c',
-        label: 'Controller listener port 9093 must also be published to the host.',
-        explanation: 'Incorrect: clients talk to broker client listeners, not the internal KRaft controller.',
+        label: 'Kafka advertises "kafka:9092" in Metadata responses, which host processes cannot resolve via DNS.',
+        explanation:
+          'Bootstrap hits 9092 and receives broker metadata pointing to "kafka:9092", so partition leader writes fail unless INTERNAL and EXTERNAL listeners are split.',
       },
       {
         id: 'd',
-        label: 'Topic auto-creation is disabled by default for localhost.',
-        explanation: 'Incorrect: this is a metadata routing failure, not a topic creation error.',
+        label: 'Docker Compose disables topic auto-creation whenever 0.0.0.0 is bound inside KAFKA_LISTENERS.',
+        explanation:
+          'Binding 0.0.0.0 only controls socket interfaces inside the container; topic creation settings are independent of listener bind addresses.',
       },
     ],
-    correctOptionId: 'a',
+    correctOptionId: 'c',
+    diagnosticKeywords: ['advertised', 'listener', 'dns', 'kafka', 'metadata'],
     rootCause:
       'Single listener configuration advertises the internal Docker DNS hostname "kafka:9092" to both containers and external host processes.',
     preventionRule:
@@ -69,27 +73,31 @@ if row_id == "550e8400-e29b-41d4-a716-446655440000":  # False!
     options: [
       {
         id: 'a',
-        label: 'PostgreSQL lacks native UUID indexing.',
-        explanation: 'Incorrect: Postgres natively stores and indexes 128-bit UUID columns.',
+        label: 'PostgreSQL returns raw 16-byte memoryviews for UUID columns unless cast with ::text in SQL.',
+        explanation:
+          'psycopg3 and asyncpg automatically adapt PostgreSQL UUID columns into Python uuid.UUID objects rather than leaving them as raw memoryview bytes.',
       },
       {
         id: 'b',
-        label: 'psycopg3 / asyncpg returns native Python uuid.UUID objects for PG UUID columns, whereas SQLite/in-memory mocks returned plain str.',
+        label: 'Real Postgres drivers decode UUID columns to uuid.UUID objects, while unit mocks returned str.',
         explanation:
-          'Correct! Mock fidelity drifted from the real Postgres driver type mapping, masking str(uuid) equality and JSON serialization bugs.',
+          'Mock fidelity drifted from the real Postgres driver type contract, masking both str-to-UUID equality returning False and json.dumps TypeError.',
       },
       {
         id: 'c',
-        label: 'fetchone()[0] returns bytes instead of string on Postgres.',
-        explanation: 'Incorrect: drivers decode UUID columns to uuid.UUID objects, not raw bytes.',
+        label: 'PostgreSQL stores UUIDs in uppercase hex, causing lowercase string comparisons in Python to fail.',
+        explanation:
+          'UUIDs are stored as 128-bit binary values in Postgres and formatted lowercase; the failure comes from comparing a uuid.UUID instance to a str.',
       },
       {
         id: 'd',
-        label: 'JSON requires uppercase hex UUIDs.',
-        explanation: 'Incorrect: standard json.dumps does not serialize uuid.UUID instances at all.',
+        label: 'Standard json.dumps serializes UUID instances only when Pydantic encoders are globally registered.',
+        explanation:
+          'While Pydantic encoders help serialize UUIDs, they do not explain why SQLite mocks passed the == str check while Postgres returned uuid.UUID.',
       },
     ],
     correctOptionId: 'b',
+    diagnosticKeywords: ['uuid', 'driver', 'mock', 'serialization', 'type'],
     rootCause:
       'Testing exclusively against permissive in-memory fakes hides driver-level type contracts (uuid.UUID, Decimal, timezone-aware datetime).',
     preventionRule:
@@ -112,27 +120,31 @@ if row_id == "550e8400-e29b-41d4-a716-446655440000":  # False!
     options: [
       {
         id: 'a',
-        label: 'json.loads should use utf-16 decoding.',
-        explanation: 'Incorrect: encoding changes will not fix malformed payloads or schema mismatches.',
+        label: 'Enabling auto-commit with a 1s interval skips corrupt offsets automatically after crash recovery.',
+        explanation:
+          'Background enable.auto.commit=True risks committing offsets for records that never finished writing to Postgres, silently losing valid data.',
       },
       {
         id: 'b',
-        label: 'Deserialization/validation errors are fatal instead of routed to a Dead-Letter Queue (DLQ), stalling partition consumption forever.',
+        label: 'Calling json.loads without strict UTF-16 fallback decoding corrupts multi-byte payloads in Python.',
         explanation:
-          'Correct! Uncaught per-record parse errors cause infinite rewind/redelivery of the exact same poison pill, blocking every healthy event behind it.',
+          'Kafka payloads are UTF-8 by convention; switching to UTF-16 cannot repair truncated JSON or Pydantic schema mismatches.',
       },
       {
         id: 'c',
-        label: 'enable.auto.commit=True should be turned on to skip errors.',
-        explanation: 'Incorrect: auto-commit silently loses healthy in-flight records during crashes.',
+        label: 'Multiple partitions cause concurrent consumers to race on offset 48,192 during group rebalance.',
+        explanation:
+          'A single partition is owned by at most one consumer per group at any time; the crash loop happens deterministically on one partition.',
       },
       {
         id: 'd',
-        label: 'Kafka partitions must be reduced to 1.',
-        explanation: 'Incorrect: 1 partition makes head-of-line blocking worse across the whole topic.',
+        label: 'Uncaught parse and validation errors halt the loop without DLQ routing, trapping offset 48,192.',
+        explanation:
+          'Non-retryable parse or schema errors before consumer.commit() trigger infinite rewind/redelivery unless caught and routed to a Dead-Letter Queue.',
       },
     ],
-    correctOptionId: 'b',
+    correctOptionId: 'd',
+    diagnosticKeywords: ['poison', 'dlq', 'dead-letter', 'offset', 'validation'],
     rootCause:
       'Non-retryable poison-pill payloads raise unhandled exceptions before offset advancement, trapping the consumer group in endless redelivery.',
     preventionRule:
@@ -144,7 +156,7 @@ if row_id == "550e8400-e29b-41d4-a716-446655440000":  # False!
     severity: 'important',
     title: 'C4: Deterministic uuid5 + ON CONFLICT DO NOTHING Starves Correction Reruns',
     symptom:
-      'A backfill script fixes an upstream rounding bug and replays yesterday’s Kafka events, but Postgres tables keep stale numbers while reporting 0 SQL errors.',
+      'A backfill script fixes an upstream rounding bug and replays yesterday\'s Kafka events, but Postgres tables keep stale numbers while reporting 0 SQL errors.',
     artifactTitle: 'sink_upsert.sql + id_gen.py',
     artifactCode: `event_id = uuid.uuid5(NAMESPACE_EVENT, f"{source}:{order_id}:{seq}")
 
@@ -156,27 +168,31 @@ ON CONFLICT (event_id) DO NOTHING;`,
     options: [
       {
         id: 'a',
-        label: 'uuid5 produces random UUIDs on every Python run.',
-        explanation: 'Incorrect: uuid5 is deterministic for identical inputs—which is why conflicts hit!',
+        label: 'Deterministic uuid5 keys collide on replay so ON CONFLICT DO NOTHING ignores corrected updates.',
+        explanation:
+          'Because uuid5 produces identical IDs for the same source/order/seq tuple, DO NOTHING silently discards the fixed amounts instead of updating.',
       },
       {
         id: 'b',
-        label: 'Deterministic event_id collides with existing rows and ON CONFLICT DO NOTHING silently drops corrected payload updates.',
+        label: 'PostgreSQL buffers ON CONFLICT DO NOTHING writes asynchronously until the next VACUUM cycle.',
         explanation:
-          'Correct! Deterministic IDs make replays collide cleanly, so DO NOTHING preserves stale values instead of updating or versioning them.',
+          'PostgreSQL evaluates conflict arbitration synchronously inside the INSERT transaction; ignored tuples are discarded immediately.',
       },
       {
         id: 'c',
-        label: 'PostgreSQL commits INSERT statements asynchronously after DO NOTHING.',
-        explanation: 'Incorrect: DO NOTHING synchronously ignores conflicting tuples.',
+        label: 'uuid.uuid5 embeds the current process timestamp, preventing primary key collisions during replays.',
+        explanation:
+          'uuid5 hashes a namespace and name with SHA-1 deterministically; uuid1/uuid7 embed timestamps, not uuid5.',
       },
       {
         id: 'd',
-        label: 'uuid5 cannot be indexed as a PRIMARY KEY.',
-        explanation: 'Incorrect: uuid5 returns a standard valid UUID.',
+        label: 'ON CONFLICT requires a UNIQUE constraint on amount_myr rather than event_id to refresh numeric rows.',
+        explanation:
+          'Conflict targets must identify the unique record key (event_id); refreshing values requires DO UPDATE SET ... rather than DO NOTHING.',
       },
     ],
-    correctOptionId: 'b',
+    correctOptionId: 'a',
+    diagnosticKeywords: ['uuid5', 'deterministic', 'conflict', 'do nothing', 'backfill'],
     rootCause:
       'Combining deterministic natural-key UUIDs with ON CONFLICT DO NOTHING makes schema/logic backfills indistinguishable from duplicate delivery.',
     preventionRule:
@@ -201,27 +217,31 @@ DB_URL = os.environ["DATABASE_URL"]`,
     options: [
       {
         id: 'a',
-        label: 'os.environ ignores uppercase variable names inside Linux containers.',
-        explanation: 'Incorrect: POSIX env vars are conventionally uppercase.',
+        label: 'Docker Compose strips credentials from postgresql:// connection strings unless quoted in YAML.',
+        explanation:
+          'Docker Compose passes environment string values verbatim to container PID 1 regardless of URL scheme.',
       },
       {
         id: 'b',
-        label: 'load_dotenv(override=True) overwrote container-injected process env vars with values from the bundled .env file.',
+        label: 'os.environ caches startup variables at import time before Docker injects runtime overrides.',
         explanation:
-          'Correct! override=True makes .env win over real runtime environment variables (the exact reverse of standard 12-factor precedence).',
+          'Container environment variables exist in the process environment before Python starts; load_dotenv explicitly mutated os.environ afterward.',
       },
       {
         id: 'c',
-        label: 'Docker Compose strips postgresql:// URL schemes.',
-        explanation: 'Incorrect: Docker Compose passes strings verbatim.',
+        label: 'load_dotenv(override=True) replaced runtime env vars with values from the bundled .env file.',
+        explanation:
+          'Passing override=True reverses standard 12-factor precedence so a stray .env inside the image overwrites orchestrated production settings.',
       },
       {
         id: 'd',
-        label: 'load_dotenv defaults to reading /etc/passwd.',
-        explanation: 'Incorrect: it searches for .env in the working tree.',
+        label: 'Python-dotenv reads /etc/environment by default inside Linux containers and ignores Compose keys.',
+        explanation:
+          'load_dotenv walks from the working directory upward looking for .env files, not /etc/environment.',
       },
     ],
-    correctOptionId: 'b',
+    correctOptionId: 'c',
+    diagnosticKeywords: ['dotenv', 'override', 'precedence', '.env', 'environment'],
     rootCause:
       'Calling load_dotenv(override=True) coupled with a .env leaked into the image overwrites runtime orchestrator configuration.',
     preventionRule:
@@ -243,27 +263,31 @@ DB_URL = os.environ["DATABASE_URL"]`,
     options: [
       {
         id: 'a',
-        label: 'groupByKey() shuffles every unaggregated record across the network and buffers the entire CompactBuffer for one key in executor RAM.',
+        label: 'mapValues(_.sum) breaks hash partitioning and triggers a second full-cluster shuffle stage.',
         explanation:
-          'Correct! Unlike reduceByKey(), groupByKey() performs zero map-side combining, forcing one partition/task to hold every value for a skewed key in memory.',
+          'mapValues preserves the Partitioner of the parent RDD and runs narrowly inside the existing stage without reshuffling.',
       },
       {
         id: 'b',
-        label: 'mapValues(_.sum) triggers a second full cluster shuffle.',
-        explanation: 'Incorrect: mapValues preserves partitioning and is a narrow transformation.',
+        label: 'groupByKey() skips map-side combining, shuffling raw values and buffering one key in heap RAM.',
+        explanation:
+          'Unlike reduceByKey(), groupByKey() sends every unaggregated value across the network into a single partition CompactBuffer for a hot key.',
       },
       {
         id: 'c',
-        label: 'Scala Long overflows at 2 billion during .sum.',
-        explanation: 'Incorrect: Long max is ~9e18 and numeric overflow does not throw Java heap OOM.',
+        label: 'Scala Long summation overflows JVM stack frames when a partition exceeds 100 million records.',
+        explanation:
+          'Iterating a collection for .sum uses constant stack space and Long handles up to 9e18; heap OOM occurs while materializing all values.',
       },
       {
         id: 'd',
-        label: 'Spark RDDs cannot run on >100 partitions.',
-        explanation: 'Incorrect: Spark routinely runs thousands of partitions.',
+        label: 'Spark AQE disables spill-to-disk for RDD pipelines whenever mapValues runs after a shuffle.',
+        explanation:
+          'Spark always attempts external shuffle/sorter spill, and AQE operates on DataFrame/Dataset SQL plans rather than low-level RDD transformations.',
       },
     ],
-    correctOptionId: 'a',
+    correctOptionId: 'b',
+    diagnosticKeywords: ['groupbykey', 'shuffle', 'skew', 'combiner', 'oom'],
     rootCause:
       'groupByKey() transfers 100% of raw values over the network before aggregation, turning skewed keys into single-executor memory bombs.',
     preventionRule:
@@ -288,27 +312,31 @@ DB_URL = os.environ["DATABASE_URL"]`,
     options: [
       {
         id: 'a',
-        label: 'S3KeySensor deletes pool quotas after 60 seconds.',
-        explanation: 'Incorrect: it checks object existence repeatedly.',
+        label: 'S3KeySensor deletes default pool concurrency quotas once poke_interval=60 lapses without data.',
+        explanation:
+          'Sensors do not modify pool configuration; they simply remain in the running state holding an existing pool and worker slot.',
       },
       {
         id: 'b',
-        label: 'mode="poke" holds a dedicated worker slot continuously while sleeping between polls, starving all other runnable tasks.',
+        label: 'Setting timeout=21600 blocks the Airflow Scheduler heartbeat loop from queueing other DAG runs.',
         explanation:
-          'Correct! Under mode="poke", a sensor occupies a worker process for hours doing almost nothing, creating pool starvation/deadlocks.',
+          'Task timeout applies only to the task instance duration and does not pause the Airflow Scheduler loop.',
       },
       {
         id: 'c',
-        label: 'timeout=21600 turns off the Airflow Scheduler heartbeat.',
-        explanation: 'Incorrect: task timeout only governs that task instance.',
+        label: 'Using the Jinja macro {{ ds }} serializes sensor tasks across workers to enforce date ordering.',
+        explanation:
+          '{{ ds }} renders the logical execution date string at runtime and imposes no cross-worker serialization lock.',
       },
       {
         id: 'd',
-        label: 'Jinja macro {{ ds }} prevents parallel execution.',
-        explanation: 'Incorrect: {{ ds }} is standard logical date templating.',
+        label: 'mode="poke" holds worker slots while sleeping for hours, starving other tasks from running.',
+        explanation:
+          'Under mode="poke", each waiting sensor occupies a full worker process and pool slot between polls until timeout, creating cluster deadlock.',
       },
     ],
-    correctOptionId: 'b',
+    correctOptionId: 'd',
+    diagnosticKeywords: ['poke', 'sensor', 'worker', 'slot', 'starvation'],
     rootCause:
       'Long-lived sensors configured with mode="poke" monopolize finite worker slots and pool concurrency.',
     preventionRule:
@@ -331,27 +359,31 @@ DB_URL = os.environ["DATABASE_URL"]`,
     options: [
       {
         id: 'a',
-        label: 'Dropping the primary key scattered events for the same row across multiple partitions, breaking per-key ordering across parallel consumers.',
+        label: 'Null keys scattered same-row events across partitions, breaking ordering across parallel consumers.',
         explanation:
-          'Correct! Kafka guarantees ordering ONLY within a single partition. Without PK hashing, lagging consumers overwrite newer state.',
+          'Kafka guarantees FIFO ordering only within a single partition; dropping the primary key lets lagging consumers overwrite newer state.',
       },
       {
         id: 'b',
-        label: 'Postgres WAL emits UPDATE events before INSERT events.',
-        explanation: 'Incorrect: Postgres WAL writes changes strictly in commit LSN order.',
+        label: 'Postgres logical WAL flushes UPDATE records asynchronously ahead of earlier INSERT commits.',
+        explanation:
+          'PostgreSQL writes and decodes logical WAL changes strictly in commit LSN sequence; ordering broke inside Kafka partitioning.',
       },
       {
         id: 'c',
-        label: 'Debezium drops timestamps when keys are null.',
-        explanation: 'Incorrect: source.lsn and ts_ms remain in the envelope value.',
+        label: 'Kafka Connect strips source.lsn and ts_ms envelope metadata whenever record keys are null.',
+        explanation:
+          'Key transforms modify only the message key, leaving payload metadata such as source.lsn and ts_ms intact inside the value envelope.',
       },
       {
         id: 'd',
-        label: 'Kafka Connect always compresses older events first.',
-        explanation: 'Incorrect: compression happens per batch inside a partition.',
+        label: 'Kafka broker compression batches reorder older messages behind newer ones within partition 0.',
+        explanation:
+          'Producer batch compression preserves sequence order within a partition; cross-partition skew caused out-of-order warehouse writes.',
       },
     ],
     correctOptionId: 'a',
+    diagnosticKeywords: ['null key', 'partition', 'ordering', 'round-robin', 'lsn'],
     rootCause:
       'Null keys route mutations for one primary key to different Kafka partitions, destroying causal order once multiple consumers read in parallel.',
     preventionRule:
@@ -373,31 +405,35 @@ torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 2.45 GiB`,
     options: [
       {
         id: 'a',
-        label: 'Python GIL bytecode duplication across CUDA cores.',
-        explanation: 'Incorrect: Python bytecode lives in host RAM, not GPU VRAM.',
+        label: 'AWQ permanently dequantizes 4-bit weights into full FP32 tensors in VRAM on the first forward pass.',
+        explanation:
+          'AWQ kernels dequantize weights on the fly inside GPU registers/shared memory without storing persistent FP32 weight copies.',
       },
       {
         id: 'b',
-        label: 'FP16 KV-cache tensors scaling linearly with (batch * seq_len * layers) plus activation buffers exceed the ~2.9 GB headroom.',
+        label: 'BPE tokenizer vocabularies and regex merge tables allocate ~2.5 GiB of pinned CUDA buffers.',
         explanation:
-          'Correct! Even after 4-bit weight quantization, large context windows x concurrency inflate the KV-cache plus CUDA workspace beyond 8 GB.',
+          'Tokenization executes on host CPU in tens of megabytes of RAM and never occupies gigabytes of GPU VRAM.',
       },
       {
         id: 'c',
-        label: 'Tokenizer vocabulary lookup tables require 3 GB VRAM.',
-        explanation: 'Incorrect: tokenizer vocab runs on CPU in a few MB.',
+        label: 'FP16 KV-cache scaling with (batch * seq_len) plus activations exceeds the ~2.9 GB VRAM headroom.',
+        explanation:
+          'Four concurrent 8,192-token FP16 KV caches plus CUDA workspace activations surpass the remaining 2.9 GB VRAM left after 5.2 GB weights.',
       },
       {
         id: 'd',
-        label: 'AWQ decompresses all weights back to FP32 permanently at inference.',
-        explanation: 'Incorrect: AWQ dequantizes kernels dynamically in SRAM/registers, not full FP32 VRAM copies.',
+        label: 'PyTorch duplicates Python GIL state across CUDA streams proportional to max_num_seqs.',
+        explanation:
+          'Python interpreter state and the GIL reside in host process memory rather than GPU device VRAM.',
       },
     ],
-    correctOptionId: 'b',
+    correctOptionId: 'c',
+    diagnosticKeywords: ['kv-cache', 'kv cache', 'context', 'concurrency', 'vram'],
     rootCause:
       'KV-cache memory scales linearly with context length and concurrent sequences, leaving insufficient headroom on an 8 GB GPU after 5.2 GB of static weights.',
     preventionRule:
-      'Cap max_model_len (e.g., 2048–4096), limit max_num_seqs=1–2, enable FP8/Q8_0 KV-cache quantization, or budget ~20% VRAM margin for activations + desktop compositor.',
+      'Cap max_model_len (e.g., 2048-4096), limit max_num_seqs=1-2, enable FP8/Q8_0 KV-cache quantization, or budget ~20% VRAM margin for activations + desktop compositor.',
   },
   {
     id: 'genai-pgvector-hnsw-2000-mrl',
@@ -417,29 +453,33 @@ emb_1024 = emb[:1024]             # Forgot L2 re-normalization!`,
     options: [
       {
         id: 'a',
-        label: 'pgvector HNSW on float32 vector(N) caps at 2,000 dims (halfvec supports up to 4,000), and MRL truncation requires L2 re-normalization before indexing/cosine search.',
+        label: 'pgvector HNSW supports up to 16,384 dims on float32 vector columns, but requires IVFFlat lists=100.',
         explanation:
-          'Correct! Truncating a unit vector breaks its L2 norm (!= 1.0), distorting distance calculations and ranking; pgvector HNSW limits float32 vector to 2,000 dims unless using halfvec.',
+          'pgvector caps float32 vector HNSW indexes at 2,000 dimensions (and IVFFlat is a separate index type, not a prerequisite for HNSW).',
       },
       {
         id: 'b',
-        label: 'pgvector supports HNSW up to 16,384 dimensions on float32 vector columns.',
-        explanation: 'Incorrect: pgvector float32 vector HNSW max is 2,000 dimensions.',
+        label: 'Matryoshka models pack primary semantic variance in trailing dimensions, so slice [-1024:] instead.',
+        explanation:
+          'MRL training front-loads coarse semantic information into leading prefix dimensions [:k], never the trailing tail.',
       },
       {
         id: 'c',
-        label: 'Matryoshka vectors must take the LAST 1024 dimensions, not the first.',
-        explanation: 'Incorrect: MRL concentrates coarse-to-fine information in the leading prefix dims.',
+        label: 'Cosine distance ignores magnitude completely, so unnormalized vectors never alter inner-product HNSW.',
+        explanation:
+          'Slicing changes relative norm scale across quantized HNSW graphs and breaks dot-product equivalence expected by unit-norm embeddings.',
       },
       {
         id: 'd',
-        label: 'Cosine distance in pgvector ignores vector magnitude completely so normalization never matters for inner product or quantized indexes.',
-        explanation: 'Incorrect: unnormalized prefixes break dot-product equivalence and model-expected unit norm assumptions.',
+        label: 'float32 HNSW caps at 2,000 dims (use halfvec <= 4,000), and MRL slices need L2 re-normalization.',
+        explanation:
+          'Truncating an MRL prefix leaves vector norms != 1.0 which skews similarity ranking; staying <= 2,000 dims (or using halfvec) fixes index creation.',
       },
     ],
-    correctOptionId: 'a',
+    correctOptionId: 'd',
+    diagnosticKeywords: ['2000', 'hnsw', 'halfvec', 'matryoshka', 'normalize'],
     rootCause:
-      'Exceeding pgvector’s 2,000-dim float32 HNSW cap and slicing Matryoshka prefixes without re-applying L2 unit normalization.',
+      'Exceeding pgvector\'s 2,000-dim float32 HNSW cap and slicing Matryoshka prefixes without re-applying L2 unit normalization.',
     preventionRule:
       'Slice leading MRL prefix (only on MRL-trained models), immediately L2-normalize (`v / np.linalg.norm(v)`), and stay <= 2,000 dims for `vector` (or use `halfvec` up to 4,000 dims).',
   },
@@ -461,27 +501,31 @@ train_df = labels_df.merge(features_df, on="user_id", how="inner")
     options: [
       {
         id: 'a',
-        label: 'Parquet compression alters floating point feature precision.',
-        explanation: 'Incorrect: Parquet preserves IEEE-754 precision.',
+        label: 'Parquet Snappy compression truncates float64 feature mantissas during offline batch training reads.',
+        explanation:
+          'Parquet compression is lossless and preserves exact IEEE-754 floating-point values across reads.',
       },
       {
         id: 'b',
-        label: 'Plain merge on user_id caused temporal feature leakage (joining future post-event feature rows onto past entity_df timestamps).',
+        label: 'Joining solely on user_id leaked future post-event feature rows onto historical training labels.',
         explanation:
-          'Correct! Without an AS-OF point-in-time join (`feature_ts <= event_timestamp`), the model peeks into post-incident state unavailable at inference time.',
+          'Without a point-in-time ASOF join (feature_ts <= event_ts), the model learns from post-incident state unavailable at live scoring time.',
       },
       {
         id: 'c',
-        label: 'Inner joins drop imbalanced positive samples.',
-        explanation: 'Incorrect: inner join drops missing keys, not temporal causality.',
+        label: 'Inner joins distort class priors by dropping negative user_id rows during imbalanced training.',
+        explanation:
+          'Missing keys change sample counts, whereas this 0.99-to-0.54 collapse stems from joining future feature timestamps.',
       },
       {
         id: 'd',
-        label: 'AUC cannot evaluate binary classification.',
-        explanation: 'Incorrect: ROC-AUC is specifically designed for binary classification.',
+        label: 'ROC-AUC becomes ill-conditioned on churn datasets unless calibrated with Platt scaling beforehand.',
+        explanation:
+          'ROC-AUC is rank-invariant to monotonic probability calibration; temporal target leakage caused the false 0.99 validation score.',
       },
     ],
     correctOptionId: 'b',
+    diagnosticKeywords: ['leakage', 'point-in-time', 'asof', 'timestamp', 'future'],
     rootCause:
       'Training dataset construction skipped AS-OF point-in-time joins, leaking future feature snapshots into historical decision timestamps.',
     preventionRule:
@@ -505,27 +549,31 @@ Overall Accuracy: 0.942   Weighted F1: 0.938   Macro F1: 0.700`,
     options: [
       {
         id: 'a',
-        label: 'Accuracy and Weighted F1 are dominated by the 5,700 majority rows, masking the 45-row minority failure.',
+        label: 'Overall Accuracy and Weighted F1 are dominated by 5,700 majority rows, hiding the 45-row failure.',
         explanation:
-          'Correct! Class imbalance (4,200 vs 45) makes aggregate accuracy look stellar even when critical rare classes fail catastrophically.',
+          'Severe class imbalance (5,700 vs 45) lets aggregate accuracy stay at 0.942 even while recall on the safety-critical minority class collapses to 0.13.',
       },
       {
         id: 'b',
-        label: 'Macro F1 penalizes models with >3 classes mathematically.',
-        explanation: 'Incorrect: Macro F1 simply averages per-class F1 equally—which is why it dropped to 0.700!',
+        label: 'Macro F1 mathematically penalizes multiclass problems whenever class counts exceed two categories.',
+        explanation:
+          'Macro F1 simply averages each class F1 unweighted; it dropped to 0.700 specifically because it exposed the 0.22 minority class F1.',
       },
       {
         id: 'c',
-        label: 'Manglish tokens cannot be tokenized by UTF-8 tokenizers.',
-        explanation: 'Incorrect: UTF-8 subword tokenizers handle English/Malay/Chinese code-switching, though domain fine-tuning/calibration is required.',
+        label: 'UTF-8 subword tokenizers strip Malay-English code-switched strings into unknown [UNK] tokens.',
+        explanation:
+          'Byte-level BPE/UTF-8 tokenizers encode arbitrary code-switched text without dropping tokens, though imbalanced training data starves rare intents.',
       },
       {
         id: 'd',
-        label: 'Support count 45 makes Recall mathematically capped at 0.22.',
-        explanation: 'Incorrect: Recall can reach 1.0 regardless of class size.',
+        label: 'Having only 45 positive support rows mathematically caps maximum possible Recall near 0.22.',
+        explanation:
+          'Recall is TP / (TP + FN) and can reach 1.0 for any non-zero support count regardless of how rare the class is.',
       },
     ],
     correctOptionId: 'a',
+    diagnosticKeywords: ['imbalance', 'macro', 'recall', 'minority', 'accuracy'],
     rootCause:
       'Evaluating imbalanced safety/routing models solely via aggregate accuracy or weighted F1 hides silent collapse on high-severity rare intents and code-switched Manglish phrasing.',
     preventionRule:
@@ -552,27 +600,31 @@ Overall Accuracy: 0.942   Weighted F1: 0.938   Macro F1: 0.700`,
     options: [
       {
         id: 'a',
-        label: 'String does not implement Sync.',
-        explanation: 'Incorrect: String implements both Send and Sync.',
+        label: 'String implements Send for ownership transfer but is !Sync for cross-thread closure borrows.',
+        explanation:
+          'String implements both Send and Sync; the compiler error is due to moving the same owned String value repeatedly across loop iterations.',
       },
       {
         id: 'b',
-        label: 'The `move` closure consumes `sink_prefix` by value on iteration 0, leaving it uninitialized for iteration 1+.',
+        label: 'enumerate() moves Copy index values out of the iterator on iteration 0, invalidating outer bindings.',
         explanation:
-          'Correct! A `move` closure captures owned values by move unless you clone (`Arc<str>` or `sink_prefix.clone()`) outside the closure before moving the clone.',
+          'idx is usize (Copy) and body is a distinct Vec<u8> per iteration; only sink_prefix is shared across iterations.',
       },
       {
         id: 'c',
-        label: 'enumerate() moves tuples out of Copy primitives.',
-        explanation: 'Incorrect: idx is usize (Copy); body is distinct per iteration.',
+        label: 'The move closure takes ownership of sink_prefix on iteration 0, leaving later iterations moved.',
+        explanation:
+          'Because a move closure consumes captured owned bindings on the first pass, you must clone sink_prefix (or Arc<str>) outside before moving the clone.',
       },
       {
         id: 'd',
-        label: 'format! frees its arguments after formatting.',
-        explanation: 'Incorrect: format! only borrows its arguments.',
+        label: 'format! macro consumes and drops non-Copy String arguments immediately after interpolation.',
+        explanation:
+          'format! only takes shared references (&Display) to its arguments; the `move ||` closure itself caused the ownership move.',
       },
     ],
-    correctOptionId: 'b',
+    correctOptionId: 'c',
+    diagnosticKeywords: ['move', 'closure', 'ownership', 'loop', 'clone'],
     rootCause:
       'Moving a single owned String into a closure constructed inside a loop attempts to move the same heap owner multiple times.',
     preventionRule:
@@ -584,7 +636,7 @@ Overall Accuracy: 0.942   Weighted F1: 0.938   Macro F1: 0.700`,
     severity: 'critical',
     title: 'Holding std::sync::MutexGuard Across `.await` Causes !Send Error / Deadlock',
     symptom:
-      'Tokio refuses to spawn an async task ("future cannot be sent between threads safely")—or on single-threaded runtime, all tasks deadlock when hitting the guarded section.',
+      'Tokio refuses to spawn an async task ("future cannot be sent between threads safely")--or on single-threaded runtime, all tasks deadlock when hitting the guarded section.',
     artifactTitle: 'cache_service.rs',
     artifactCode: `async fn refresh(state: Arc<std::sync::Mutex<State>>, key: &str) {
     let mut guard = state.lock().unwrap();
@@ -595,27 +647,31 @@ Overall Accuracy: 0.942   Weighted F1: 0.938   Macro F1: 0.700`,
     options: [
       {
         id: 'a',
-        label: 'MutexGuard is !Send (cannot resume on another worker thread) AND blocks the OS executor thread / risks self-deadlock while awaiting IO.',
+        label: 'Tokio automatically drops std::sync::MutexGuard at .await suspension points, risking data races.',
         explanation:
-          'Correct! If a task yields while holding an OS MutexGuard, another task scheduled on the same worker thread blocking on .lock() deadlocks the executor.',
+          'Drop runs only when a variable exits lexical scope, not at .await suspension points; keeping the guard alive across .await is the root bug.',
       },
       {
         id: 'b',
-        label: 'Tokio automatically unlocks std::sync::Mutex at every .await.',
-        explanation: 'Incorrect: Drop only runs when the guard leaves lexical scope, NOT across await suspension.',
+        label: 'Arc<std::sync::Mutex<T>> can never be locked inside async functions even in short local scopes.',
+        explanation:
+          'Short synchronous locks wrapped inside a `{ ... }` block that drops the guard BEFORE `.await` are idiomatic and completely valid.',
       },
       {
         id: 'c',
-        label: 'Arc<Mutex<T>> can never be mutated inside async functions.',
-        explanation: 'Incorrect: scoped locking before/after .await works completely fine.',
+        label: 'fetch_from_redis borrows &str across an async yield point, making the future non-static.',
+        explanation:
+          'While lifetime bounds matter for tokio::spawn, the !Send error and thread deadlock come from keeping MutexGuard live across .await.',
       },
       {
         id: 'd',
-        label: 'fetch_from_redis returns a raw pointer.',
-        explanation: 'Incorrect: the guard itself is the culprit.',
+        label: 'MutexGuard is !Send across threads and blocks OS worker threads, risking executor deadlock.',
+        explanation:
+          'A yielded task holds the OS mutex while another task scheduled on that same OS thread blocks waiting on .lock(), deadlocking the worker.',
       },
     ],
-    correctOptionId: 'a',
+    correctOptionId: 'd',
+    diagnosticKeywords: ['mutexguard', 'await', 'send', 'deadlock', 'lock'],
     rootCause:
       'A `std::sync::MutexGuard` remains live inside the generated async state machine across `.await`, violating `Send` and starving/deadlocking OS worker threads.',
     preventionRule:
@@ -627,7 +683,7 @@ Overall Accuracy: 0.942   Weighted F1: 0.938   Macro F1: 0.700`,
     severity: 'critical',
     title: 'Go Runtime Panic: All Goroutines Are Asleep - Deadlock!',
     symptom:
-      'CLI helper creates an unbuffered channel, sends a single startup job on the main goroutine, then starts the worker below—crashing immediately at line 3.',
+      'CLI helper creates an unbuffered channel, sends a single startup job on the main goroutine, then starts the worker below--crashing immediately at line 3.',
     artifactTitle: 'main.go',
     artifactCode: `func main() {
     jobs := make(chan string) // unbuffered!
@@ -639,27 +695,31 @@ Overall Accuracy: 0.942   Weighted F1: 0.938   Macro F1: 0.700`,
     options: [
       {
         id: 'a',
-        label: 'Strings cannot be sent over unbuffered channels in Go.',
-        explanation: 'Incorrect: any type can travel through unbuffered channels.',
+        label: 'Heap-allocated string headers cannot traverse unbuffered Go channels without explicit struct wrapping.',
+        explanation:
+          'Any Go value type, including string, sends cleanly over unbuffered channels when a concurrent receiver is running.',
       },
       {
         id: 'b',
-        label: 'An unbuffered channel send blocks until a concurrent receiver is actively reading from it, so `go worker(jobs)` on the next line never executes.',
+        label: 'Unbuffered channel sends block until a concurrent receiver reads, before go worker(jobs) launches.',
         explanation:
-          'Correct! Unbuffered channels perform synchronous handoffs; with no other goroutine alive yet, the Go scheduler detects every goroutine is asleep and panics.',
+          'Unbuffered channels require synchronous handoff; with main blocked on line 3 and no other goroutine alive yet, the runtime panics with deadlock.',
       },
       {
         id: 'c',
-        label: 'time.Sleep must precede channel creation.',
-        explanation: 'Incorrect: sleep duration does not wake a blocked unbuffered send.',
+        label: 'time.Sleep(time.Second) freezes the Go scheduler before main spawns the background worker goroutine.',
+        explanation:
+          'Execution never reaches time.Sleep; main blocks permanently on the unbuffered channel send on the line above go worker(jobs).',
       },
       {
         id: 'd',
-        label: 'worker must call make(chan string) internally.',
-        explanation: 'Incorrect: passing the channel into worker is idiomatic; ordering is the bug.',
+        label: 'Channels created inside main() are thread-local unless passed as pointers into worker goroutines.',
+        explanation:
+          'Go channels are reference types and safely shared across goroutines by value; launching the worker before sending fixes the deadlock.',
       },
     ],
     correctOptionId: 'b',
+    diagnosticKeywords: ['unbuffered', 'channel', 'deadlock', 'receiver', 'goroutine'],
     rootCause:
       'Sending onto an unbuffered channel synchronously blocks the sole active goroutine before the receiver goroutine has been spawned.',
     preventionRule:
@@ -691,27 +751,31 @@ Overall Accuracy: 0.942   Weighted F1: 0.938   Macro F1: 0.700`,
     options: [
       {
         id: 'a',
-        label: 'Slower goroutines block forever on `ch <-` with no `select { case <-ctx.Done(): }` escape and unbuffered capacity 0.',
+        label: 'Losing goroutines block forever on unbuffered ch <- with no select <-ctx.Done() escape branch.',
         explanation:
-          'Correct! Once `fetchFirst` returns after receiving 1 value or timing out, nobody reads `ch` again—leaving remaining senders parked in memory forever.',
+          'Once fetchFirst returns after the first response or timeout, nothing drains ch again, leaving all remaining senders parked in memory forever.',
       },
       {
         id: 'b',
-        label: 'Go garbage-collects blocked goroutines after 30 seconds.',
-        explanation: 'Incorrect: the Go runtime NEVER GCs a blocked goroutine whose channel might still be reachable or active.',
+        label: 'Go garbage collection reclaims blocked goroutines only after a 30-second scheduler sweep interval.',
+        explanation:
+          'The Go runtime never garbage-collects a goroutine blocked on a channel send; its stack remains live until the send completes or exits.',
       },
       {
         id: 'c',
-        label: 'Loop variable capture `u` leaks memory automatically.',
-        explanation: 'Incorrect: `u` was passed as parameter `target` (and Go 1.22+ gives per-iteration loop vars anyway).',
+        label: 'Passing loop variable u as parameter target retains the entire urls slice in heap memory forever.',
+        explanation:
+          'Passing u as a value parameter prevents loop-capture bugs and lets the urls slice be reclaimed once the function exits.',
       },
       {
         id: 'd',
-        label: 'select blocks forever when ctx is valid.',
-        explanation: 'Incorrect: select wakes as soon as ch or ctx.Done fires.',
+        label: 'The select statement disables ctx.Done() wakeup until at least one value arrives on unbuffered ch.',
+        explanation:
+          'select monitors all cases simultaneously and wakes immediately on whichever of ch or ctx.Done() becomes ready first.',
       },
     ],
     correctOptionId: 'a',
+    diagnosticKeywords: ['goroutine', 'leak', 'unbuffered', 'context', 'select'],
     rootCause:
       'Workers attempt an unguarded send into an unbuffered channel after the caller stopped reading due to early return or context cancellation.',
     preventionRule:
@@ -735,27 +799,31 @@ Overall Accuracy: 0.942   Weighted F1: 0.938   Macro F1: 0.700`,
     options: [
       {
         id: 'a',
-        label: 'Scala Int is not Serializable on the JVM.',
-        explanation: 'Incorrect: Int/Integer is trivially serializable.',
+        label: 'Scala Int primitives require Kryo registration when referenced inside Dataset filter lambdas.',
+        explanation:
+          'Primitive Int values are trivially Java-serializable without Kryo; the non-serializable JdbcAuditService sibling field caused the failure.',
       },
       {
         id: 'b',
-        label: 'Referencing a class field `this.threshold` inside the lambda captures the entire enclosing `EnrichJob` instance (including `auditClient`).',
+        label: 'Dataset.filter executes on the driver node unless EnrichJob extends java.io.Serializable.',
         explanation:
-          'Correct! JVM closures capture the outer `this` reference whenever any member field or method of the class is referenced inside the distributed lambda.',
+          'Dataset.filter transforms execute across distributed worker executors, which is why Spark attempts to serialize the task closure.',
       },
       {
         id: 'c',
-        label: 'Spark filter() requires classes to extend KryoSerializable.',
-        explanation: 'Incorrect: Java Serialization works without Kryo if no unserializable object is captured.',
+        label: 'Reading class field this.threshold inside the lambda captures the whole EnrichJob instance.',
+        explanation:
+          'JVM closures capture the enclosing outer `this` reference whenever any member field is referenced, dragging non-serializable auditClient along.',
       },
       {
         id: 'd',
-        label: 'Dataset.filter runs exclusively on the driver.',
-        explanation: 'Incorrect: Dataset transformations serialize closures out to distributed executors.',
+        label: 'Scala case-class Encoders automatically inspect and serialize every constructor parameter on run().',
+        explanation:
+          'Spark Encoders apply only to the Dataset row type Event, whereas Java closure serialization packages the lambda and its captured `this`.',
       },
     ],
-    correctOptionId: 'b',
+    correctOptionId: 'c',
+    diagnosticKeywords: ['closure', 'this', 'serializable', 'capture', 'field'],
     rootCause:
       'Distributed Spark closure referenced an instance field (`threshold`), implicitly pulling the whole non-serializable parent object `this` into the serialized task graph.',
     preventionRule:
@@ -778,27 +846,31 @@ OOMScoreAdjust=-500   # Lower than postgres (-200)!`,
     options: [
       {
         id: 'a',
-        label: 'MemoryHigh=200M throttles and reclaims aggressively without hard-capping, while OOMScoreAdjust=-500 makes the worker MORE protected than Postgres (-200).',
+        label: 'MemoryHigh=200M triggers SIGKILL immediately while negative OOMScoreAdjust prioritizes victim processes.',
         explanation:
-          'Correct! Lower OOMScoreAdjust (-1000..+1000) protects a process from the kernel OOM killer. Setting -500 on a worker and lacking MemoryMax causes severe cgroup throttling and protects the worker over the database.',
+          'MemoryMax= enforces a hard OOM kill limit rather than MemoryHigh=, and negative OOMScoreAdjust scores shield processes from the OOM killer.',
       },
       {
         id: 'b',
-        label: 'MemoryHigh=200M immediately SIGKILLs at 200 MB.',
-        explanation: 'Incorrect: MemoryMax enforces a hard cgroup OOM kill limit; MemoryHigh only throttles allocation.',
+        label: 'MemoryHigh throttles without hard-capping, while OOMScoreAdjust=-500 shields worker over Postgres.',
+        explanation:
+          'MemoryHigh triggers aggressive reclaim stalls without capping RSS, and lower OOMScoreAdjust (-500 vs -200) makes the kernel kill Postgres first.',
       },
       {
         id: 'c',
-        label: 'Higher positive OOMScoreAdjust makes a process immune to OOM.',
-        explanation: 'Incorrect: higher positive scores (+500..+1000) make a process the FIRST target to be killed.',
+        label: 'systemd disables cgroup v2 memory accounting unless MemoryAccounting=yes and MemoryMin= are both set.',
+        explanation:
+          'systemd enables MemoryAccounting implicitly whenever MemoryHigh or MemoryMax is configured in modern cgroup v2 unit files.',
       },
       {
         id: 'd',
-        label: 'systemd units ignore cgroup v2 memory controls.',
-        explanation: 'Incorrect: systemd natively enforces MemoryHigh and MemoryMax on cgroup v2.',
+        label: 'Higher positive OOMScoreAdjust protects database daemons by raising their kernel page-cache priority.',
+        explanation:
+          'Higher positive OOMScoreAdjust values (+500..+1000) instruct the Linux OOM killer to terminate those expendable processes first.',
       },
     ],
-    correctOptionId: 'a',
+    correctOptionId: 'b',
+    diagnosticKeywords: ['memoryhigh', 'memorymax', 'oomscoreadjust', 'cgroup', 'throttle'],
     rootCause:
       'Setting an overly tight `MemoryHigh` without `MemoryMax` triggers continuous reclaim throttling, and assigning a negative `OOMScoreAdjust` (-500) shields the worker relative to Postgres (-200).',
     preventionRule:

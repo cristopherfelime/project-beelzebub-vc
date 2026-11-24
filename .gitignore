@@ -4,10 +4,14 @@ dist/
 !.env.example
 .DS_Store
 exercises/python/.venv/
-exercises/python/.pytest_cache/
-exercises/python/__pycache__/
+.pytest_cache/
+__pycache__/
+*.py[cod]
 exercises/python/*.egg-info/
 exercises/rust/target/
 exercises/scala/target/
 exercises/scala/project/target/
 AGENTS/AGENTS_LOGS/
+exercises/*/.practice/
+exercises/*/*/.practice/
+incidents/*/work/

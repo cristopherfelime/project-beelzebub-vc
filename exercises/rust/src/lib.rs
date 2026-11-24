@@ -1,6 +1,7 @@
+pub mod traits_and_async;
+
 use std::collections::HashMap;
 use std::fmt;
-use std::sync::mpsc;
 use std::thread;
 
 /// Exercise 1a: Borrowing & Explicit Lifetimes.
@@ -97,79 +98,79 @@ pub fn aggregate_counts<'a>(keys: &'a [&'a str]) -> HashMap<&'a str, usize> {
     counts
 }
 
-/// Exercise 4: Thread Pool & `mpsc` Channel Fan-In.
-/// Computes sum of squares across `workers` OS threads and aggregates via `mpsc`.
-pub fn parallel_square_sum(inputs: &[i64], workers: usize) -> i64 {
-    // STUDY CHALLENGE: partition `inputs`, spawn worker threads, collect partial sums via mpsc.
+/// Typed worker execution error for `parallel_chunk_reduce` and `parallel_square_sum`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WorkerError {
+    Overflow,
+    WorkerPanicked(String),
+}
+
+impl fmt::Display for WorkerError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            WorkerError::Overflow => write!(f, "arithmetic overflow while reducing worker chunk"),
+            WorkerError::WorkerPanicked(msg) => write!(f, "worker thread panicked: {msg}"),
+        }
+    }
+}
+
+impl std::error::Error for WorkerError {}
+
+fn panic_payload_to_string(payload: Box<dyn std::any::Any + Send>) -> String {
+    if let Some(msg) = payload.downcast_ref::<&str>() {
+        (*msg).to_string()
+    } else if let Some(msg) = payload.downcast_ref::<String>() {
+        msg.clone()
+    } else {
+        "unknown panic payload".to_string()
+    }
+}
+
+/// Exercise 4a: Scoped Zero-Copy Chunk Reduction with Panic & Overflow Propagation.
+/// Borrows `&[i64]` directly across `std::thread::scope` without `.to_vec()` heap copies.
+pub fn parallel_chunk_reduce<F>(
+    inputs: &[i64],
+    workers: usize,
+    map_fn: F,
+) -> Result<i64, WorkerError>
+where
+    F: Fn(i64) -> Option<i64> + Sync,
+{
     if inputs.is_empty() {
-        return 0;
+        return Ok(0);
     }
     let worker_count = workers.max(1).min(inputs.len());
     let chunk_size = inputs.len().div_ceil(worker_count);
-    let (tx, rx) = mpsc::channel::<i64>();
-    let mut handles = Vec::with_capacity(worker_count);
+    let map_ref = &map_fn;
 
-    for chunk in inputs.chunks(chunk_size) {
-        let owned_chunk = chunk.to_vec();
-        let tx_worker = tx.clone();
-        handles.push(thread::spawn(move || {
-            let partial: i64 = owned_chunk.into_iter().map(|n| n * n).sum();
-            let _ = tx_worker.send(partial);
-        }));
-    }
-    drop(tx);
+    thread::scope(|s| {
+        let mut handles = Vec::with_capacity(worker_count);
+        for chunk in inputs.chunks(chunk_size) {
+            handles.push(s.spawn(move || -> Result<i64, WorkerError> {
+                let mut partial: i64 = 0;
+                for &val in chunk {
+                    let mapped = map_ref(val).ok_or(WorkerError::Overflow)?;
+                    partial = partial.checked_add(mapped).ok_or(WorkerError::Overflow)?;
+                }
+                Ok(partial)
+            }));
+        }
 
-    let total: i64 = rx.iter().sum();
-    for handle in handles {
-        let _ = handle.join();
-    }
-    total
+        let mut total: i64 = 0;
+        for handle in handles {
+            let chunk_result = handle
+                .join()
+                .map_err(|payload| WorkerError::WorkerPanicked(panic_payload_to_string(payload)))?;
+            total = total
+                .checked_add(chunk_result?)
+                .ok_or(WorkerError::Overflow)?;
+        }
+        Ok(total)
+    })
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_longest_non_empty_and_append_tag() {
-        assert_eq!(longest_non_empty("  alpha ", "beta-two"), Some("beta-two"));
-        assert_eq!(longest_non_empty("  ", "   "), None);
-
-        let mut log = String::from("tx-ok");
-        append_tag(&mut log, "de");
-        append_tag(&mut log, "   ");
-        assert_eq!(log, "tx-ok [de]");
-    }
-
-    #[test]
-    fn test_parse_ledger_line() {
-        assert_eq!(
-            parse_ledger_line("acct-7:2500"),
-            Ok(LedgerEvent {
-                account_id: "acct-7".to_string(),
-                amount_cents: 2500,
-            })
-        );
-        assert_eq!(parse_ledger_line("missing-colon"), Err(ParseEventError::InvalidFormat));
-        assert_eq!(parse_ledger_line(" :100"), Err(ParseEventError::EmptyAccount));
-        assert_eq!(parse_ledger_line("acct-1:-50"), Err(ParseEventError::InvalidAmount));
-        assert_eq!(parse_ledger_line("acct-1:abc"), Err(ParseEventError::InvalidAmount));
-    }
-
-    #[test]
-    fn test_aggregate_counts_zero_copy() {
-        let items = ["kafka", "postgres", "kafka", "rust", "kafka"];
-        let counts = aggregate_counts(&items);
-        assert_eq!(counts.get("kafka"), Some(&3));
-        assert_eq!(counts.get("postgres"), Some(&1));
-        assert_eq!(counts.get("rust"), Some(&1));
-    }
-
-    #[test]
-    fn test_parallel_square_sum() {
-        let nums = [1, 2, 3, 4, 5, 6];
-        assert_eq!(parallel_square_sum(&nums, 3), 91);
-        assert_eq!(parallel_square_sum(&[], 4), 0);
-        assert_eq!(parallel_square_sum(&[7], 0), 49);
-    }
+/// Exercise 4b: Scoped Zero-Copy Parallel Sum of Squares.
+pub fn parallel_square_sum(inputs: &[i64], workers: usize) -> Result<i64, WorkerError> {
+    // STUDY CHALLENGE: clear this body and implement using `std::thread::scope` (no `.to_vec()`).
+    parallel_chunk_reduce(inputs, workers, |n| n.checked_mul(n))
 }

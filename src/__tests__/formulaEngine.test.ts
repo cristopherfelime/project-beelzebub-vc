@@ -67,6 +67,42 @@ describe('formulaEngine all 9 interactive formula calculators', () => {
     expect(pruned.monthlyCostUsd).toBe(0);
     expect(pruned.creditRunwayMonths).toBeNull();
     expect(pruned.savingsPct).toBeGreaterThan(95);
+
+    const microUnder = calcBigQueryScanCost({
+      tableSizeTb: 2,
+      totalColumns: 20,
+      selectedColumns: 20,
+      selectStar: true,
+      partitionDaysTotal: 30,
+      partitionDaysQueried: 30,
+      partitionFilterApplied: false,
+      queriesPerMonth: 1,
+      creditBudgetUsd: 10,
+    });
+    expect(microUnder.billableTb).toBe(1);
+    expect(microUnder.monthlyCostUsd).toBe(6.25);
+    expect(microUnder.creditBudgetUsd).toBe(10);
+    expect(microUnder.budgetBurnPct).toBe(62.5);
+    expect(microUnder.burnPctOf300).toBe(2.08);
+    expect(microUnder.creditRunwayMonths).toBe(1.6);
+    expect(microUnder.creditRunwayDays).toBe(48);
+
+    const microOver = calcBigQueryScanCost({
+      tableSizeTb: 1,
+      totalColumns: 30,
+      selectedColumns: 30,
+      selectStar: true,
+      partitionDaysTotal: 365,
+      partitionDaysQueried: 7,
+      partitionFilterApplied: false,
+      queriesPerMonth: 5,
+      creditBudgetUsd: 10,
+    });
+    expect(microOver.monthlyCostUsd).toBe(25);
+    expect(microOver.creditBudgetUsd).toBe(10);
+    expect(microOver.budgetBurnPct).toBe(250);
+    expect(microOver.creditRunwayMonths).toBe(0.4);
+    expect(microOver.creditRunwayDays).toBe(12);
   });
 
   it('computes Transformer KV-Cache memory with GQA and FP8 quantization scaling', () => {
@@ -95,9 +131,20 @@ describe('formulaEngine all 9 interactive formula calculators', () => {
       kvDtypeBytes: 1,
     });
     expect(fp8DoubleBatch.totalKvGb).toBe(0.5);
+
+    const qwenGqa = calcKvCacheMemory({
+      layers: 28,
+      kvHeads: 4,
+      queryHeads: 28,
+      headDim: 128,
+      contextLength: 4096,
+      batchSize: 1,
+      kvDtypeBytes: 2,
+    });
+    expect(qwenGqa.gqaSavingsPct).toBeCloseTo(85.7, 1);
   });
 
-  it("computes Little's Law queue WIP and detects saturation instability", () => {
+  it("computes Little's Law queue WIP (exact M/M/c Erlang-C) and detects saturation instability", () => {
     const stable = calcLittlesLawQueue({
       arrivalRatePerSec: 100,
       serviceTimeMs: 50,
@@ -107,8 +154,25 @@ describe('formulaEngine all 9 interactive formula calculators', () => {
     expect(stable.totalCapacityPerSec).toBe(200);
     expect(stable.utilizationRho).toBe(0.5);
     expect(stable.isUnstable).toBe(false);
-    expect(stable.wipItemsL).toBe(10);
+    expect(stable.wipItemsL).toBeCloseTo(5.04, 2);
     expect(stable.lagGrowthPerSec).toBe(0);
+
+    const batched = calcLittlesLawQueue({
+      arrivalRatePerSec: 100,
+      serviceTimeMs: 50,
+      workerCount: 10,
+      microBatchSize: 20,
+    });
+    expect(batched.totalWaitMs).not.toBeNull();
+    expect(batched.wipItemsL).toBeCloseTo(100 * (batched.totalWaitMs! / 1000), 1);
+
+    const idle = calcLittlesLawQueue({
+      arrivalRatePerSec: 0,
+      serviceTimeMs: 50,
+      workerCount: 4,
+      microBatchSize: 16,
+    });
+    expect(idle.batchWaitMs).toBe(0);
 
     const overloaded = calcLittlesLawQueue({
       arrivalRatePerSec: 250,
@@ -166,6 +230,18 @@ describe('formulaEngine all 9 interactive formula calculators', () => {
     expect(rawGroup.stragglerSlowdownX).toBeGreaterThan(saltedReduce.stragglerSlowdownX);
     expect(rawGroup.maxPartitionMb).toBeGreaterThan(saltedReduce.maxPartitionMb);
     expect(['spill', 'oom']).toContain(rawGroup.oomRisk);
+
+    const fullSalt = calcSparkShuffleSkew({
+      datasetGb: 100,
+      partitions: 200,
+      skewFactor: 80,
+      combineMode: 'groupByKey',
+      saltBuckets: 200,
+      executorRamGb: 4,
+    });
+    expect(fullSalt.maxPartitionMb).toBeCloseTo(fullSalt.medianPartitionMb, 2);
+    expect(fullSalt.maxPartitionMb).toBeCloseTo((100 * 1024) / 200, 1);
+    expect(fullSalt.stragglerSlowdownX).toBe(1);
   });
 
   it('computes Reciprocal Rank Fusion rankings across dense and lexical weights', () => {
@@ -203,6 +279,31 @@ describe('formulaEngine all 9 interactive formula calculators', () => {
     expect(duckdbPq.bytesScannedGb).toBeLessThan(0.5);
     expect(['duckdb', 'polars-lazy']).toContain(parquetRun.recommendedEngine);
     expect(parquetRun.parquetSpeedupVsCsv).toBeGreaterThan(10);
+
+    const eagerCsvRun = calcStorageIoScan({
+      rawDatasetGb: 10,
+      format: 'csv',
+      totalColumns: 30,
+      selectedColumns: 3,
+      predicateSelectivityPct: 10,
+      availableRamGb: 8,
+      executionMode: 'eager',
+    });
+    expect(eagerCsvRun.executionMode).toBe('eager');
+    expect(eagerCsvRun.benchmarks.find((b) => b.engine === 'polars-lazy')!.willOom).toBe(true);
+    expect(eagerCsvRun.benchmarks.find((b) => b.engine === 'duckdb')!.willOom).toBe(true);
+
+    const extremeStreaming = calcStorageIoScan({
+      rawDatasetGb: 120,
+      format: 'csv',
+      totalColumns: 30,
+      selectedColumns: 30,
+      predicateSelectivityPct: 100,
+      availableRamGb: 2,
+      executionMode: 'streaming',
+    });
+    expect(extremeStreaming.benchmarks.find((b) => b.engine === 'polars-lazy')!.willOom).toBe(true);
+    expect(extremeStreaming.benchmarks.find((b) => b.engine === 'duckdb')!.willOom).toBe(true);
   });
 
   it('computes K8s QoS classes, Exit 137 OOMKilled, HPA scaling & GKE cost', () => {
@@ -264,6 +365,126 @@ describe('formulaEngine all 9 interactive formula calculators', () => {
       hoursPerDay: 8,
     });
     expect(bestEffort.qosClass).toBe('BestEffort');
+
+    const cpuMismatchBurstable = calcK8sPodSizing({
+      cpuRequestMillicores: 500,
+      cpuLimitMillicores: 1000,
+      memoryRequestMiB: 2048,
+      memoryLimitMiB: 2048,
+      peakAppMemoryMiB: 1024,
+      currentReplicas: 1,
+      minReplicas: 1,
+      maxReplicas: 2,
+      currentCpuUtilizationPct: 40,
+      targetCpuUtilizationPct: 70,
+      gkeTier: 'autopilot',
+      hoursPerDay: 8,
+    });
+    expect(cpuMismatchBurstable.qosClass).toBe('Burstable');
+
+    const cpuNoLimitBurstable = calcK8sPodSizing({
+      cpuRequestMillicores: 1000,
+      cpuLimitMillicores: 0,
+      memoryRequestMiB: 2048,
+      memoryLimitMiB: 2048,
+      peakAppMemoryMiB: 1024,
+      currentReplicas: 1,
+      minReplicas: 1,
+      maxReplicas: 2,
+      currentCpuUtilizationPct: 40,
+      targetCpuUtilizationPct: 70,
+      gkeTier: 'autopilot',
+      hoursPerDay: 8,
+    });
+    expect(cpuNoLimitBurstable.qosClass).toBe('Burstable');
+
+    const memMismatchBurstable = calcK8sPodSizing({
+      cpuRequestMillicores: 1000,
+      cpuLimitMillicores: 1000,
+      memoryRequestMiB: 1024,
+      memoryLimitMiB: 2048,
+      peakAppMemoryMiB: 1024,
+      currentReplicas: 1,
+      minReplicas: 1,
+      maxReplicas: 2,
+      currentCpuUtilizationPct: 40,
+      targetCpuUtilizationPct: 70,
+      gkeTier: 'autopilot',
+      hoursPerDay: 8,
+    });
+    expect(memMismatchBurstable.qosClass).toBe('Burstable');
+
+    const trueGuaranteed = calcK8sPodSizing({
+      cpuRequestMillicores: 1000,
+      cpuLimitMillicores: 1000,
+      memoryRequestMiB: 2048,
+      memoryLimitMiB: 2048,
+      peakAppMemoryMiB: 1024,
+      currentReplicas: 1,
+      minReplicas: 1,
+      maxReplicas: 2,
+      currentCpuUtilizationPct: 40,
+      targetCpuUtilizationPct: 70,
+      gkeTier: 'autopilot',
+      hoursPerDay: 8,
+    });
+    expect(trueGuaranteed.qosClass).toBe('Guaranteed');
+    expect(trueGuaranteed.hpaBlocked).toBe(false);
+
+    const zeroCpuReqBlocked = calcK8sPodSizing({
+      cpuRequestMillicores: 0,
+      cpuLimitMillicores: 0,
+      memoryRequestMiB: 1024,
+      memoryLimitMiB: 2048,
+      peakAppMemoryMiB: 512,
+      currentReplicas: 3,
+      minReplicas: 1,
+      maxReplicas: 10,
+      currentCpuUtilizationPct: 95,
+      targetCpuUtilizationPct: 50,
+      gkeTier: 'standard',
+      hoursPerDay: 8,
+    });
+    expect(zeroCpuReqBlocked.hpaBlocked).toBe(true);
+    expect(zeroCpuReqBlocked.desiredReplicas).toBe(3);
+
+    const defaultedFromLimit = calcK8sPodSizing({
+      cpuRequestMillicores: 0,
+      cpuLimitMillicores: 1000,
+      memoryRequestMiB: 1024,
+      memoryLimitMiB: 2048,
+      peakAppMemoryMiB: 512,
+      currentReplicas: 2,
+      minReplicas: 1,
+      maxReplicas: 10,
+      currentCpuUtilizationPct: 100,
+      targetCpuUtilizationPct: 50,
+      gkeTier: 'standard',
+      hoursPerDay: 8,
+    });
+    expect(defaultedFromLimit.hpaBlocked).toBe(false);
+    expect(defaultedFromLimit.desiredReplicas).toBe(4);
+    expect(defaultedFromLimit.effectiveCpuRequestMillicores).toBe(1000);
+    expect(defaultedFromLimit.effectiveMemoryRequestMiB).toBe(1024);
+
+    const defaultedBothGuaranteed = calcK8sPodSizing({
+      cpuRequestMillicores: 0,
+      cpuLimitMillicores: 1000,
+      memoryRequestMiB: 0,
+      memoryLimitMiB: 1024,
+      peakAppMemoryMiB: 512,
+      currentReplicas: 2,
+      minReplicas: 1,
+      maxReplicas: 10,
+      currentCpuUtilizationPct: 100,
+      targetCpuUtilizationPct: 50,
+      gkeTier: 'standard',
+      hoursPerDay: 8,
+    });
+    expect(defaultedBothGuaranteed.qosClass).toBe('Guaranteed');
+    expect(defaultedBothGuaranteed.effectiveCpuRequestMillicores).toBe(1000);
+    expect(defaultedBothGuaranteed.effectiveMemoryRequestMiB).toBe(1024);
+    expect(defaultedBothGuaranteed.hpaBlocked).toBe(false);
   });
 
   it('computes sharding rebalance ratios, leaderless quorum W+R>N, and RPO/RTO tiers', () => {

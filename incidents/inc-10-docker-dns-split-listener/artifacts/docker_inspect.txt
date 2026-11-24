@@ -1,0 +1,14 @@
+== Docker Compose Inspect & Container Socket Capture (2026-11-24T01:04:30Z) ==
+
+$ docker inspect --format '{{.Name}} User={{.Config.User}} Health={{.State.Health}} Env={{.Config.Env}}' prod-consumer-api-1
+/prod-consumer-api-1 User=root Health=<nil> Env=[APP_HOST=127.0.0.1 APP_PORT=8080 KAFKA_BOOTSTRAP=localhost:19092]
+
+$ docker exec prod-consumer-api-1 ss -tlnp
+State      Recv-Q Send-Q Local Address:Port   Peer Address:Port  Process
+LISTEN     0      128        127.0.0.1:8080        0.0.0.0:*     users:(("python",pid=1,fd=4))
+
+$ docker inspect --format '{{.Name}} Args={{.Args}} Health={{.State.Health}}' prod-redpanda-1
+/prod-redpanda-1 Args=[redpanda start ... --advertise-kafka-addr internal://localhost:19092,external://localhost:19092] Health=<nil>
+
+$ curl -i http://localhost:8080/healthz
+curl: (56) Recv failure: Connection reset by peer

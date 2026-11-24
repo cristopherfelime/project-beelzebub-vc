@@ -87,10 +87,13 @@ def test_retry_with_deadline_succeeds_before_timeout() -> None:
 
 
 def test_retry_with_deadline_stops_at_deadline_budget() -> None:
+    attempts = 0
     sleeps: list[float] = []
     now = 0.0
 
     async def always_fail() -> str:
+        nonlocal attempts
+        attempts += 1
         raise TimeoutError("down")
 
     async def fake_sleep(seconds: float) -> None:
@@ -110,4 +113,95 @@ def test_retry_with_deadline_stops_at_deadline_budget() -> None:
             )
         )
 
-    assert sleeps == [0.6, 0.4]
+    assert attempts == 2
+    assert sleeps == [0.6]
+
+
+def test_retry_with_deadline_pre_call_guard_blocks_overslept_attempt() -> None:
+    attempts = 0
+    now = 0.0
+
+    async def flaky_op() -> str:
+        nonlocal attempts
+        attempts += 1
+        raise ConnectionError("transient")
+
+    async def oversleep(_seconds: float) -> None:
+        nonlocal now
+        now = 1.5
+
+    with pytest.raises(ConnectionError):
+        asyncio.run(
+            retry_with_deadline(
+                flaky_op,
+                max_attempts=3,
+                base_delay_s=0.2,
+                deadline_s=1.0,
+                sleep_fn=oversleep,
+                clock_fn=lambda: now,
+            )
+        )
+
+    assert attempts == 1
+
+
+def test_retry_with_deadline_does_not_retry_non_retryable_exception() -> None:
+    attempts = 0
+    sleeps: list[float] = []
+
+    async def buggy_op() -> str:
+        nonlocal attempts
+        attempts += 1
+        raise ValueError("programming bug")
+
+    async def fake_sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+
+    with pytest.raises(ValueError, match="programming bug"):
+        asyncio.run(
+            retry_with_deadline(
+                buggy_op,
+                max_attempts=4,
+                base_delay_s=0.1,
+                deadline_s=5.0,
+                sleep_fn=fake_sleep,
+                clock_fn=lambda: 0.0,
+            )
+        )
+
+    assert attempts == 1
+    assert sleeps == []
+
+
+def test_retry_with_deadline_deterministic_jitter_fn() -> None:
+    attempts = 0
+    sleeps: list[float] = []
+    now = 0.0
+
+    async def flaky_op() -> str:
+        nonlocal attempts
+        attempts += 1
+        if attempts < 3:
+            raise TimeoutError("retry me")
+        return "recovered"
+
+    async def fake_sleep(seconds: float) -> None:
+        nonlocal now
+        sleeps.append(seconds)
+        now += seconds
+
+    result = asyncio.run(
+        retry_with_deadline(
+            flaky_op,
+            max_attempts=4,
+            base_delay_s=0.5,
+            deadline_s=5.0,
+            sleep_fn=fake_sleep,
+            clock_fn=lambda: now,
+            jitter_fn=lambda delay: delay * 0.5,
+        )
+    )
+
+    assert result == "recovered"
+    assert attempts == 3
+    assert sleeps == [0.25, 0.5]

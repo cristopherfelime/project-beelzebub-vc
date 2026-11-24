@@ -1,0 +1,11 @@
+{"source": "web", "order_ref": "ORD-2001", "seq": 1, "currency": "MYR", "amount": "0.10", "payload_version": 1, "event_ts": "2026-11-20T10:00:00Z"}
+{"source": "web", "order_ref": "ORD-2001", "seq": 2, "currency": "MYR", "amount": "0.20", "payload_version": 1, "event_ts": "2026-11-20T10:00:02Z"}
+{"source": "web", "order_ref": "ORD-2002", "seq": 1, "currency": "SGD", "amount": "340.00", "payload_version": 1, "event_ts": "2026-11-20T10:01:00Z"}
+{"source": "web", "order_ref": "ORD-2003", "seq": 1, "currency": "MYR", "amount": "15.
+CORRUPT_RAW_FRAME::missing-json-delimiter
+{"source": "web", "order_ref": "ORD-2004", "seq": 1, "currency": "MYR", "amount": 0.3, "payload_version": 1, "event_ts": "2026-11-20T10:02:00Z"}
+{"source": "web", "order_ref": "ORD-2005", "seq": 1, "currency": "MYR", "amount": "-9.99", "payload_version": 1, "event_ts": "2026-11-20T10:03:00Z"}
+{"source": "pos", "order_ref": "ORD-2006", "seq": "bad_int", "currency": "MYR", "amount": "55.00", "payload_version": 1, "event_ts": "2026-11-20T10:04:00Z"}
+{"source": "pos", "order_ref": "ORD-2007", "seq": 1, "amount": "72.25", "payload_version": 1, "event_ts": "2026-11-20T10:05:00Z"}
+{"source": "web", "order_ref": "ORD-2002", "seq": 1, "currency": "SGD", "amount": "355.00", "payload_version": 2, "event_ts": "2026-11-20T10:06:00Z"}
+{"source": "pos", "order_ref": "ORD-2008", "seq": 1, "currency": "MYR", "amount": "812.40", "payload_version": 1, "event_ts": "2026-11-20T10:07:00Z"}

@@ -1,0 +1,64 @@
+name: Deploy Cloud Run via Keyless WIF
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      # us-central1 is Cloud Run Tier-1 / Always Free eligible (2M requests, 360k vCPU-sec,
+      # 180k GiB-sec/mo). Tier-2 regions like asia-southeast1 carry no Always Free quota and ~1.4x pricing.
+      REGION: us-central1
+      SERVICE_NAME: beelzebub-ingest-api
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Authenticate to GCP using OIDC Workload Identity Federation
+        id: gcp-auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOYER_SERVICE_ACCOUNT }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Configure Docker auth for Artifact Registry
+        run: gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
+
+      - name: Build and push immutable container image
+        id: build_push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ vars.ARTIFACT_REGISTRY_IMAGE }}:${{ github.sha }}
+
+      - name: Deploy digest-pinned container image to Cloud Run
+        env:
+          IMAGE_REPO: ${{ vars.ARTIFACT_REGISTRY_IMAGE }}
+          IMAGE_DIGEST: ${{ steps.build_push.outputs.digest }}
+        run: |
+          # docker/build-push-action outputs.digest already includes the "sha256:" prefix.
+          if [[ ! "${IMAGE_DIGEST}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "ERROR: Invalid OCI image digest '${IMAGE_DIGEST}'. Expected sha256:<64-hex>." >&2
+            exit 1
+          fi
+
+          gcloud run deploy "${SERVICE_NAME}" \
+            --region "${REGION}" \
+            --image "${IMAGE_REPO}@${IMAGE_DIGEST}" \
+            --min-instances 0 \
+            --cpu-throttling \
+            --ingress all \
+            --no-allow-unauthenticated \
+            --quiet

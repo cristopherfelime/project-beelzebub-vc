@@ -17,21 +17,22 @@ Turn a realistic, noisy, imbalanced fintech fraud/churn dataset into a **100% of
 
 ---
 
-## Optional Workspace Scaffold
+## Standalone Offline Workspace Setup
 
-You may scaffold a clean Python hexagonal project with Asmodeus, or initialize a standalone repo:
-
-```bash
-asmodeus new cap-04-pit-gbdt --flavor python-hex
-```
-
-Or manual initialization:
+Initialize a standalone offline Python 3.12 repository with `git` and `uv`:
 
 ```bash
 mkdir -p ~/beelzebub-capstones/cap-04
 cd ~/beelzebub-capstones/cap-04
 git init -b main
+uv init --python 3.12
+uv add duckdb lightgbm scikit-learn onnxruntime skl2onnx
+uv add --dev pytest
 ```
+
+Starter leakage/TTL fixtures (~200 labeled rows with ~3% fraud, regional code-switched slice, cold-start users, plus future `feature_ts > event_ts` leak rows and `>24h` stale TTL rows) are bundled at `capstones/datasets/cap-04/fraud_labels.csv` and `capstones/datasets/cap-04/feature_history.csv`.
+
+*(Optional external tooling: if you separately have `asmodeus` installed, you may scaffold with `asmodeus new cap-04-pit-gbdt --flavor python-hex`.)*
 
 ---
 
@@ -96,8 +97,9 @@ cap-04/
    ```bash
    git tag -a v0.4.0 -m "capstone 4: pit pipeline, calibrated gbdt, onnx & lineage"
    ```
-4. Run the deterministic auditor:
+4. Run the deterministic auditor and Capstone verifier:
    ```bash
-   python3 capstones/tools/git_audit.py ~/beelzebub-capstones/cap-04 --json --require-tag --max-direct-main 2 > GIT_AUDIT.json
+   python3 capstones/tools/git_audit.py ~/beelzebub-capstones/cap-04 --json --require-tag --min-conventional-rate 0.90 --max-direct-main 2 > GIT_AUDIT.json
+   python3 capstones/tools/verify_capstone.py --capstone cap-04 --repo ~/beelzebub-capstones/cap-04 --json --out VERIFY_REPORT.json
    ```
 5. Pass `GIT_AUDIT.json` + [GRADER_PROMPT.md](./GRADER_PROMPT.md) to your AI Grader, produce `GRADE_REPORT.json`, and import it into **Beelzebub UI -> Capstone Hub**.

@@ -16,16 +16,9 @@ Alongside the code, you will demonstrate **professional solo Git discipline**:
 
 ---
 
-## 2. Optional Workspace Scaffold (`project-asmodeus-vc`)
+## 2. Standalone Offline Workspace Setup
 
-If you have `asmodeus` installed locally, scaffold a hexagonal Python project first:
-
-```bash
-asmodeus new cap-00-contract-validator --flavor python-hex --study-mode
-cd cap-00-contract-validator
-```
-
-Otherwise, initialize directly with `uv`:
+Initialize a standalone offline Python 3.12 repository with `git` and `uv`:
 
 ```bash
 mkdir cap-00-contract-validator && cd cap-00-contract-validator
@@ -35,7 +28,9 @@ uv add pydantic
 uv add --dev pytest mypy
 ```
 
-*(Optional team-style protected `main` hook practice: run `python3 capstones/tools/setup_team_sim.py --capstone cap-00 --out /tmp/beelzebub-sim-cap00 --teammates 1 --your-name "Jeremie" --your-email "jeremie@sim.local"` and build inside `workspace-you/`.)*
+Starter dirty fixtures (`UTF-8 BOM`, float precision traps, poison-pill truncated JSON, and duplicate keys) are bundled at `capstones/datasets/cap-00/orders_dirty.csv` and `capstones/datasets/cap-00/events_dirty.jsonl` inside `project-beelzebub-vc`.
+
+*(Optional external tooling: if you separately have `asmodeus` installed locally, you can scaffold with `asmodeus new cap-00-contract-validator --flavor python-hex --study-mode`. Optional team-style protected `main` hook practice: run `python3 capstones/tools/setup_team_sim.py --capstone cap-00 --out /tmp/beelzebub-sim-cap00 --teammates 1 --your-name "Jeremie" --your-email "jeremie@sim.local"` and build inside `workspace-you/`.)*
 
 ---
 
@@ -92,11 +87,13 @@ uv add --dev pytest mypy
 
 Ensure `.gitignore` ignores `.env`, `.env.*` (`!.env.example`), `.venv/`, `__pycache__/`, `.pytest_cache/`, `.mypy_cache/`, and `*.pyc`. Keep an example `.env.example` with non-secret placeholders only.
 
-Run the deterministic Beelzebub auditor from the `project-beelzebub-vc` root:
+Run the deterministic Beelzebub auditor and Capstone verifier from the `project-beelzebub-vc` root:
 
 ```bash
 python3 capstones/tools/git_audit.py /path/to/cap-00-contract-validator \
   --json --require-tag --max-direct-main 0 > GIT_AUDIT.json
+python3 capstones/tools/verify_capstone.py --capstone cap-00 \
+  --repo /path/to/cap-00-contract-validator --json --out VERIFY_REPORT.json
 ```
 
 Verify `"audit_passed": true`, `"conventional_commit_rate": 1.0`, `"direct_main_commits": 0`, and `"clean": true` under both `working_tree` and `hygiene`.

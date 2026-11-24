@@ -28,3 +28,84 @@ jobs:
 
       - name: Build production bundle
         run: npm run build
+
+      - name: Verify offline and pure-engine invariants
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const path = require("node:path");
+            for (const htmlFile of ["index.html", "dist/index.html"]) {
+              const html = fs
+                .readFileSync(htmlFile, "utf8")
+                .replace(/http:\/\/www\.w3\.org\/(?:2000\/svg|1999\/xlink)/g, "");
+              if (/https?:\/\//i.test(html)) {
+                throw new Error(`External URL found in ${htmlFile}`);
+              }
+            }
+            const css = fs.readFileSync("src/styles/theme.css", "utf8");
+            if (/@import\s+url\s*\(|https?:\/\//i.test(css)) {
+              throw new Error("External URL or @import found in src/styles/theme.css");
+            }
+            const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((d) =>
+              d.isDirectory() ? walk(path.join(dir, d.name)) : [path.join(dir, d.name)]
+            );
+            for (const file of [...walk("src/engines"), ...walk("src/state")]) {
+              const src = fs.readFileSync(file, "utf8");
+              if (/from\s+["\x27]react["\x27]|require\(["\x27]react["\x27]\)/.test(src)) {
+                throw new Error(`React import forbidden in pure module ${file}`);
+              }
+              if (/\b(?:fetch|XMLHttpRequest|WebSocket|sendBeacon)\s*\(/.test(src)) {
+                throw new Error(`Network call forbidden in pure module ${file}`);
+              }
+            }
+            if (!fs.existsSync("dist/sql-wasm.wasm")) {
+              throw new Error("Missing bundled dist/sql-wasm.wasm");
+            }
+          '
+
+  verify-python-offline:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup uv and Python 3.12
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Sync pinned Python exercises environment
+        working-directory: exercises/python
+        run: uv sync --frozen
+
+      - name: Run offline Python, SQL-DE, DSA, GenAI, Data-Platform, IaC, Capstone, Incident, and Cloud-Lab suites
+        run: |
+          exercises/python/.venv/bin/pytest -q \
+            exercises/python \
+            exercises/sql-de \
+            exercises/dsa \
+            exercises/genai \
+            exercises/data-platform \
+            exercises/iac \
+            capstones/tools/test_capstone_tools.py \
+            incidents/test_incidents.py \
+            cloud-labs/tools/test_cloud_audit.py
+
+  verify-go-rust:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Go 1.23
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+
+      - name: Test zero-dependency Go katas
+        working-directory: exercises/go
+        run: go test -race ./...
+
+      - name: Test zero-dependency Rust katas
+        run: cargo test --manifest-path exercises/rust/Cargo.toml

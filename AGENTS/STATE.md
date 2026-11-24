@@ -1,9 +1,190 @@
 # AGENTS/STATE.md — `project-beelzebub-vc` (`beelzebub-sandbox`)
 
 ## Current Bookmark
-- **Phase:** **Beelzebub v2 Wave 1 + Wave 2 + Wave 2.1 UI Polish Complete, Verified & Final Critique Recorded (`23 -> 29 -> 31 / 40 Good`, `0` P0)** — ready for Jeremie's manual `git commit` on `main` (1 non-blocking `P1` split-screen Focus Mode CSS specificity item + 3 `P2` polish items documented in optional post-commit backlog)
-- **Last Updated:** 2026-11-24T01:16:00+08:00
-- **Last Active Agent:** Jasmin (Gemini, main coordinator on Account #7)
+- **Phase:** **Beelzebub v3 — Release Ready (All 4 Perspectives Converged: `0 [P0]`, `0 [P1]`, `0 [P2]`)**
+- **Last Updated:** 2026-11-24T12:58:00+08:00
+- **Last Active Agent:** Jasmin (Gemini, coordinator on Account #3 `antigravity_antigravity_3`; convergence auditors on Accounts #4–#7)
+
+---
+
+## Phase 10 Final Micro-Polish & Full Convergence Milestone (2026-11-24T12:58 +08:00)
+
+Resolved the final `2 [P2]` findings + `4` rubric prose abbreviations reported by Round 5 Perspective 1 and achieved **`ZERO_ACTIONABLE_FINDINGS`** across all four audit perspectives (`0 [P0]`, `0 [P1]`, `0 [P2]`):
+
+1. **`cap-05` Hotfix Branch & Spoiler Hygiene (`act5.ts`, `capstones/cap-05/`):**
+   - Aligned branch references cleanly to `hotfix/canary-remediation` (removing all `hotfix/canary-probes-memory` drift outside the negative regression assertion in `capstones/tools/test_capstone_tools.py:901` and historical notes) across `src/curriculum/acts/act5.ts` (`ch-5-5` + `CAPSTONE_5.teammatePrompt`) and `capstones/cap-05/TEAMMATE_PROMPT.md` (`L44`, `L69`, `L93`).
+   - Removed residual semantic disclosure of planted canary faults (`readinessProbe` / memory ceiling / OOM) from `capstones/cap-05/GITHUB_MODE.md` (`L36-41`), `capstones/cap-05/GRADING_RUBRIC.json` (`L42`), and `capstones/cap-05/TEAMMATE_PROMPT.md` Incident Commander checklist (`L93-97`), keeping planted defect details strictly inside AI teammate/grader prompts.
+   - Aligned `git_audit.py` rubric descriptions with `--min-conventional-rate 0.90` across `capstones/cap-04/GRADING_RUBRIC.json:62`, `src/curriculum/acts/act4.ts:2986`, `capstones/cap-06/GRADING_RUBRIC.json:42`, and `src/curriculum/acts/act6.ts:2929`.
+
+2. **All-4-Perspective Convergence Sign-Off (`0 [P0]`, `0 [P1]`, `0 [P2]`):**
+   - **Perspective 1 (Learner UX, Study-Loop & Quickstart):** `ZERO_ACTIONABLE_FINDINGS` in Round 6 (`antigravity_antigravity_4`).
+   - **Perspective 2 (Staff Architect Technical Accuracy):** `ZERO_ACTIONABLE_FINDINGS` in Round 5 (`antigravity_antigravity_5`).
+   - **Perspective 3 (`$10/mo` FinOps & Security):** `ZERO_ACTIONABLE_FINDINGS` in Round 4 (`antigravity_antigravity_6`, untouched thereafter).
+   - **Perspective 4 (Hiring, Offline/Bundle, A11y/CSS, CI & Doc Parity):** `ZERO_ACTIONABLE_FINDINGS` in Round 5 (`antigravity_antigravity_7`).
+
+### Final Verification Evidence (2026-11-24T12:54–12:58 +08:00, `task-707` & Round 6 P1)
+- **`npm run typecheck` (`tsc --noEmit`):** Exit `0` (`0` errors).
+- **`npm test` (`vitest run`):** **`9/9` test files, `82/82` tests passed** in `939ms`.
+- **`npm run build` (`tsc --noEmit && vite build`):** **`77 modules transformed`**, built in `1.05s` -> `dist/assets/index-DV9vnZ-B.js` (**`120.48 kB`**, `120,478 B`, gzip `33.95 kB`), `ChapterReader-DMPqv2mf.js` (`91.79 kB`, `91,793 B`, `0` static `sandbox-labs-cloud` imports), `dist/sql-wasm.wasm` (**`688,280 B`**).
+- **`exercises/python/.venv/bin/pytest -q ...` (all 9 Python suites):** **`217 passed in 8.33s`**.
+- **Day-1 Quickstart & Arena Baseline (`task-646`, unchanged engine/kata/incident files since):** `kata.py reset all && kata.py test all --target solutions` (`111 passed in 0.54s`), `incidents/arena.py verify inc-03-kafka-poison-dlq --target reference_fix` (`4/4` `[PASS]`).
+- **Offline / Purity / A11y / Emoji / Clean-Tree Hygiene:** `0` non-SVG external URLs in `index.html`; `0` `react`/network calls in `src/engines/`/`src/state/`; `0` WAI-ARIA prohibited named containers across 145 labeled elements; `0` Unicode emojis across source and docs; `0` leftover `.practice/` or `work/` dirs. *(Manual git reminder for Jeremie: `capstones/tools/__pycache__/test_capstone_tools.cpython-312-pytest-9.2.0.pyc` was committed in an earlier commit and can be unindexed manually with `git rm --cached`.)*
+
+---
+
+## Phase 9 Polish Wave Milestone (2026-11-24T12:44 +08:00)
+
+Resolved all 7 remaining `[P2]` findings across Round 4 Perspectives 1, 2, and 4 (Round 4 Perspective 3 FinOps/Security already returned `ZERO_ACTIONABLE_FINDINGS`), added `mlopsEngine.test.ts` precision assertions, and aligned exact bundle metrics:
+
+1. **Learner UX & Capstone Parity (`act3.ts`, `act4.ts`, `act5.ts`, `act6.ts`, `cap-03..06`):**
+   - Synchronized `--min-conventional-rate` flags (`0.85` `cap-03`, `0.90` `cap-04`/`cap-06`) across `capstones/cap-03/{SPEC.md,GRADER_PROMPT.md,GRADING_RUBRIC.json}`, `capstones/cap-04/{SPEC.md,GRADER_PROMPT.md}`, `capstones/cap-06/{SPEC.md,GRADER_PROMPT.md}`, and `act3.ts`/`act4.ts`/`act6.ts` (`cap-06/SPEC.md` also uses `~/beelzebub-capstones/cap-06`).
+   - Redacted residual `hotfix/canary-probes-memory`, `128Mi`/`1Gi`/`Exit 137`, and `readinessProbe` spoilers in `capstones/cap-05/GITHUB_MODE.md` and `capstones/cap-05/GRADING_RUBRIC.json` (preserving diagnosis-first workflow).
+
+2. **Staff Technical Accuracy (`act1.ts`, `act4.ts`, `DataEngineeringLab.tsx`, `mlopsEngine.ts`, `mlopsEngine.test.ts`):**
+   - Replaced scalar subquery inside `DATE_SUB(...)` in `act1.ts` `ch-1-7` dbt incremental BigQuery example with `WHERE DATE(updated_at) >= DATE_SUB(CURRENT_DATE(), INTERVAL 3 DAY)`.
+   - Aligned `apply_cuped` variance estimator in `act4.ts` `ch-4-6` to sample variance `np.var(x_pre, ddof=1)` matching `np.cov(..., ddof=1)`.
+   - Extended `isDialectSpecificWarehouseSql` in `DataEngineeringLab.tsx` to catch `TIMESTAMP '...'` literals and `::type` casts without false positives.
+   - Derived `budgetConsumedIn1hPct`, `budgetConsumedIn6hPct`, and `hoursToExhaustBudget` from unrounded `rawBurnRate` in `mlopsEngine.ts` (avoiding rounding distortion and `null` exhaustion time on tiny non-zero error rates), covered by new `mlopsEngine.test.ts` assertions.
+
+3. **WAI-ARIA 1.2 & Docs Parity (`App.tsx`, docs):**
+   - Added `role="region"` and `tabIndex={0}` to `<pre id="export-preview" aria-labelledby="export-preview-label">` in `src/App.tsx` for WAI-ARIA 1.2 compliance and keyboard scrollability.
+   - Synced entry chunk metric to `120.48 kB` (`dist/assets/index-Dsupes_1.js`) across `README.md`, `PRODUCT.md`, `AGENTS/PROJECT_CONTEXT.md`, `AGENTS/STATE.md`, and `AGENTS/HANDOFF.md`.
+
+### Post-Phase-9 Verification Evidence (2026-11-24T12:43 +08:00, `task-646`)
+- **`npm run typecheck` (`tsc --noEmit`):** Exit `0` (`0` errors).
+- **`npm test` (`vitest run`):** **`9/9` test files, `82/82` tests passed** in `953ms`.
+- **`npm run build` (`tsc --noEmit && vite build`):** **`77 modules transformed`**, built in `1.10s` -> `dist/assets/index-Dsupes_1.js` (**`120.48 kB`**, `120,478 B`, gzip `33.94 kB`), `ChapterReader-CWDfZtSm.js` (`91.79 kB`, `91,793 B`, `0` static `sandbox-labs-cloud` imports), `dist/sql-wasm.wasm` (**`688,280 B`**).
+- **`exercises/python/.venv/bin/pytest -q ...` (all 9 Python suites):** **`217 passed in 8.33s`**.
+- **Day-1 Quickstart Smoke Test:** `exercises/kata.py reset all && exercises/kata.py test all --target solutions` -> **`111 passed in 0.54s`** (`[OPTIONAL-MISSING]` notice for `go`/`rust`/`scala`), `.practice/` cleaned.
+- **Incident Arena & Shell Checks:** `python3 incidents/arena.py verify inc-03-kafka-poison-dlq --target reference_fix` (`4/4` `[PASS]`); `bash -n cloud-labs/tools/teardown_lab.sh cloud-labs/lab-05-ephemeral-burst/dataproc/submit_batch.sh` (exit `0`).
+- **Offline / Purity / Emoji / Workspace Hygiene:** `0` non-SVG external URLs in `index.html`, `0` `react`/network calls in `src/engines/`/`src/state/`, `0` Unicode emojis across `src/` and all 15 checked docs, `0` leftover `.practice/` or `work/` dirs.
+
+---
+
+## Phase 8 Round 3 Remediation Milestone (2026-11-24T12:22 +08:00)
+
+Resolved all 14 actionable Round 3 findings (`0 [P0]`, `2 [P1]`, `12 [P2]`) inline, added regression assertions, and synced governance & cloud-lab docs:
+
+1. **Capstone Mode C, Scaffolding & Lab Security (`act4.ts`, `act5.ts`, `actIndex.ts`, `CapstoneHub.tsx`, `cloud-labs/`):**
+   - Pointed `CAPSTONE_4.cloudLabMode.labPath` and `teardownCmd` to `cloud-labs/lab-05-ephemeral-burst/vertex-kfp` (fixing uninitialized `gke/main.tf` `terraform destroy` crash), reordered `asmodeusScaffoldCmd` (`git init -b main && uv init ... --vcs none`), and redacted residual `hotfix/canary-probes-memory` / probe-OOM spoilers in `CAPSTONE_5`.
+   - Added per-capstone `--min-conventional-rate` (`0.85` `cap-03`, `0.90` `cap-04`/`cap-06`) in `CapstoneHub.tsx` `buildGitAuditCommand`.
+   - Removed invalid `--audiences` from developer `authorized_user` `gcloud auth print-identity-token` examples in `cloud-labs/lab-03-ml-serving/README.md`, fixed multi-region Check 07 `token_status` persistence in `cloud_audit.py`, converted `teardown_lab.sh` to a two-pass canonical pre-flight check before any `terraform destroy`, and added regressions in `test_cloud_audit.py`.
+
+2. **SQL Crucible Dialects, Burn-Rate Boundary, Crucible UX & WAI-ARIA 1.2 (`DataEngineeringLab.tsx`, `mlopsEngine.ts`, `InterviewCrucibleModal.tsx`, `GitCloudLab.tsx`, `ChapterReader.tsx`, `VisualDiagrams.tsx`):**
+   - Extended `isDialectSpecificWarehouseSql` and decoupled Dialect Note display so Challenge 2 (`sql-gaps-islands`) Postgres/DuckDB SQL completes cleanly without silent SQLite coercion failure.
+   - Switched `evaluateDriftAndBurnRate` comparisons to `rawBurnRate + 1e-9` (preventing rounding misses on non-12h-multiple windows like `100h`, tested in `mlopsEngine.test.ts`).
+   - Kept unflipped flashcards readable after Sprint submit (`isRevealed || sprintLocked`), disabled expired/graded timer buttons in `InterviewCrucibleModal.tsx`, and added valid ARIA roles (`role="progressbar"`, `role="region"`, `role="group"`) across all 4 `aria-label` containers.
+
+3. **Governance & Repo Hygiene (`CLAUDE.md`, `cloud-labs/bootstrap/README.md`, `.gitignore`, `AGENTS/HANDOFF.md`):**
+   - Synced `CLAUDE.md` to v3 two-tier offline/`cloud-labs/` boundaries, `AGENTS/AGENTS_LOGS/`, and the full 9-suite `pytest` gate; aligned `cloud-labs/bootstrap/README.md` with `tag_state = "ANY"` AR deletion + zero soft-delete GCS; generalized `.gitignore` to `__pycache__/`, `*.py[cod]`, `.pytest_cache/`.
+
+### Post-Phase-8 Verification Evidence (2026-11-24T12:20 +08:00, `task-563`)
+- **`npm run typecheck` (`tsc --noEmit`):** Exit `0` (`0` errors).
+- **`npm test` (`vitest run`):** **`9/9` test files, `82/82` tests passed** in `1.04s`.
+- **`npm run build` (`tsc --noEmit && vite build`):** **`77 modules transformed`**, built in `1.18s` -> `dist/assets/index-BhwpjilS.js` (**`120.45 kB`**, `120,453 B`, gzip `33.93 kB`), `ChapterReader-DGgSa4e9.js` (`91.79 kB`, `0` static `sandbox-labs-cloud` imports), `dist/sql-wasm.wasm` (**`688,280 B`**).
+- **`exercises/python/.venv/bin/pytest -q ...` (all 9 Python suites):** **`217 passed in 8.88s`**.
+- **Day-1 Quickstart Smoke Test:** `exercises/kata.py reset all && exercises/kata.py test all --target solutions` -> **`111 passed in 0.43s`** (`[OPTIONAL-MISSING]` notice for `go`/`rust`/`scala`), `.practice/` cleaned.
+- **Incident Arena & Shell Checks:** `python3 incidents/arena.py verify inc-03-kafka-poison-dlq --target reference_fix` (`4/4` `[PASS]`); `bash -n cloud-labs/tools/teardown_lab.sh cloud-labs/lab-05-ephemeral-burst/dataproc/submit_batch.sh` (exit `0`).
+- **Offline / Purity / Emoji / Workspace Hygiene:** `0` external URLs, `0` `react`/network calls in `src/engines/`/`src/state/`, `0` Unicode emojis across all code and docs (`CLAUDE.md` & `bootstrap/README.md` included), `0` leftover `.practice/` or `work/` dirs.
+
+---
+
+## Phase 7 Round 2 Remediation Milestone (2026-11-24T11:51 +08:00)
+
+Resolved all 23 actionable Round 2 findings (`4 [P0]`, `8 [P1]`, `11 [P2]`) across workers `7A`–`7C`, added Vitest & pytest regression assertions, and synced all docs cleanly:
+
+1. **FinOps, Live Cloud Audit, IaC & Capstones (`7A`):**
+   - `cloud-labs/tools/cloud_audit.py`: switched Check 10 to `--location=all`, added Check 08 Knative v1 `scalingMode`/`manualInstanceCount` inspection + `--scaling=auto`, removed broad Check 07 HTTP 403 `aiplatform.googleapis.com` substring swallowing, and added Check 01 zonal VM extraction for regional disks.
+   - `cloud-labs/tools/teardown_lab.sh`: canonicalized `LAB_DIR` and every `TF_DIR` via `pwd -P` to block `cloud-labs` or `cloud-labs/bootstrap/.` from touching `bootstrap/`.
+   - `cloud-labs/lab-03-ml-serving/{deploy-canary.yml,README.md}`: replaced unsupported `describe --filter` with JSON parsing and preserved concrete pinned `stable` tags across failed canary rollbacks.
+   - `cloud-labs/lab-04-genai-eval/{run_bounded_eval.py,README.md}`: gated `thinkingConfig` to `gemini-2.5-*` models and migrated default `--embedding-model` to `gemini-embedding-001` (`ALLOWED_EMBEDDING_MODELS` allowlist).
+   - `cloud-labs/lab-05-ephemeral-burst/gke/main.tf`: granted `roles/container.defaultNodeServiceAccount` + `roles/artifactregistry.reader` to GKE Autopilot node SA.
+   - `exercises/iac/test_iac_offline.py` & `capstones/`: hardened strict multi-provider CEL WIF clauses, scoped multi-stage Dockerfile `USER` checks strictly after the last `FROM`, checked Cloud Run service-level `minScale`/`manualInstanceCount`, and redacted `cap-02/GRADING_RUBRIC.json` spoilers.
+
+2. **Bundle Split, Pure Engines, Visualizers, Labs & A11y (`7B` + Coordinator Step 1):**
+   - Pinned `ArchNodeGraphics.tsx` to `app-core` in `vite.config.ts` (`ChapterReader-2g90myF2.js` now has `0` static imports of `sandbox-labs-cloud`).
+   - Fixed Challenge 6 (`sql-asof-pit-ttl`) in `sqlCrucibleEngine.ts` so `sqliteReferenceSql` passes `evaluateSqlAttempt` (`8/8` both flavors tested in `assessmentAndCrucible.test.ts`).
+   - Hardened `mlopsEngine.ts` `buildStructuredChunks` (prose-only overlap tails -> `0` broken blocks across `overlapTokens=0..60` on multi-block Markdown docs) and exposed `pageThresholdX` / `ticketThresholdX` (wired dynamically into `MlOpsGenAiLab.tsx` Tab 5).
+   - Exposed `effectiveCpuRequestMillicores` / `effectiveMemoryRequestMiB` in `formulaEngine.ts` + `K8sPodSizingVisualizer`, separated DuckDB `.fetchall()` vs Polars `.collect()` explanations in `StorageIoScanVisualizer`, replaced `make sql-crucible` in `DataEngineeringLab.tsx`, and converted sidebar Workspace Mode (`App.tsx`) + `Full Scroll` stepper (`ChapterReader.tsx`) cleanly to `role="group"` / `aria-pressed`.
+
+3. **Curriculum Capstone UX & Full Doc Parity (`7C` + Coordinator Step 3):**
+   - Updated `CAPSTONE_3`/`CAPSTONE_6` `localSimCommand` (`git -C ... init -b main` preserving unborn `main`), redacted `CAPSTONE_2` & `CAPSTONE_5` spoilers in `act2.ts`/`act5.ts`, synced `actIndex.ts` 1:1 (`gemini-embedding-001` guardrail included), and fixed doc parity across `README.md`, `PRODUCT.md`, `AGENTS/PROJECT_CONTEXT.md`, `AGENTS/STATE.md`, `capstones/README.md`, `cloud-labs/README.md`, and `exercises/README.md`.
+
+### Post-Phase-7 Verification Evidence (2026-11-24T11:50 +08:00, `task-433`)
+- **`npm run typecheck` (`tsc --noEmit`):** Exit `0` (`0` errors).
+- **`npm test` (`vitest run`):** **`9/9` test files, `82/82` tests passed** in `2.25s`.
+- **`npm run build` (`tsc --noEmit && vite build`):** **`77 modules transformed`**, built in `2.96s` -> `dist/assets/index-BjetZhOn.js` (**`120.42 kB`**, `120,420 B`, gzip `33.94 kB`), `ChapterReader-2g90myF2.js` (`91.75 kB`, `0` static `sandbox-labs-cloud` imports), `dist/sql-wasm.wasm` (**`688,280 B`**).
+- **`exercises/python/.venv/bin/pytest -q ...` (all 9 Python suites):** **`217 passed in 19.29s`**.
+- **Day-1 Quickstart Smoke Test:** `exercises/kata.py reset all && exercises/kata.py test all --target solutions` -> **`111 passed in 1.35s`** (`[OPTIONAL-MISSING]` notice for `go`/`rust`/`scala`), `.practice/` cleaned.
+- **Incident Arena & Shell Checks:** `python3 incidents/arena.py verify inc-03-kafka-poison-dlq --target reference_fix` (`4/4` `[PASS]`); `bash -n cloud-labs/tools/teardown_lab.sh cloud-labs/lab-05-ephemeral-burst/dataproc/submit_batch.sh` (exit `0`).
+- **Offline / Purity / Emoji / Workspace Hygiene:** `0` external URLs, `0` `react`/network calls in `src/engines/`/`src/state/`, `0` Unicode emojis across all code and docs, `0` leftover `.practice/` or `work/` dirs.
+
+---
+
+## Beelzebub v3 & Phase 6 Remediation Milestone (2026-11-24T10:45 +08:00)
+
+Implemented all 3 Beelzebub v3 waves and completed full **Phase 6 Remediation (`6A`–`6D`) + Step 2 Tests/CI + Step 3 Docs** resolving every `[P0]`, `[P1]`, and actionable `[P2]` finding from Round 1's 4-perspective audit:
+
+1. **Tier-2 Optional Live GCP Cloud Labs (`cloud-labs/`) & Hardened FinOps/Security (`6A`):**
+   - Built `cloud-labs/` (`bootstrap/` `$10/mo` GDP `EXCLUDE_ALL_CREDITS` budget, zero-soft-delete GCS, AR `ANY` `DELETE` policy, WIF; `lab-01-lakehouse-bq`..`lab-05-ephemeral-burst`; `tools/cloud_audit.py` + `tools/teardown_lab.sh`).
+   - Hardened `cloud_audit.py` (Check 01 stopped-VM attached disks, Check 07 Vertex AI REST `/featurestores` & `/featureOnlineStores`, Check 08 Cloud Run v2 `scaling` & non-US regions, Check 10/11 AR `450 MiB` & GCS `4.5 GiB` global caps + non-`STANDARD`, Check 12 `state!=DESTROYED`, location-aware dedupe) and `lab-03` `--to-tags "stable=100"` rollback + `lab-04` `thinkingBudget: 0`.
+   - Fixed `exercises/iac/` (`PRACTICE_DIR` isolation, `BEELZEBUB_TARGET=practice|solutions`, strict CEL WIF & `cpu_idle` checks, GitHub Actions `env:` hardening), `incidents/arena.py` (`_resolve_python()` preferring `.venv`), `inc-07-iac-wif-drift`..`inc-10-docker-dns-split-listener` (10 total incidents, spoiler-free `PAGER_ALERT.md` / `HINTS.md`), and `capstones/tools/` (`setup_team_sim.py` `-m` merge & lowercase hook, `git_audit.py` annotated tags / `working-tree-clean` / `main`-reachable reverts / unquoted secrets, `verify_capstone.py` `.venv` fallback + `cap-07` static-key/IAM/`USER`/HPA/ingress checks).
+
+2. **Pure Engines, Browser WASM SQLite & Polyglot Exercise Packs (`6B`):**
+   - Installed `sql.js@1.17.0` (`public/sql-wasm.wasm` `688,280 B`) + `src/utils/browserSqlRunner.ts` (Vite `BASE_URL` + Node `import.meta.url`, quote-aware DDL guard) and fixed `sqlCrucibleEngine.ts` `sql-retention-cohort` (`cohort_sizes` CTE, `e.event_ts >= c.signup_ts`) + `MATERIALIZED` CTE support.
+   - Overhauled `formulaEngine.ts` (mass-conserving Spark salting, exact Erlang-C Little's Law `L = lambda * W`, K8s `hpaBlocked` + limit-defaulting, Qwen/Llama `queryHeads`, continuous sharding RTO), `mlopsEngine.ts` (`evaluateAbExperiment` continuous MDE + `cupedStatisticallySignificant`, dynamically scaled `evaluateDriftAndBurnRate`, explicit-syntax `evaluateRagPipelineSandbox`), `gcpEngine.ts` (strict WIF CEL parser rejecting `||`/`!=`/`.matches`), `interviewEngine.ts` (`ROLE_TRACKS` 1:1 synced + `inc-07..10` + capped recommendations), and `progressStore.ts` (`validateCloudAuditJson` consistency + prototype-key guards).
+   - Built `exercises/genai/` (12 katas), `exercises/data-platform/` (9 katas), `exercises/sql-de/polars_duckdb/`, runnable DuckDB `dbt_mini_project/`, mock `pyspark_katas.py`, and fixed compiled overlay practice targets in `exercises/kata.py` + `Makefile`.
+
+3. **Curriculum Depth, Code Splitting, Crucible UI & A11y (`6C` & `6D`):**
+   - Expanded curriculum to **8 Acts / 52 Chapters** (`+ ch-1-8, ch-4-7, ch-5-7, ch-7-6`), **260 quiz questions** (`65/65/65/65`), **52 Chaos Drills**, **164 Flashcards**, and accurate technical/API details (`engine="streaming"`, `zipmap=False`, ZeRO-1/2/3 math, `pass^k`, `CASE WHEN` TTL); synced slim `src/curriculum/actIndex.ts` and `vite.config.ts` `manualChunks` (`120.51 kB` entry chunk).
+   - Upgraded `App.tsx`, `RoadmapView.tsx`, `ChapterReader.tsx`, `CapstoneHub.tsx`, `InterviewCrucibleModal.tsx`, `VisualDiagrams.tsx` (lazy `GitCloudLab`), `DataEngineeringLab.tsx`, `MlOpsGenAiLab.tsx` (6 tabs), `GitCloudLab.tsx` (3 tabs + `$10/mo` mode), `RustGoLab.tsx` (3 tabs), `ScalaSparkLab.tsx` (3 tabs), and `theme.css` (capture-phase `Escape`, self-disabling focus-trap recovery, `<h1>-><h2>-><h3>`, `.table-scroll` across all tables, WAI-ARIA `tablist`/`tabpanel` + `aria-pressed`, `--*-text` tokens, reduced-motion `<animateMotion>`).
+
+4. **Tests, CI & Doc Parity (Coordinator Step 2 & Step 3):**
+   - Expanded `src/__tests__/` (`curriculumIntegrity.test.ts` `actIndex.ts` + `ROLE_TRACKS` + pure-engine gates, plus regression assertions across `formulaEngine.test.ts`, `assessmentAndCrucible.test.ts`, `mlopsEngine.test.ts`, `gitAndGcpEngines.test.ts`, `progressStore.test.ts`).
+   - Hardened `.github/workflows/ci.yml` (`uv sync --frozen`, offline/purity check, zero-dep `verify-go-rust`) and synced all 7 Markdown governance/product docs.
+
+### Post-Phase-6 Verification Evidence (2026-11-24T10:42 +08:00)
+- **`npm run typecheck` (`tsc --noEmit`):** Exit `0` (`0` errors).
+- **`npm test` (`vitest run`):** **`9/9` test files, `82/82` tests passed** in `877ms`.
+- **`npm run build` (`tsc --noEmit && vite build`):** **`77 modules transformed`**, built in `1.07s` -> `dist/assets/index-CteH3zs5.js` (**`120.51 kB`**, gzip `33.96 kB`), `dist/sql-wasm.wasm` (**`688,280 B`**).
+- **`exercises/python/.venv/bin/pytest -q ...` (all 9 Python suites):** **`215 passed in 7.83s`**.
+- **Day-1 Quickstart Smoke Test:** `exercises/kata.py reset all && exercises/kata.py test all --target solutions` -> all 10 pack targets reset cleanly, **`111 passed in 0.39s`** across Python-runnable packs (`go`/`rust`/`scala` reported `[OPTIONAL-MISSING]` on WSL host), `.practice/` cleaned afterward.
+- **Incident Arena Smoke Test:** `python3 incidents/arena.py verify inc-03-kafka-poison-dlq --target reference_fix` -> exit `0` (`4/4` `[PASS]`).
+- **Offline / Purity / Emoji / Workspace Hygiene:** `0` external URLs, `0` `react` imports or network APIs in `src/engines/` or `src/state/`, `0` Unicode emojis across all code/exercise/incident/cloud-lab/capstone directories, `0` leftover `.practice/` or `work/` folders.
+
+---
+
+## Earlier Milestones (Preserved History)
+
+## All-4-Phases Employment Crucible Milestone (2026-11-24T02:55 +08:00)
+
+Upgraded Beelzebub v2 from an interactive textbook into an offline **Employment Crucible** across curriculum, assessments, coding/SQL/DSA/IaC katas, capstones, noisy incident labs, and interactive UI labs:
+
+1. **Phase 1 — Credibility, Technical Fixes & Anti-Bias Assessment Hardening:**
+   - **Curriculum Fixes (`src/curriculum/acts/act0.ts`..`act7.ts`):** Fixed Linux cgroup v2 (`anon + file + kernel`), PostgreSQL MVCC `snap.xip[]`/`xmax` visibility, SQL CTE/Window Function comparisons (`ch-0-3`), Polars `engine="streaming"`, atomic SCD-2 backfill dedup + Arrow `ns` trap, Redis Lua `EVAL` single-flight lock, consistent `confluent_kafka` consumer + `parse_float=Decimal`, Beam `TimestampedValue` element wrapping, modern PySpark/Scala DataFrames (`ch-2-5`), Go `errgroup.SetLimit` + `net/http`/timeouts/`pprof`, Rust `std::thread::scope` + PyO3 `py.detach`, ONNX `zipmap: False`, DuckDB `ASOF LEFT JOIN` TTL via `CASE WHEN`, MLflow `register_model`, tree-leaf `2^d` math, `sigmoid` vs `isotonic` cutoff, valid K8s Deployment (`spec.selector`, `template.metadata.labels`, `securityContext`, `lifecycle.preStop`), `ort.SessionOptions` `intra_op_num_threads = 1`, QLoRA 112 GB math + Qwen2.5 vs Llama-3 KV heads + `prepare_model_for_kbit_training`, HNSW heap+index memory, empty-`gold_ids` recall exclusion, Redis read-working-set sizing, Luhn PAN + hyphenated/hyphenless MyKad PII redaction, and removed `ch-7-5` duplicate Git revert in favor of Staff System Design Primitives (token bucket, outbox/Saga, L4/L7, OTel SLO burn-rate).
+   - **Formula & Quiz Anti-Bias (`src/engines/formulaEngine.ts`, `src/engines/assessmentEngine.ts`, `src/__tests__/curriculumIntegrity.test.ts`):** Removed impossible `Math.min` clamping in `calcStorageIoScan` and added `executionMode: 'streaming' | 'eager'` (matching Chaos Drill `de-duckdb-polars-oom-collect`); rebuilt all **240 quiz questions** (`48` chapters x `5` Qs, `>= 2` `codeSnippet`s/chapter, CI-enforced `15-35%` per-letter distribution & `<= 38%` strictly-longest rate); rebuilt/expanded **45 Chaos Drills** (`33 -> 45`, balanced `a/b/c/d` answers, `diagnosticKeywords` on all 45) + **152 atomic Flashcards** (`120 -> 152`).
+   - **Assessment Friction & Strict Grading UI (`src/components/ChapterReader.tsx`, `src/labs/ChaosDrillsLab.tsx`, `src/components/CapstoneHub.tsx`, `src/state/progressStore.ts`, `src/App.tsx`, `src/styles/theme.css`):** Deterministic per-attempt option shuffling (`deterministicShuffleOptions`), anti-leakage quiz feedback on failed attempts, Chaos Drills Step 1 active root-cause hypothesis gate + wrong-option lockout, strict `validateCapstoneGradeJson(raw, expectedCapstone)` rejecting mismatched criteria/sums or `< passingScore (80)` claims, AWS/Azure/Snowflake/Databricks crosswalk rendering, `Frugal Lab` / `Enterprise` profile toggle, and `[P1]` mobile Focus Mode drawer fix.
+
+2. **Phase 2 — Failing-Starter Polyglot Katas, Offline SQL Crucible, DSA & IaC (`exercises/`):**
+   - **Python (`exercises/python/`):** Fixed `retry_with_deadline` jitter/exception filtering/deadline guard + split `starter/katas.py` (`NotImplementedError`) & `solutions/katas.py` (**12 production katas**, `21/21` pytest).
+   - **SQL & DE Crucible (`exercises/sql-de/`):** Seeded deterministic SQLite 3.53.1 DB (`seed_db.py`) + **25 runnable SQL katas** (`starter/queries.py` vs `solutions/queries.py` + `EXPLAIN QUERY PLAN` index seek test, `27/27` pytest) + offline `dbt_mini_project/` + `pyspark_katas.py`.
+   - **DE & Systems DSA (`exercises/dsa/`):** **20 katas** across `starter/problems.py` & `solutions/problems.py` (`21/21` pytest).
+   - **IaC (`exercises/iac/`) & Polyglot Upgrades (`exercises/go/`, `exercises/rust/`, `exercises/scala/`, `exercises/Makefile`):** Terraform/OpenTofu HCL + WIF + GitHub CI policy verifier (`6/6` pytest); bounded backpressure + `http_server.go` + table-driven/benchmark `pool_test.go`; zero-copy `std::thread::scope` + `Result` panic propagation + `traits_and_async.rs`; Scala `Either` `for`-comprehension + `saltedWindowReduce`.
+
+3. **Phase 3 — 6 New Tier-1 Chapters, Capstone Hardening & In-App SQL/Design Crucible:**
+   - **6 New Chapters (`42 -> 48`):** `ch-0-6` (Testing, HTTP/REST/Auth & Linux Live Diagnostics), `ch-1-7` (Production `dbt`, Debezium CDC, Schema Registry & Governance), `ch-2-7` (Dedicated Git Part II Team Collaboration), `ch-4-6` (Online A/B Testing, Power, SRM, CUPED, SHAP & Governance), `ch-5-6` (Terraform/OpenTofu IaC, CI/CD & K8s Platform Core), `ch-6-6` (Doc Chunking, SFT/DPO/GRPO, Durable Agents & OWASP LLM).
+   - **In-App Crucible & Active Recall (`src/engines/sqlCrucibleEngine.ts`, `src/labs/DataEngineeringLab.tsx`, `src/labs/RefreshCallbackLab.tsx`, `src/components/VisualDiagrams.tsx`):** Tab 5 (`SQL & Design Crucible`: **8 SQL challenges** with comment stripping + **5 Staff System-Design Pushback scenarios**), active-recall typing box before flashcard flip, and `Streaming` vs `Eager` OOM toggle on `StorageIoScanVisualizer`.
+   - **Capstones & Tools (`capstones/`):** Removed `cap-02/SPEC.md` bug spoilers, fixed `cap-02`/`cap-07` `GITHUB_MODE.md`, unified `passingScore: 80` across all 8 `GRADING_RUBRIC.json`, added local `docker-compose.yml` tracks (`cap-05`, `cap-06`), bundled dirty starter datasets (`capstones/datasets/cap-00,01,02,04,06`), hardened `git_audit.py` (rejects empty reverts, `--min-conventional-rate 0.80`, DB URI/password/JWT/`.envrc` secret detection, `audit_digest`), and created stdlib `capstones/tools/verify_capstone.py` (`15/15` pytest).
+
+4. **Phase 4 — 6 Broken-Repo Noisy Incident Labs (`incidents/`):**
+   - `inc-01-oom-exit137`, `inc-02-sql-seqscan-scd2`, `inc-03-kafka-poison-dlq`, `inc-04-pit-leakage-ttl`, `inc-05-rag-injection-mrl`, `inc-06-k8s-rolling-502` — each with `INCIDENT_BRIEF.md`, 248-line noisy `artifacts/app.log` + telemetry/dumps, `broken_service/`, `reference_fix/`, and `verify.py` (`25/25` pytest).
+
+### Post-Edit Verification (2026-11-24T02:52 +08:00)
+- **`npm run typecheck` (`tsc --noEmit`):** Exit `0` (`0` errors).
+- **`npm test` (`vitest run`):** **`9/9` test files, `64/64` tests passed** in `827ms` (includes new `assessmentAndCrucible.test.ts` + anti-bias CI gates in `curriculumIntegrity.test.ts` + new `progressStore` & `formulaEngine` tests).
+- **`npm run build` (`tsc --noEmit && vite build`):** **`69 modules transformed`**, built in `970ms` (`dist/index.html` `0.85 kB`, `dist/assets/index-D9H5z9Y6.css` `40.10 kB`, `dist/assets/index-BcVOPwg-.js` `1,747.24 kB`).
+- **`exercises/python/.venv/bin/pytest -q exercises/python exercises/sql-de exercises/dsa exercises/iac capstones/tools/test_capstone_tools.py incidents/test_incidents.py`:** **`115 passed in 1.94s`** (`python: 21`, `sql-de: 27`, `dsa: 21`, `iac: 6`, `capstones: 15`, `incidents: 25`).
+- **Offline & Pure-Engine Audits:** `0` non-w3 URLs in `index.html`, `0` runtime `fetch()` or external `<script>`/`<link>` in app code, `0` `react` imports in `src/engines/` or `src/state/`, `0` emojis across modified/created files. (Note: `go`, `rustc`/`cargo`, `sbt`, and `terraform` are not installed in this WSL container, so Go/Rust/Scala/HCL packs are verified statically/structurally where runtime compilers are absent.)
 
 ---
 
@@ -88,5 +269,5 @@ All checks executed natively in WSL2 Ubuntu (`~/projects/project-beelzebub-vc`) 
 ---
 
 ## Next Steps for Jeremie & Dedicated Beelzebub Workspace
-1. Review `git status` and create your manual commit on `main` (e.g., Beelzebub v2 Academy + Visual Engine + Capstone Studio).
+1. Review `git status` and create your manual commit on `main` (e.g., Beelzebub v3).
 2. Open `\\wsl.localhost\Ubuntu\home\user\projects\project-beelzebub-vc` as its own dedicated T3 Code project using `AGENTS/HANDOFF.md` and the ready-to-paste Handoff Prompt.

@@ -12,7 +12,7 @@ Both agents coordinate via tracked context files (`AGENTS/PROJECT_CONTEXT.md`, `
 ## 0. Mandatory Session Boot Read Order
 
 Before modifying files or proposing architectural changes in a new session, read in this exact order:
-1. `AGENTS/PROJECT_CONTEXT.md` — full system map, 6 interactive tracks, polyglot exercise packs, and design invariants.
+1. `AGENTS/PROJECT_CONTEXT.md` — full v3 system map (`8` Acts, `52` Chapters, `7` interactive tracks, `9` exercise packs / `10` `kata.py` targets, `10` incidents, `8` capstones, optional Tier-2 `cloud-labs/`), and design invariants.
 2. `AGENTS/STATE.md` — live verification status, module ownership, and open follow-ups.
 3. `AGENTS/HANDOFF.md` — cold-start maintainer brief and resume checklist.
 4. The newest Markdown working log in `AGENTS/AGENTS_LOGS/` (if present on this machine).
@@ -39,14 +39,15 @@ Before modifying files or proposing architectural changes in a new session, read
    - React components under `src/labs/` and `src/App.tsx` must stay focused on presentation, user interaction, and calling pure engine/store functions.
 
 3. **Shared Contract Integrity (`src/types/sandbox.ts`)**
-   - `TrackId`, `LabMeta`, `ChaosDrill`, `Flashcard`, `ReviewRating`, `CardReviewState`, `SolvedDrillRecord`, and `ProgressSnapshot` are the strict cross-module contract.
+   - `RoleTrackId`, `GcpBudgetMode`, `TrackId`, `LabMeta`, `ChaosDrill`, `Flashcard`, `ReviewRating`, `CardReviewState`, `SolvedDrillRecord`, `DiagnosticResultRecord`, `InterviewAttemptRecord`, `CloudLabAuditRecord`, and `ProgressSnapshot` are the strict cross-module contract.
    - Never break existing prop signatures consumed by `src/App.tsx`:
-     - `completedActivities: string[]` + `onCompleteActivity: (id: string) => void` for labs (`de`, `mlops`, `rust-go`, `scala-spark`)
+     - `completedActivities: string[]` + `onCompleteActivity: (id: string) => void` (and optional `initialTab`) for labs (`de`, `mlops`, `rust-go`, `scala-spark`, `git-cloud`)
      - `solvedDrills: Record<string, SolvedDrillRecord>` + `onSolveDrill: (drillId: string, attempts?: number) => void` for `ChaosDrillsLab`
      - `cardReviews: Record<string, CardReviewState>` + `onRateCard: (cardId: string, rating: ReviewRating) => void` for `RefreshCallbackLab`
+     - `gcpBudgetMode` + `onBudgetModeChange` + `onImportCloudAudit` across `GitCloudLab` / `CapstoneHub`
 
 4. **Shared Styling System (`src/styles/theme.css`)**
-   - Reuse the CSS custom properties (`--bg-canvas`, `--bg-surface`, `--bg-elevated`, `--bg-code`, `--border`, `--text-primary`, `--text-secondary`, `--text-muted`, `--accent`, `--accent-soft`, `--ok`, `--warn`, `--err`, `--font-sans`, `--font-mono`, `--radius`) and shared utility classes (`.panel`, `.tabs`, `.btn`, `.badge`, `.callout`, `.metric-grid`, `.table`, etc.) rather than inventing conflicting per-lab CSS files.
+   - Reuse the CSS custom properties (`--bg-canvas`, `--bg-surface`, `--bg-elevated`, `--bg-code`, `--border`, `--text-primary`, `--text-secondary`, `--text-muted`, `--accent`, `--accent-text`, `--accent-soft`, `--ok`, `--ok-text`, `--warn`, `--warn-text`, `--err`, `--err-text`, `--font-sans`, `--font-mono`, `--radius`) and shared utility classes (`.panel`, `.tabs`, `.btn`, `.badge`, `.callout`, `.metric-grid`, `.table`, `.table-scroll`, etc.) rather than inventing conflicting per-lab CSS files.
 
 ---
 
@@ -57,6 +58,12 @@ Before modifying files or proposing architectural changes in a new session, read
   - `npm run typecheck` (`tsc --noEmit` with `strict: true`)
   - `npm test` (`vitest run`)
   - `npm run build` (`tsc --noEmit && vite build`)
+  - `exercises/python/.venv/bin/pytest -q exercises/python exercises/sql-de exercises/dsa exercises/genai exercises/data-platform exercises/iac capstones/tools/test_capstone_tools.py incidents/test_incidents.py cloud-labs/tools/test_cloud_audit.py`
+
+## 2.5 Two-Tier Offline vs. Optional Cloud Boundary
+
+- **Tier 1 (100% Offline Forever):** `src/`, `public/sql-wasm.wasm`, `index.html`, `exercises/`, `incidents/`, and `capstones/tools/` never require network access or cloud credentials.
+- **Tier 2 (Optional `$10/mo` GDP GCP CLI Labs):** `cloud-labs/` and Capstone Mode C guide optional local CLI drills (`terraform`/`gcloud`/`cloud_audit.py` -> `CLOUD_AUDIT.json` import) enforcing `EXCLUDE_ALL_CREDITS` budgets and zero-idle verification.
 
 ---
 

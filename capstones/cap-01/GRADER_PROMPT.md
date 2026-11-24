@@ -6,10 +6,12 @@ You are grading **Capstone 1 (`cap-01`): Idempotent DuckDB + Polars Medallion SC
 
 Given `<REPO_PATH>` (the learner's `cap-01-medallion-lakehouse` repository) and `<BEELZEBUB_ROOT>` (`project-beelzebub-vc`):
 
-1. **Run the deterministic Git & Secret Hygiene Auditor**:
+1. **Run the deterministic Git Auditor and Capstone Verifier**:
    ```bash
-   python3 <BEELZEBUB_ROOT>/capstones/tools/git_audit.py <REPO_PATH> --json --require-tag --max-direct-main 0
+   python3 <BEELZEBUB_ROOT>/capstones/tools/git_audit.py <REPO_PATH> --json --require-tag --max-direct-main 0 > GIT_AUDIT.json
+   python3 <BEELZEBUB_ROOT>/capstones/tools/verify_capstone.py --capstone cap-01 --repo <REPO_PATH> --json --out VERIFY_REPORT.json
    ```
+   Inspect `VERIFY_REPORT.json` (`verified_passed`, `execution-plans-present`, `pytest-suite`, `max_achievable_score`).
 2. **Run offline tests & type checks**:
    ```bash
    cd <REPO_PATH>

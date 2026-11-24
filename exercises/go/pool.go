@@ -50,14 +50,15 @@ func RunWorkerPool(
 		job Job
 	}
 
-	jobsCh := make(chan indexedJob, len(jobs))
-	resultsCh := make(chan indexedResult, len(jobs))
+	bufSize := workers * 2
+	jobsCh := make(chan indexedJob, bufSize)
+	resultsCh := make(chan indexedResult, bufSize)
 
-	var wg sync.WaitGroup
+	var workerWG sync.WaitGroup
 	for i := 0; i < workers; i++ {
-		wg.Add(1)
+		workerWG.Add(1)
 		go func() {
-			defer wg.Done()
+			defer workerWG.Done()
 			for {
 				select {
 				case <-ctx.Done():
@@ -82,7 +83,10 @@ func RunWorkerPool(
 		}()
 	}
 
+	var producerWG sync.WaitGroup
+	producerWG.Add(1)
 	go func() {
+		defer producerWG.Done()
 		defer close(jobsCh)
 		for idx, job := range jobs {
 			select {
@@ -93,8 +97,10 @@ func RunWorkerPool(
 		}
 	}()
 
-	wg.Wait()
-	close(resultsCh)
+	go func() {
+		workerWG.Wait()
+		close(resultsCh)
+	}()
 
 	ordered := make([]Result, len(jobs))
 	completed := make([]bool, len(jobs))
@@ -104,6 +110,8 @@ func RunWorkerPool(
 		completed[item.idx] = true
 		received++
 	}
+
+	producerWG.Wait()
 
 	if err := ctx.Err(); err != nil {
 		partial := make([]Result, 0, received)

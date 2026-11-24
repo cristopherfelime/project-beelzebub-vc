@@ -1,0 +1,4 @@
+merchant_id,merchant_name,category,tier,updated_at,dbt_scd_id,dbt_updated_at,dbt_valid_from,dbt_valid_to
+m1,Kopi Haus,food,silver,2025-01-01 00:00:00,scd-m1-v1,2025-01-01 00:00:00,2025-01-01 00:00:00,2025-02-01 00:00:00
+m1,Kopi Haus,food,gold,2025-02-01 00:00:00,scd-m1-v2,2025-02-01 00:00:00,2025-02-01 00:00:00,
+m2,Laksa Express,food,starter,2025-01-15 00:00:00,scd-m2-v1,2025-01-15 00:00:00,2025-01-15 00:00:00,

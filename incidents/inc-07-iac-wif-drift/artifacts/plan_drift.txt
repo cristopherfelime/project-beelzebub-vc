@@ -1,0 +1,21 @@
+== Terraform Drift & Cloud Policy Audit Report (2026-11-24T00:11:42Z) ==
+
+Target: projects/beelzebub-prod-4410/locations/asia-southeast1/services/beelzebub-ingest-api
+
+[DRIFT DETECTED] google_cloud_run_v2_service.app
+  ~ ingress: "INGRESS_TRAFFIC_ALL" -> "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER" (adds $18.00/mo forwarding rule)
+  ~ template.0.scaling.0.min_instance_count: 0 -> 3 (idle compute burn: +$92.30/mo)
+
+[POLICY VIOLATION] google_service_account_key.deployer_key
+  + resource "google_service_account_key" "deployer_key" exists (USER_MANAGED long-lived JSON key)
+
+[POLICY VIOLATION] google_project_iam_member.deployer_access
+  ~ role: "roles/editor" granted on project beelzebub-prod-4410 (over-privileged)
+
+[SECURITY ALERT] google_iam_workload_identity_pool_provider.github_oidc
+  ~ attribute_condition: "assertion.repository.matches('.*')" (permits arbitrary external GitHub repos/forks)
+  ~ member binding: "principalSet://iam.googleapis.com/.../*" (missing attribute.repository scoping)
+
+[CI DEPLOY FAILURE] .github/workflows/ci-deploy.yml
+  - auth step uses credentials_json instead of keyless OIDC (id-token: write missing)
+  - gcloud run deploy passed "@4e91c88b7120e38c2b9384a104e84c521f234b91" (expected sha256:<64-hex> OCI digest)

@@ -2,7 +2,7 @@
   "capstoneId": "cap-05",
   "title": "Capstone 5: Production Model Serving, Kubernetes Canary Incident, Safe Git Revert & Postmortem",
   "mode": "collab-2",
-  "passingScore": 75,
+  "passingScore": 80,
   "maxScore": 100,
   "criteria": [
     {
@@ -25,7 +25,7 @@
       "description": "Valid Deployment, Service, HPA, and Cloud Run YAML with startupProbe/readinessProbe/livenessProbe, Exit-137-safe memory limits, HPA requests, and min-instances: 0.",
       "checks": [
         "k8s/deployment.yaml defines startupProbe, readinessProbe (/ready), and livenessProbe (/live)",
-        "Memory limit safely covers peak RSS (no 128Mi Exit 137 trap) and avoids tight CFS CPU limit throttling",
+        "Memory limit safely covers peak RSS without out-of-memory kills and avoids tight CFS CPU limit throttling",
         "k8s/hpa.yaml targets requests.cpu utilization with minReplicas >= 2",
         "cloudrun/service.yaml sets minScale/min-instances to 0 for scale-to-zero credit safety",
         "tests/test_k8s_manifests.py validates manifest invariants offline"
@@ -39,7 +39,7 @@
       "checks": [
         "History shows intentional broken canary PR merged onto main",
         "Rollback executes forward git revert -m 1 (zero git reset --hard or force-push on main)",
-        "Hotfix PR restores probes + 1Gi memory limit + regression manifest test",
+        "Hotfix PR remediates diagnosed canary root causes and adds automated manifest regression tests",
         "Annotated SemVer tag v1.0.1 points to verified hotfix state on main"
       ]
     },

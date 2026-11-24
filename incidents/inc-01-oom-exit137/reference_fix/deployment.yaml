@@ -1,0 +1,44 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: event-worker
+  namespace: prod-ingest
+  labels:
+    app: event-worker
+    tier: ingestion
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: event-worker
+      tier: ingestion
+  template:
+    metadata:
+      labels:
+        app: event-worker
+        tier: ingestion
+    spec:
+      containers:
+        - name: event-worker
+          image: registry.internal/beelzebub/event-worker:v2.4.1
+          ports:
+            - containerPort: 8080
+          resources:
+            requests:
+              memory: "512Mi"
+              cpu: "250m"
+            limits:
+              memory: "1Gi"
+              cpu: "1000m"
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 15
+            periodSeconds: 10

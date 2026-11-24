@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   POLYGLOT_IDIOMS,
   RUST_PRESETS,
@@ -7,7 +7,7 @@ import {
 } from '../engines/systemsEngine';
 import type { GoSimConfig, IdiomCategory } from '../engines/systemsEngine';
 
-type SystemsTab = 'rust' | 'go' | 'idioms';
+export type SystemsTab = 'rust' | 'go' | 'memory';
 
 const DEFAULT_GO_CONFIG: GoSimConfig = {
   goroutines: 4,
@@ -30,11 +30,19 @@ const IDIOM_CATEGORIES: ('All' | IdiomCategory)[] = [
 export function RustGoLab({
   completedActivities,
   onCompleteActivity,
+  initialTab,
 }: {
   completedActivities: string[];
   onCompleteActivity: (id: string) => void;
+  initialTab?: SystemsTab;
 }) {
-  const [activeTab, setActiveTab] = useState<SystemsTab>('rust');
+  const [activeTab, setActiveTab] = useState<SystemsTab>(initialTab ?? 'rust');
+
+  useEffect(() => {
+    if (initialTab) {
+      setActiveTab(initialTab);
+    }
+  }, [initialTab]);
 
   // Rust Ownership Stepper & Mini-Challenge state
   const [selectedPresetId, setSelectedPresetId] = useState<string>(RUST_PRESETS[0]?.id ?? '');
@@ -121,34 +129,51 @@ export function RustGoLab({
               leaks, and translate idioms across Python, Rust, and Go.
             </p>
           </div>
-          <div className="tabs">
+          <div className="tabs" role="tablist" aria-label="Rust and Go Systems Labs">
             <button
+              id="rust-go-tab-rust"
               type="button"
+              role="tab"
+              aria-selected={activeTab === 'rust'}
+              aria-controls="rust-go-panel-rust"
               className={`tab-btn ${activeTab === 'rust' ? 'active' : ''}`}
               onClick={() => setActiveTab('rust')}
             >
               Rust Ownership
             </button>
             <button
+              id="rust-go-tab-go"
               type="button"
+              role="tab"
+              aria-selected={activeTab === 'go'}
+              aria-controls="rust-go-panel-go"
               className={`tab-btn ${activeTab === 'go' ? 'active' : ''}`}
               onClick={() => setActiveTab('go')}
             >
               Go Concurrency
             </button>
             <button
+              id="rust-go-tab-memory"
               type="button"
-              className={`tab-btn ${activeTab === 'idioms' ? 'active' : ''}`}
-              onClick={() => setActiveTab('idioms')}
+              role="tab"
+              aria-selected={activeTab === 'memory'}
+              aria-controls="rust-go-panel-memory"
+              className={`tab-btn ${activeTab === 'memory' ? 'active' : ''}`}
+              onClick={() => setActiveTab('memory')}
             >
-              Python ↔ Rust ↔ Go
+              Python &lt;-&gt; Rust &lt;-&gt; Go
             </button>
           </div>
         </div>
       </div>
 
       {activeTab === 'rust' && activePreset && (
-        <div className="stack">
+        <div
+          id="rust-go-panel-rust"
+          role="tabpanel"
+          aria-labelledby="rust-go-tab-rust"
+          className="stack"
+        >
           <div className="panel">
             <div className="panel-header">
               <div>
@@ -160,11 +185,12 @@ export function RustGoLab({
               {renderCompletionBar('rust-ownership-lab', 'Rust Ownership')}
             </div>
 
-            <div className="row-wrap">
+            <div className="row-wrap" role="group" aria-label="Rust Ownership Presets">
               {RUST_PRESETS.map((preset) => (
                 <button
                   key={preset.id}
                   type="button"
+                  aria-pressed={preset.id === activePreset.id}
                   className={`pill ${preset.id === activePreset.id ? 'active' : ''}`}
                   onClick={() => handleSelectPreset(preset.id)}
                 >
@@ -180,6 +206,7 @@ export function RustGoLab({
               <div className="row-wrap" style={{ marginTop: 8 }}>
                 <button
                   type="button"
+                  aria-pressed={challengeGuesses[activePreset.id] === true}
                   className={`btn btn-sm ${
                     challengeGuesses[activePreset.id] === true ? 'btn-primary' : 'btn-secondary'
                   }`}
@@ -191,6 +218,7 @@ export function RustGoLab({
                 </button>
                 <button
                   type="button"
+                  aria-pressed={challengeGuesses[activePreset.id] === false}
                   className={`btn btn-sm ${
                     challengeGuesses[activePreset.id] === false ? 'btn-danger' : 'btn-secondary'
                   }`}
@@ -246,7 +274,7 @@ export function RustGoLab({
                         opacity: isActive ? 1 : 0.78,
                       }}
                     >
-                      {isActive ? '▶ ' : '  '}
+                      {isActive ? '-> ' : '   '}
                       {lineNo}. {lineText}
                     </div>
                   );
@@ -333,59 +361,66 @@ export function RustGoLab({
                 </div>
               </div>
 
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>Binding</th>
-                    <th>Kind</th>
-                    <th>Status</th>
-                    <th>Heap</th>
-                    <th>Borrows</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(currentSnapshot?.bindings ?? []).map((b) => (
-                    <tr key={b.name}>
-                      <td>
-                        <code>{b.name}</code>
-                      </td>
-                      <td>{b.kind}</td>
-                      <td>
-                        <span
-                          className={`badge ${
-                            b.status === 'alive'
-                              ? 'badge-ok'
-                              : b.status === 'moved'
-                                ? 'badge-warn'
-                                : 'badge-err'
-                          }`}
-                        >
-                          {b.status}
-                        </span>
-                      </td>
-                      <td>
-                        <code>{b.heapId}</code>
-                      </td>
-                      <td>
-                        {b.mutBorrow
-                          ? `&mut (${b.mutBorrow})`
-                          : b.sharedBorrows.length > 0
-                            ? `& (${b.sharedBorrows.join(', ')})`
-                            : b.targetOwner
-                              ? `-> ${b.targetOwner}`
-                              : 'none'}
-                      </td>
+              <div className="table-scroll">
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>Binding</th>
+                      <th>Kind</th>
+                      <th>Status</th>
+                      <th>Heap</th>
+                      <th>Borrows</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {(currentSnapshot?.bindings ?? []).map((b) => (
+                      <tr key={b.name}>
+                        <td>
+                          <code>{b.name}</code>
+                        </td>
+                        <td>{b.kind}</td>
+                        <td>
+                          <span
+                            className={`badge ${
+                              b.status === 'alive'
+                                ? 'badge-ok'
+                                : b.status === 'moved'
+                                  ? 'badge-warn'
+                                  : 'badge-err'
+                            }`}
+                          >
+                            {b.status}
+                          </span>
+                        </td>
+                        <td>
+                          <code>{b.heapId}</code>
+                        </td>
+                        <td>
+                          {b.mutBorrow
+                            ? `&mut (${b.mutBorrow})`
+                            : b.sharedBorrows.length > 0
+                              ? `& (${b.sharedBorrows.join(', ')})`
+                              : b.targetOwner
+                                ? `-> ${b.targetOwner}`
+                                : 'none'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
         </div>
       )}
 
       {activeTab === 'go' && (
-        <div className="stack">
+        <div
+          id="rust-go-panel-go"
+          role="tabpanel"
+          aria-labelledby="rust-go-tab-go"
+          className="stack"
+        >
           <div className="panel stack">
             <div className="panel-header">
               <div>
@@ -607,46 +642,53 @@ export function RustGoLab({
 
           <div className="panel">
             <h4 className="panel-title">Execution Timeline</h4>
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Tick (ms)</th>
-                  <th>Actor</th>
-                  <th>Event</th>
-                </tr>
-              </thead>
-              <tbody>
-                {goResult.timeline.map((item, idx) => (
-                  <tr key={`${item.tickMs}-${item.actor}-${idx}`}>
-                    <td>{item.tickMs} ms</td>
-                    <td>
-                      <span
-                        className={`badge ${
-                          item.level === 'ok'
-                            ? 'badge-ok'
-                            : item.level === 'warn'
-                              ? 'badge-warn'
-                              : 'badge-err'
-                        }`}
-                      >
-                        {item.actor}
-                      </span>
-                    </td>
-                    <td>{item.event}</td>
+            <div className="table-scroll">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Tick (ms)</th>
+                    <th>Actor</th>
+                    <th>Event</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {goResult.timeline.map((item, idx) => (
+                    <tr key={`${item.tickMs}-${item.actor}-${idx}`}>
+                      <td>{item.tickMs} ms</td>
+                      <td>
+                        <span
+                          className={`badge ${
+                            item.level === 'ok'
+                              ? 'badge-ok'
+                              : item.level === 'warn'
+                                ? 'badge-warn'
+                                : 'badge-err'
+                          }`}
+                        >
+                          {item.actor}
+                        </span>
+                      </td>
+                      <td>{item.event}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       )}
 
-      {activeTab === 'idioms' && (
-        <div className="stack">
+      {activeTab === 'memory' && (
+        <div
+          id="rust-go-panel-memory"
+          role="tabpanel"
+          aria-labelledby="rust-go-tab-memory"
+          className="stack"
+        >
           <div className="panel">
             <div className="panel-header">
               <div>
-                <h3 className="panel-title">3. Python ↔ Rust ↔ Go Idiom Translator</h3>
+                <h3 className="panel-title">3. Python &lt;-&gt; Rust &lt;-&gt; Go Idiom Translator</h3>
                 <p className="panel-subtitle">
                   Side-by-side patterns across Python, Rust, and Go for daily engineering work.
                 </p>
@@ -654,11 +696,12 @@ export function RustGoLab({
               {renderCompletionBar('polyglot-idioms-lab', 'Polyglot Idioms')}
             </div>
 
-            <div className="row-wrap">
+            <div className="row-wrap" role="group" aria-label="Idiom Categories">
               {IDIOM_CATEGORIES.map((category) => (
                 <button
                   key={category}
                   type="button"
+                  aria-pressed={idiomCategory === category}
                   className={`pill ${idiomCategory === category ? 'active' : ''}`}
                   onClick={() => setIdiomCategory(category)}
                 >

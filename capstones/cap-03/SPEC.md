@@ -4,7 +4,7 @@
 - **Act:** Act 3 — Go & Rust Systems Engineering for Data & AI Infrastructure
 - **Mode:** `solo` (Solo AI-Graded)
 - **Difficulty:** Advanced (`4-6 hours`)
-- **Audit Command:** `python3 capstones/tools/git_audit.py ~/beelzebub-capstones/cap-03 --json --require-tag --max-direct-main 0 > GIT_AUDIT.json`
+- **Audit Command:** `python3 capstones/tools/git_audit.py ~/beelzebub-capstones/cap-03 --json --require-tag --min-conventional-rate 0.85 --max-direct-main 0 > GIT_AUDIT.json`
 
 ---
 
@@ -50,12 +50,13 @@ Build a memory-safe partitioned log/record processor crate (`src/lib.rs` + `src/
    ```bash
    mkdir -p ~/beelzebub-capstones/cap-03 && cd ~/beelzebub-capstones/cap-03 && git init -b main
    ```
-2. On final `main` at tag `v0.1.0`, capture full test output:
+2. On final `main` at tag `v0.1.0`, capture full test output (you can generate deterministic 50k benchmark payloads via `python3 capstones/datasets/cap-03/generate_events.py --rows 50000 --format ndjson --out data/events.ndjson`):
    - Track A: `go test -race -v ./...`
    - Track B: `cargo test`
-3. Run the offline Git hygiene auditor:
+3. Run the offline Git hygiene auditor and Capstone verifier:
    ```bash
-   python3 capstones/tools/git_audit.py ~/beelzebub-capstones/cap-03 --json --require-tag --max-direct-main 0 > GIT_AUDIT.json
+   python3 capstones/tools/git_audit.py ~/beelzebub-capstones/cap-03 --json --require-tag --min-conventional-rate 0.85 --max-direct-main 0 > GIT_AUDIT.json
+   python3 capstones/tools/verify_capstone.py --capstone cap-03 --repo ~/beelzebub-capstones/cap-03 --json --out VERIFY_REPORT.json
    ```
-4. Pass `GIT_AUDIT.json`, test logs, `BENCHMARK_AND_DESIGN.md`, and [GRADER_PROMPT.md](./GRADER_PROMPT.md) to your AI Grader to produce `GRADE_REPORT.json`.
+4. Pass `GIT_AUDIT.json`, `VERIFY_REPORT.json`, test logs, `BENCHMARK_AND_DESIGN.md`, and [GRADER_PROMPT.md](./GRADER_PROMPT.md) to your AI Grader to produce `GRADE_REPORT.json`.
 5. Import `GRADE_REPORT.json` inside **Beelzebub -> Capstone Hub**.

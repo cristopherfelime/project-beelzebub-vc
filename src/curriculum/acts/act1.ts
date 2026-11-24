@@ -4,11 +4,11 @@ export const ACT_1: ActDefinition = {
   id: 'act-1',
   number: 1,
   title: 'Data Engineering & Polyglot Storage Foundations',
-  subtitle: 'Columnar Parquet & Arrow, Medallion SCD-2 modeling, DuckDB/Polars, Airflow, BigQuery & Polyglot Storage Selection',
+  subtitle: 'Columnar Parquet & Arrow, Medallion SCD-2, DuckDB/Polars, Airflow/Dagster, BigQuery, Polyglot Storage, Data Contracts & Semantic Layer',
   accent: '#f97316',
   professions: ['de', 'gcp', 'systems'],
   summary:
-    'Master modern batch and analytical engineering from storage physics upward: understand Parquet/Arrow vs B-Tree/LSM engines, model Bronze/Silver/Gold Medallion tables with SCD Type 2 history, crush 1-100 GB workloads with single-node DuckDB/Polars lazy pushdown, orchestrate without Cloud Composer bill shocks, tame BigQuery partitioning ($6.25/TiB guardrails), and pick cleanly between Postgres, Redis, Cassandra, DuckDB, and BigQuery.',
+    'Master modern batch and analytical engineering from storage physics upward: understand Parquet/Arrow vs B-Tree/LSM engines, model Bronze/Silver/Gold Medallion tables with SCD Type 2 history, crush 1-100 GB workloads with single-node DuckDB/Polars lazy pushdown, orchestrate with Airflow vs Dagster/Prefect without Cloud Composer bill shocks, tame BigQuery partitioning ($6.25/TiB guardrails), pick cleanly between Postgres/Redis/Cassandra/DuckDB/BigQuery (plus Expand-Contract & PgBouncer), operate production dbt & Debezium pgoutput CDC, and enforce YAML Data Contracts, DQ/OpenLineage observability, and a Semantic Layer.',
   prerequisites: ['Act 0 (Linux/TLS, Strict Python, SQL EXPLAIN & Solo Git)'],
   capstoneId: 'cap-01',
   chapters: [
@@ -205,7 +205,7 @@ res = (
     .select(["merchant_id", "amount_cents"])
     .group_by("merchant_id")
     .agg(pl.col("amount_cents").sum())
-    .collect(streaming=True)
+    .collect(engine="streaming")
 )`,
           explanation:
             'Converting raw CSVs to Parquet once and querying lazily reads only matching Row Groups and needed columns, dropping RAM usage by >90%.',
@@ -229,87 +229,181 @@ res = (
         pattern:
           'Store compacted 128-512 MB Zstd Parquet files in GCS Standard buckets (`dt=YYYY-MM-DD/`), and run Polars/DuckDB transformations inside ephemeral Cloud Run Jobs or query externally from BigQuery.',
         creditGuardrail:
-          'Avoid writing thousands of tiny KB Parquet files into GCS -- Class A/B operations and slow `LIST` calls add latency and billing noise. Compact locally before uploading.',
+          'Keep single-region GCS buckets in `us-central1` (5 GB Always Free) and avoid writing thousands of tiny KB Parquet files -- Class A/B ops and slow `LIST` calls burn `$10/mo GDP` recurring credits and `$300 Trial` budgets unnecessarily. Compact locally before uploading.',
+        cloudCrosswalk: {
+          aws: 'Amazon S3 + AWS Glue/Athena or ECS Fargate batch containers reading compacted Parquet',
+          azure: 'Azure Data Lake Storage Gen2 (ADLS) + Azure Container Apps Jobs / Synapse Serverless',
+          altDataStack: 'MinIO / Cloudflare R2 + DuckDB, Polars, and Apache Iceberg',
+        },
       },
       quiz: [
         {
           id: 'q-1-1-1',
           question:
-            'Why does querying `SELECT merchant_id, SUM(amount_cents) FROM orders.parquet WHERE dt = \'2026-11-22\'` read dramatically less disk I/O than querying the same table in CSV?',
+            'Why does executing this analytical query over Parquet read dramatically less disk I/O than scanning the equivalent raw CSV file?',
+          codeSnippet: `SELECT merchant_id, SUM(amount_cents)
+FROM 'data/orders/*.parquet'
+WHERE dt = '2026-11-22'
+GROUP BY merchant_id;`,
           options: [
             {
               id: 'a',
-              label: 'Parquet reads only the referenced columns AND uses Row Group footer min/max statistics to skip non-matching blocks.',
-              explanation:
-                'Correct! Projection pushdown ignores the other columns, while zonemap predicate pushdown skips non-matching Row Groups.',
+              label: 'Parquet stores row-level B-Tree leaf pointers inside the header so queries jump straight to matching offsets.',
+              explanation: 'Incorrect: Parquet stores columnar chunks and Row Group min/max zonemaps in the footer, not B-Tree pointers.',
             },
             {
               id: 'b',
-              label: 'Parquet automatically builds a PostgreSQL B-Tree index inside CSV files.',
-              explanation: 'Incorrect: Parquet uses columnar chunks and footer statistics, not B-Tree pages.',
+              label: 'CSV requires GPU decompression whereas Parquet unpacks rows using Python garbage-collected dictionaries.',
+              explanation: 'Incorrect: CSV is uncompressed plain text parsed row-by-row on CPU, and Parquet avoids Python object boxing.',
             },
             {
               id: 'c',
-              label: 'CSV requires GPU decompression on Linux.',
-              explanation: 'Incorrect: CSV is plain text parsed row-by-row on CPU.',
+              label: 'Parquet reads only the two referenced columns and skips non-matching Row Groups via footer min/max zonemaps.',
+              explanation:
+                'Correct! Projection pushdown ignores unused columns and Row Group zonemaps skip entire blocks outside the predicate.',
             },
             {
               id: 'd',
-              label: 'Parquet drops decimal precision to compress integers.',
-              explanation: 'Incorrect: Parquet compression (RLE/Dictionary/Zstd) is lossless.',
+              label: 'Parquet truncates floating-point precision automatically to pack numeric columns into 8-bit integer strips.',
+              explanation: 'Incorrect: Parquet RLE, Dictionary, and Zstd encoding are strictly lossless.',
             },
           ],
-          correctOptionId: 'a',
+          correctOptionId: 'c',
         },
         {
           id: 'q-1-1-2',
           question:
-            'Which storage engine architecture trades background compaction overhead for ultra-high sequential write ingestion?',
+            'Which storage engine architecture trades background compaction CPU and read amplification for ultra-high sequential write ingestion?',
           options: [
-            { id: 'a', label: 'In-place B-Tree pages', explanation: 'Incorrect: B-Trees update sorted pages in place.' },
+            {
+              id: 'a',
+              label: 'In-place 8-KB B-Tree pages updated directly with MVCC heap tuple chains (PostgreSQL)',
+              explanation: 'Incorrect: B-Trees perform random in-place page updates optimized for predictable reads rather than pure sequential write append.',
+            },
             {
               id: 'b',
-              label: 'LSM-Tree (WAL + sorted MemTable + immutable SSTables)',
+              label: 'LSM-Tree engines appending to WAL + sorted MemTable before flushing SSTables (RocksDB / Cassandra)',
               explanation:
-                'Correct! LSM-Trees absorb writes sequentially into WAL + MemTable and merge SSTables asynchronously.',
+                'Correct! LSM-Trees convert random mutations into sequential WAL + MemTable writes and merge immutable SSTables via background compaction.',
             },
-            { id: 'c', label: 'Uncompressed CSV append', explanation: 'Incorrect: CSV has no indexed lookup engine.' },
-            { id: 'd', label: 'SQLite in-memory cache', explanation: 'Incorrect: not a persistent distributed write engine.' },
+            {
+              id: 'c',
+              label: 'Uncompressed row-major NDJSON log files rotated daily without indexing or compaction',
+              explanation: 'Incorrect: raw NDJSON files have no sorted MemTable, Bloom filters, or SSTable lookup engine.',
+            },
+            {
+              id: 'd',
+              label: 'In-memory Python dict caches backed solely by periodic `pickle` snapshots to local disk',
+              explanation: 'Incorrect: naive dictionary snapshots are neither a durable LSM engine nor suited for multi-GB writes.',
+            },
           ],
           correctOptionId: 'b',
         },
         {
           id: 'q-1-1-3',
           question:
-            'What causes the "small files problem" when streaming data directly into GCS/S3 Parquet?',
+            'What causes the "small files problem" when streaming micro-batches straight into GCS or S3 Parquet folders?',
           options: [
             {
               id: 'a',
-              label: 'Thousands of KB-sized Parquet files trigger slow object LIST/GET overhead and excessive footer parsing; compact to ~128-512 MB targets.',
-              explanation:
-                'Correct! Per-object network/metadata overhead dominates actual row reading when files are tiny.',
+              label: 'Object stores refuse to compress files under 1 MB with Zstd and fall back to storing raw UTF-8 strings.',
+              explanation: 'Incorrect: Zstd compression still runs per file; the bottleneck is HTTP request and metadata overhead.',
             },
             {
               id: 'b',
-              label: 'Parquet files smaller than 1 MB cannot store UTF-8 strings.',
-              explanation: 'Incorrect: tiny Parquet files are valid, just severely slow to enumerate and open.',
+              label: 'Apache Arrow throws `Exit 137` OOM whenever a query opens more than 250 distinct file descriptors.',
+              explanation: 'Incorrect: small files bottleneck query planning via thousands of HTTP `LIST`/`HEAD`/`GET` calls, not Arrow heap RAM.',
             },
             {
               id: 'c',
-              label: 'Apache Arrow throws OOM when reading small files.',
-              explanation: 'Incorrect: the bottleneck is metadata/HTTP latency, not RAM.',
+              label: 'Cloud object storage enforces a hard quota of 1,000 Parquet objects per bucket prefix before throttling.',
+              explanation: 'Incorrect: GCS and S3 support billions of objects, though enumerating thousands of tiny files cripples latency.',
             },
             {
               id: 'd',
-              label: 'GCS forbids more than 100 files per bucket.',
-              explanation: 'Incorrect: GCS supports billions of objects, but listing/opening tiny ones bottlenecks planners.',
+              label: 'Thousands of KB-sized Parquet files trigger slow HTTP `LIST`/`GET` overhead and repeated footer parsing.',
+              explanation:
+                'Correct! Target ~128-512 MB compacted Parquet files so HTTP latency and Thrift footer reads amortize cleanly.',
+            },
+          ],
+          correctOptionId: 'd',
+        },
+        {
+          id: 'q-1-1-4',
+          question:
+            'Compare these two pipelines reading a 12 GB dataset of 45 columns. Why does Pipeline B stay under 400 MB RAM while Pipeline A OOMs a 32 GB machine?',
+          codeSnippet: `# Pipeline A
+df = pd.read_csv("orders_12gb.csv")
+out = df[df["country"] == "MY"].groupby("merchant_id")["amount_cents"].sum()
+
+# Pipeline B
+out = (
+    pl.scan_parquet("orders/*.parquet")
+    .filter(pl.col("country") == "MY")
+    .select(["merchant_id", "amount_cents"])
+    .group_by("merchant_id").agg(pl.col("amount_cents").sum())
+    .collect(engine="streaming")
+)`,
+          options: [
+            {
+              id: 'a',
+              label: 'Pipeline B pushes column projection and row-group filters into Parquet I/O and streams Arrow batches.',
+              explanation:
+                'Correct! Pipeline A materializes all 45 CSV columns as boxed Python/Pandas objects (~3.4x bloat), whereas Pipeline B reads only 3 columns lazily.',
+            },
+            {
+              id: 'b',
+              label: 'Pipeline B automatically ships the Parquet folder to BigQuery serverless slots so zero local RAM is used.',
+              explanation: 'Incorrect: Polars executes locally on your workstation using Rust + Arrow streaming.',
+            },
+            {
+              id: 'c',
+              label: 'Pandas `read_csv` keeps a duplicate backup copy on disk in swap while Polars disables dictionary encoding.',
+              explanation: 'Incorrect: Pandas memory bloat comes from eagerly loading all columns and boxed string object arrays.',
+            },
+            {
+              id: 'd',
+              label: 'Polars `.collect(engine="streaming")` drops rows randomly above 1 GB to stay within cgroup `memory.max`.',
+              explanation: 'Incorrect: streaming execution processes exact full results in bounded Arrow chunks (and spills if configured).',
             },
           ],
           correctOptionId: 'a',
         },
+        {
+          id: 'q-1-1-5',
+          question:
+            'Your Parquet table is 50 GB, yet filtering `WHERE event_id = ...` still reads nearly 100% of Row Groups from disk. Why did Parquet zonemap pruning fail?',
+          options: [
+            {
+              id: 'a',
+              label: 'Parquet stores `min`/`max` zonemaps only in CSV sidecar files, not inside the `PAR1` binary footer.',
+              explanation: 'Incorrect: Row Group min/max statistics live directly inside the Parquet binary FileMetadata footer.',
+            },
+            {
+              id: 'b',
+              label: 'Dictionary encoding disables Row Group statistics on any string column exceeding 8 characters.',
+              explanation: 'Incorrect: zonemaps work on string columns, though effectiveness depends on value clustering.',
+            },
+            {
+              id: 'c',
+              label: 'Random `uuid4()` keys scatter across every Row Group (`min=0000...`, `max=ffff...`), so every range overlaps.',
+              explanation:
+                'Correct! Unclustered random UUIDs span the entire range in every Row Group; sort/cluster by frequent filter keys like `(dt, tenant_id)`.',
+            },
+            {
+              id: 'd',
+              label: 'Apache Arrow strips Row Group metadata automatically whenever zero-copy pointer sharing is active.',
+              explanation: 'Incorrect: Arrow shares in-memory buffers after Parquet pruning has already executed.',
+            },
+          ],
+          correctOptionId: 'c',
+        },
       ],
       unlocksFlashcardIds: ['fc-de-09', 'fc-de-12'],
       relatedDrillIds: ['de-duckdb-polars-oom-collect'],
+      relatedExercisePath: 'exercises/data-platform',
+      relatedDsaKatas: ['k_way_merge_sorted_runs', 'SimpleBloomFilter'],
+      roleCoreTracks: ['data-engineer', 'mlops'],
       relatedLabTrack: 'de',
     },
     {
@@ -345,16 +439,16 @@ res = (
         {
           heading: '2. Slowly Changing Dimension Type 2 (SCD-2)',
           paragraphs: [
-            'When dimension attributes change over time (merchant tier, customer country, fee basis points), **SCD Type 2** preserves full historical truth by inserting a new versioned dimension row instead of overwriting the old row. Each row carries `valid_from`, `valid_to` (`9999-12-31T23:59:59Z` for active rows), `is_current`, a deterministic surrogate key `merchant_sk = uuid5(merchant_id + valid_from)`, and a content `row_hash` over tracked attributes.',
-            'When joining a historical Fact (`order_ts = 2026-10-02`) to `dim_merchant_scd2`, either store the active `merchant_sk` at ingestion time OR run a half-open range join (`fact.order_ts >= dim.valid_from AND fact.order_ts < dim.valid_to`). That guarantees historical facts always match the exact merchant attributes valid at that timestamp.',
+            'When dimension attributes change over time (merchant tier, customer country, fee basis points), **SCD Type 2** preserves full historical truth by inserting a new versioned dimension row instead of overwriting the old row. Each row carries `valid_from`, `valid_to` (either `NULL` for an open-ended current bound or `TIMESTAMPTZ \'9999-12-31 23:59:59Z\'` -- watch out: `9999-12-31` overflows 64-bit nanosecond Arrow/Polars/Pandas `timestamp[ns]` whose max is `2262-04-11`, so use microsecond `timestamp[us]` or `NULL` open bounds!), `is_current`, a deterministic surrogate key `merchant_sk = uuid5(merchant_id + valid_from)`, and a content `row_hash` over tracked attributes.',
+            'Before merging an incoming batch inside `BEGIN; ... COMMIT;`, deduplicate multiple updates for the same `merchant_id` within the batch (e.g., via `ROW_NUMBER() OVER (PARTITION BY merchant_id ORDER BY change_ts DESC, source_lsn DESC) = 1` when collapsing to latest state, or `LEAD(change_ts)` chaining when every intra-batch step matters) so closing and inserting active rows never violates single-active-row invariants. When joining a historical Fact (`order_ts = 2026-10-02`) to `dim_merchant_scd2`, use a half-open range join (`fact.order_ts >= dim.valid_from AND (fact.order_ts < dim.valid_to OR dim.valid_to IS NULL)`).',
           ],
           bullets: [
             'Hash ONLY tracked business columns into `row_hash` (exclude metadata like `_ingested_at`) so unchanged replays emit zero spurious new versions.',
-            'Maintain strict invariant: for every `natural_key`, EXACTLY ONE row has `is_current = true` (`valid_to = 9999-12-31`), and `[valid_from, valid_to)` windows never overlap.',
-            'Use half-open intervals `[valid_from, valid_to)` so consecutive versions share exact boundary timestamps without matching twice on equality.',
+            'Maintain strict invariant: for every `natural_key`, EXACTLY ONE row has `is_current = true` (`valid_to IS NULL` or `timestamp[us]` max), and `[valid_from, valid_to)` windows never overlap.',
+            'Watch the `timestamp[ns]` 2262 overflow trap: Polars/PyArrow/DuckDB parquet exports using `timestamp[ns]` crash on `9999-12-31` unless cast to `timestamp[us]` or modeled with `valid_to IS NULL`.',
           ],
           takeaway:
-            'SCD Type 2 uses half-open `[valid_from, valid_to)` intervals and `row_hash` diffs so historical facts always reflect point-in-time dimension state.',
+            'Wrap SCD-2 updates in a transaction, deduplicate batch changes per natural key first, use half-open `[valid_from, valid_to)` bounds, and avoid `9999-12-31` under `timestamp[ns]`.',
         },
         {
           heading: '3. Deterministic `uuid5` Surrogate Keys & Replay Idempotency',
@@ -487,80 +581,119 @@ res = (
       ],
       codeComparisons: [
         {
-          title: 'Destructive SCD Type 1 Overwrite vs Idempotent SCD Type 2 SQL Merge',
+          title: 'Destructive SCD Type 1 Overwrite vs Atomic Deduped SCD Type 2 SQL Merge',
           language: 'sql',
-          badLabel: 'SCD Type 1 Overwrite (Corrupts Historical Facts)',
-          badCode: `-- Destroys merchant's prior tier across all historical Q1-Q3 orders!
+          badLabel: 'SCD Type 1 Overwrite + Un-deduped Batch Trap',
+          badCode: `-- 1. Destroys merchant's prior tier across all historical Q1-Q3 orders!
 INSERT INTO dim_merchant (merchant_id, tier, fee_bps)
 VALUES ('m_100', 'enterprise', 150)
 ON CONFLICT (merchant_id) DO UPDATE
-SET tier = EXCLUDED.tier, fee_bps = EXCLUDED.fee_bps;`,
-          goodLabel: 'SCD Type 2 Half-Open Interval + Hash Diff',
-          goodCode: `-- 1. Close current active row ONLY if tracked row_hash actually changed
+SET tier = EXCLUDED.tier, fee_bps = EXCLUDED.fee_bps;
+
+-- 2. Also unsafe: joining a raw un-deduped batch containing 2 updates for 'm_100'
+--    directly into dim_merchant_scd2 creates duplicate active rows!`,
+          goodLabel: 'Transactional Batch Dedup + Half-Open NULL/us Bounds + Hash Diff',
+          goodCode: `BEGIN;
+
+-- 1. Collapse intra-batch duplicates per merchant_id (or chain via LEAD() if all intra-batch hops kept)
+CREATE TEMP TABLE staged_merchant_latest ON COMMIT DROP AS
+SELECT merchant_sk, merchant_id, tier, fee_bps, row_hash, change_ts
+FROM (
+    SELECT *,
+           ROW_NUMBER() OVER (
+               PARTITION BY merchant_id
+               ORDER BY change_ts DESC, source_lsn DESC
+           ) AS rn
+    FROM silver_merchant_updates
+) ranked
+WHERE rn = 1;
+
+-- 2. Close active row ONLY if tracked row_hash actually changed
 UPDATE dim_merchant_scd2 AS tgt
 SET valid_to = src.change_ts,
     is_current = FALSE
-FROM silver_merchant_updates AS src
+FROM staged_merchant_latest AS src
 WHERE tgt.merchant_id = src.merchant_id
   AND tgt.is_current = TRUE
   AND tgt.row_hash <> src.row_hash;
 
--- 2. Insert new active version if new merchant OR previous version just closed
+-- 3. Insert new active row; use valid_to = NULL (or timestamp[us] 9999-12-31, never timestamp[ns]!)
 INSERT INTO dim_merchant_scd2 (
     merchant_sk, merchant_id, tier, fee_bps, row_hash, valid_from, valid_to, is_current
 )
 SELECT src.merchant_sk, src.merchant_id, src.tier, src.fee_bps, src.row_hash,
-       src.change_ts, TIMESTAMPTZ '9999-12-31 23:59:59Z', TRUE
-FROM silver_merchant_updates AS src
+       src.change_ts, NULL::TIMESTAMPTZ, TRUE
+FROM staged_merchant_latest AS src
 LEFT JOIN dim_merchant_scd2 AS active
   ON active.merchant_id = src.merchant_id AND active.is_current = TRUE
-WHERE active.merchant_sk IS NULL;`,
+WHERE active.merchant_sk IS NULL;
+
+COMMIT;`,
           explanation:
-            'Checking `tgt.row_hash <> src.row_hash` makes repeated identical runs completely idempotent (0 new rows), while genuine tier changes close the old `[valid_from, valid_to)` window cleanly without losing history.',
+            'Wrapping close+insert in `BEGIN; ... COMMIT;`, deduplicating `silver_merchant_updates` per `merchant_id` via `ROW_NUMBER()`, comparing `row_hash`, and representing open bounds with `NULL` (avoiding Arrow `timestamp[ns]` 2262 overflow on `9999-12-31`) guarantees idempotent single-active-row SCD-2 history.',
         },
       ],
       internalsCallouts: [
         {
-          title: 'Half-Open Intervals `[valid_from, valid_to)` & SCD-2 Quality Invariants',
+          title: 'Half-Open Intervals `[valid_from, valid_to)`, Arrow `timestamp[ns]` Bounds & SCD-2 Invariants',
           summary:
-            'Why closed `[valid_from, valid_to]` breaks exact timestamp joins and the two SQL assertions every Gold job must run.',
-          formula: 'Join: fact.ts >= dim.valid_from AND fact.ts < dim.valid_to  |  SUM(is_current::int) == 1 per natural_id',
+            'Why `BETWEEN` duplicates midnight events, why `9999-12-31` overflows `timestamp[ns]`, and the two SQL assertions every Gold job must run.',
+          formula:
+            'Join: fact.ts >= dim.valid_from AND (fact.ts < dim.valid_to OR dim.valid_to IS NULL)  |  timestamp[ns] max = 2262-04-11',
           deepDive: [
             'If version 1 ends at `2026-11-15 00:00:00Z` and version 2 starts at `2026-11-15 00:00:00Z`, `BETWEEN valid_from AND valid_to` duplicates any fact timestamped right at midnight!',
-            'Using `fact.ts >= valid_from AND fact.ts < valid_to` guarantees zero overlap and zero gap.',
-            'Assert post-run: zero rows where `is_current = true` count > 1 for the same `merchant_id`, and zero adjacent interval overlaps via `LAG(valid_to) OVER (PARTITION BY merchant_id ORDER BY valid_from)`.',
+            '64-bit signed nanosecond timestamps (`timestamp[ns]` in Arrow/Polars/Pandas) overflow past `2262-04-11`; always either leave active `valid_to` as `NULL` or cast to microsecond `timestamp[us]` before storing `9999-12-31`.',
+            'Assert post-run inside `BEGIN; ... COMMIT;`: zero `merchant_id`s have `SUM(is_current::int) <> 1`, and zero adjacent interval overlaps via `LAG(valid_to) OVER (PARTITION BY merchant_id ORDER BY valid_from)`.',
           ],
         },
       ],
+      gcpNotes: {
+        services: ['BigQuery (Partitioned SCD-2 & MERGE)', 'Cloud Storage (Bronze/Silver Parquet)', 'Dataplex Data Quality'],
+        pattern:
+          'Land immutable raw Bronze files in single-region GCS (`us-central1`), isolate invalid rows into a Silver quarantine Parquet path, and build Gold Star Schemas + half-open `[valid_from, valid_to)` SCD-2 dimensions locally in DuckDB/Polars or in partitioned BigQuery tables.',
+        creditGuardrail:
+          'Keep GCS staging buckets in `us-central1` (5 GB Always Free) with 7-day lifecycle cleanup and keep BigQuery within 10 GiB active storage + 1 TiB/mo free query tier so both `$10/mo GDP` recurring credits and `$300 Trial` stay untouched.',
+        cloudCrosswalk: {
+          aws: 'Amazon S3 + AWS Glue Data Quality + Amazon Redshift / Athena ICEBERG MERGE',
+          azure: 'Azure Data Lake Storage Gen2 + Microsoft Fabric / Azure Synapse MERGE',
+          altDataStack: 'DuckDB + Polars + dbt Core/Snapshots / Snowflake Dynamic Tables / Databricks Delta Lake',
+        },
+      },
       quiz: [
         {
           id: 'q-1-2-1',
           question:
-            'Why must a historical Fact table join to an SCD Type 2 dimension using `fact.ts >= dim.valid_from AND fact.ts < dim.valid_to` instead of `BETWEEN`?',
+            'Why must a historical Fact table join to an SCD Type 2 dimension using half-open `[valid_from, valid_to)` bounds instead of SQL `BETWEEN`?',
+          codeSnippet: `SELECT f.order_id, d.tier
+FROM fact_orders AS f
+JOIN dim_merchant_scd2 AS d
+  ON f.merchant_id = d.merchant_id
+ AND f.order_ts >= d.valid_from
+ AND (f.order_ts < d.valid_to OR d.valid_to IS NULL);`,
           options: [
             {
               id: 'a',
-              label: '`BETWEEN` is inclusive on both ends, causing an event at the exact transition timestamp to match TWO dimension rows and double-count revenue.',
-              explanation:
-                'Correct! Half-open intervals `[valid_from, valid_to)` guarantee mutually exclusive version ranges.',
+              label: 'SQL `BETWEEN` cannot compare `TIMESTAMPTZ` columns across joined tables unless explicitly cast to `DATE` first.',
+              explanation: 'Incorrect: `BETWEEN` accepts `TIMESTAMPTZ` natively, which is why its inclusive endpoints cause overlap bugs.',
             },
             {
               id: 'b',
-              label: '`BETWEEN` does not support timestamps in SQL.',
-              explanation: 'Incorrect: `BETWEEN` works on timestamps, which is why its inclusive upper bound creates duplicate matches.',
+              label: 'Half-open intervals force PostgreSQL to skip B-Tree composite indexes and fall back to slow Hash Joins.',
+              explanation: 'Incorrect: `>=` and `<` are standard sargable range operators supported by B-Tree indexes.',
             },
             {
               id: 'c',
-              label: 'SCD Type 2 stores only current rows.',
-              explanation: 'Incorrect: SCD Type 1 keeps only current state; SCD Type 2 keeps full history.',
+              label: 'SCD Type 2 overwrites historical dimension rows in place, so `BETWEEN` silently drops prior merchant attributes.',
+              explanation: 'Incorrect: SCD Type 1 overwrites in place; SCD Type 2 retains every historical version.',
             },
             {
               id: 'd',
-              label: 'Half-open intervals force PostgreSQL to skip indexes.',
-              explanation: 'Incorrect: `>=` and `<` are standard sargable B-Tree range operators.',
+              label: '`BETWEEN` includes both bounds, so an event at an exact transition matches TWO rows.',
+              explanation:
+                'Correct! Half-open `[valid_from, valid_to)` ensures adjacent versions never overlap on exact transition timestamps.',
             },
           ],
-          correctOptionId: 'a',
+          correctOptionId: 'd',
         },
         {
           id: 'q-1-2-2',
@@ -569,24 +702,24 @@ WHERE active.merchant_sk IS NULL;`,
           options: [
             {
               id: 'a',
-              label: 'Compare a deterministic `row_hash` of tracked business attributes (excluding `_ingested_at`) and open a new version ONLY when `row_hash` differs from the active row.',
+              label: 'Diff a `row_hash` of tracked business columns (excluding `_ingested_at`) and open versions on change.',
               explanation:
-                'Correct! Excluding batch metadata from `row_hash` ensures identical replays produce zero duplicate SCD-2 versions.',
+                'Correct! Excluding ingestion timestamps from `row_hash` ensures identical replays produce zero spurious SCD-2 versions.',
             },
             {
               id: 'b',
-              label: 'Include `datetime.now()` inside `row_hash` so every run inserts fresh rows.',
-              explanation: 'Incorrect: hashing ingestion time breaks idempotency and explodes version count.',
+              label: 'Hash `datetime.now()` alongside the business fields into `row_hash` so every backfill marks fresh history.',
+              explanation: 'Incorrect: hashing current wall time forces a duplicate new SCD-2 row on every rerun.',
             },
             {
               id: 'c',
-              label: 'Use `uuid4()` for surrogate keys and append blindly.',
-              explanation: 'Incorrect: random keys + blind inserts violate single-active-row invariants.',
+              label: 'Generate random `uuid4()` surrogate keys and append directly with `ON CONFLICT DO NOTHING`.',
+              explanation: 'Incorrect: random `uuid4()` never detects conflicts and violates single-active-row invariants.',
             },
             {
               id: 'd',
-              label: 'Drop the Bronze layer after every run.',
-              explanation: 'Incorrect: Bronze must remain immutable for safe backfills.',
+              label: 'Truncate Bronze and Silver tables after each Gold build so subsequent replays have zero conflicting inputs.',
+              explanation: 'Incorrect: Bronze must stay immutable so downstream bugs can always be replayed cleanly.',
             },
           ],
           correctOptionId: 'a',
@@ -594,36 +727,99 @@ WHERE active.merchant_sk IS NULL;`,
         {
           id: 'q-1-2-3',
           question:
-            'In Medallion architecture, what belongs in Bronze vs Silver vs Gold?',
+            'Inspect this SCD-2 batch merge snippet. Why can exporting `9999-12-31` or merging un-deduped `silver_merchant_updates` fail in production?',
+          codeSnippet: `INSERT INTO dim_merchant_scd2 (merchant_sk, merchant_id, valid_from, valid_to, is_current)
+SELECT src.merchant_sk, src.merchant_id, src.change_ts, TIMESTAMPTZ '9999-12-31', TRUE
+FROM silver_merchant_updates AS src; -- raw batch has 2 updates for merchant 'm_100'`,
           options: [
             {
               id: 'a',
-              label: 'Bronze: immutable raw landing + ingest metadata; Silver: contract-validated, typed, deduplicated entities + quarantine; Gold: dimensional Star Schemas & business KPI marts.',
-              explanation:
-                'Correct! This separation isolates schema bugs and allows deterministic Silver/Gold replays directly from Bronze.',
+              label: 'PostgreSQL rejects `TIMESTAMPTZ` values past year 2050 unless tables are partitioned by year first.',
+              explanation: 'Incorrect: PostgreSQL handles dates past 9999; 64-bit nanosecond Arrow/Polars/Pandas timestamps overflow past 2262.',
             },
             {
               id: 'b',
-              label: 'Bronze stores only dropped invalid rows; Gold stores raw JSON strings.',
-              explanation: 'Incorrect: quarantine holds invalid records, while Gold holds clean modeled analytics.',
+              label: 'Un-deduped rows create dual active keys, and `9999-12-31` overflows Arrow `timestamp[ns]`.',
+              explanation:
+                'Correct! Deduplicate per `merchant_id` inside `BEGIN; ... COMMIT;` first, and use `NULL` open bounds or `timestamp[us]`.',
             },
             {
               id: 'c',
-              label: 'Silver must always delete Bronze rows after processing.',
-              explanation: 'Incorrect: Bronze stays immutable for replayability.',
+              label: 'Using `TIMESTAMPTZ` inside `INSERT ... SELECT` disables `uuid5` deterministic hashing in Postgres.',
+              explanation: 'Incorrect: timestamps do not interfere with `uuid5` key generation.',
             },
             {
               id: 'd',
-              label: 'Gold must stay normalized to 5th Normal Form with 12-way joins.',
-              explanation: 'Incorrect: Gold analytics favor clean Star Schemas (facts + dimensions).',
+              label: 'Missing `ORDER BY` on `SELECT` makes `is_current=TRUE` evaluate as `NULL` in DuckDB and Postgres.',
+              explanation: 'Incorrect: boolean literal `TRUE` stays `TRUE`; duplicate keys and `timestamp[ns]` overflow are the defects.',
             },
           ],
-          correctOptionId: 'a',
+          correctOptionId: 'b',
+        },
+        {
+          id: 'q-1-2-4',
+          question: 'In Medallion architecture, what belongs in Bronze vs Silver vs Gold?',
+          options: [
+            {
+              id: 'a',
+              label: 'Bronze stores only failed quarantine rows; Silver holds raw JSON strings; Gold holds normalized 5NF lookup tables.',
+              explanation: 'Incorrect: Bronze holds raw valid+invalid inputs unmodified, Quarantine captures failed Silver contracts, and Gold holds Star Schemas.',
+            },
+            {
+              id: 'b',
+              label: 'Bronze should be deleted immediately after Silver finishes so raw storage costs stay zero.',
+              explanation: 'Incorrect: Bronze stays immutable so Silver/Gold logic fixes can replay deterministically.',
+            },
+            {
+              id: 'c',
+              label: 'Bronze: immutable raw; Silver: validated entities + quarantine; Gold: Star Schemas & KPIs.',
+              explanation:
+                'Correct! Separating raw landing, strict validation + quarantine, and dimensional marts isolates failure blast radius.',
+            },
+            {
+              id: 'd',
+              label: 'Silver performs 12-way Star Schema joins while Gold writes raw Kafka byte offsets untouched.',
+              explanation: 'Incorrect: dimensional Star Schema marts belong in Gold, not Silver.',
+            },
+          ],
+          correctOptionId: 'c',
+        },
+        {
+          id: 'q-1-2-5',
+          question:
+            'After your Gold SCD-2 transaction commits, which SQL data-quality assertion verifies that no merchant has overlapping `[valid_from, valid_to)` intervals?',
+          options: [
+            {
+              id: 'a',
+              label: 'Check `COUNT(*) > 0` on `dim_merchant_scd2` without grouping or filtering on `merchant_id`.',
+              explanation: 'Incorrect: non-empty table count does not verify interval continuity or uniqueness.',
+            },
+            {
+              id: 'b',
+              label: 'Verify `MAX(valid_to) <= NOW()` across all closed historical rows only while skipping active records.',
+              explanation: 'Incorrect: historical boundaries could still overlap mid-history even if `MAX(valid_to) <= NOW()`.',
+            },
+            {
+              id: 'c',
+              label: 'Run `SELECT DISTINCT tier FROM dim_merchant_scd2` and assert fewer than 10 enum variants.',
+              explanation: 'Incorrect: attribute cardinality checks do not validate temporal interval integrity.',
+            },
+            {
+              id: 'd',
+              label: 'Assert `SUM(is_current::int) = 1` per key and zero `valid_from < LAG(valid_to)` overlaps.',
+              explanation:
+                'Correct! Windowing `LAG(valid_to)` ordered by `valid_from` plus checking single `is_current=true` catches overlaps and dual active rows.',
+            },
+          ],
+          correctOptionId: 'd',
         },
       ],
-      unlocksFlashcardIds: ['fc-de-02', 'fc-de-13'],
-      relatedDrillIds: ['de-uuid5-do-nothing-starvation', 'de-postgres-uuid-mock-drift'],
-      relatedExercisePath: 'exercises/python/',
+      unlocksFlashcardIds: ['fc-de-02', 'fc-de-13', 'fc-de-18'],
+      relatedDrillIds: ['de-uuid5-do-nothing-starvation', 'de-postgres-uuid-mock-drift', 'de-scd2-duplicate-current'],
+      relatedExercisePath: 'exercises/sql-de',
+      relatedIncidentPaths: ['incidents/inc-02-sql-seqscan-scd2'],
+      relatedDsaKatas: ['entity_resolution_clusters', 'merge_session_intervals'],
+      roleCoreTracks: ['data-engineer'],
       relatedLabTrack: 'de',
     },
     {
@@ -650,7 +846,7 @@ WHERE active.merchant_sk IS NULL;`,
           ],
           bullets: [
             'Vectorized Execution: Operating on contiguous 2,048-element Arrow column vectors eliminates per-row Python interpreter loops.',
-            'Out-of-Core Streaming: DuckDB (`SET memory_limit=\'4GB\'`) and Polars (`collect(streaming=True)` / `sink_parquet()`) process datasets larger than physical RAM.',
+            'Out-of-Core Streaming: DuckDB (`SET memory_limit=\'4GB\'`) and Polars (`collect(engine="streaming")` / `sink_parquet()`) process datasets larger than physical RAM.',
             'Zero Cluster Tax: Sub-second startup in `uv run python` or serverless Cloud Run Jobs instead of provisioning idle worker nodes.',
           ],
           takeaway:
@@ -660,15 +856,15 @@ WHERE active.merchant_sk IS NULL;`,
           heading: '2. Lazy Query Optimization vs the Eager `.collect()` OOM Trap',
           paragraphs: [
             'In Polars, `pl.read_parquet()` is eager: it loads the entire file into RAM right away. By contrast, `pl.scan_parquet()` builds a logical query graph (`LazyFrame`) without reading data bytes yet. The query optimizer fuses `.filter()` predicates and `.select()` column projections directly into the Parquet reader so excluded columns and Row Groups never enter memory.',
-            'Calling `.collect()` mid-pipeline breaks that optimization barrier! Everything upstream materializes eagerly into RAM before downstream filters run. Always chain `.scan_parquet()`, `.filter()`, `.with_columns()`, `.select()`, and joins lazily, verify pushdown with `.explain()`, and call `.collect(streaming=True)` or `.sink_parquet()` once at the very end.',
+            'Calling `.collect()` mid-pipeline breaks that optimization barrier! Everything upstream materializes eagerly into RAM before downstream filters run. Always chain `.scan_parquet()`, `.filter()`, `.with_columns()`, `.select()`, and joins lazily, verify pushdown with `.explain()`, and call `.collect(engine="streaming")` or `.sink_parquet()` once at the very end.',
           ],
           bullets: [
             'Always inspect `lf.explain()` in tests/notebooks -- confirm `SELECTION:` and `PROJECT x/N COLUMNS` appear inside the `Parquet SCAN` leaf node.',
-            'Replace `pl.read_parquet("*.parquet").filter(...)` with `pl.scan_parquet("*.parquet").filter(...).collect(streaming=True)`.',
+            'Replace `pl.read_parquet("*.parquet").filter(...)` with `pl.scan_parquet("*.parquet").filter(...).collect(engine="streaming")`.',
             'In DuckDB, write nested CTEs or views and run `EXPLAIN` to verify Hive partition pruning (`dt=2026-11-22`) and filter pushdown.',
           ],
           takeaway:
-            'Keep transformations lazy all the way to `.sink_parquet()` or `.collect(streaming=True)`; early `.collect()` triggers OOM `Exit 137`.',
+            'Keep transformations lazy all the way to `.sink_parquet()` or `.collect(engine="streaming")`; early `.collect()` triggers OOM `Exit 137`.',
         },
         {
           heading: '3. dbt Modularity, Incremental `MERGE` & Partition Swaps',
@@ -832,7 +1028,7 @@ import polars as pl
 con = duckdb.connect(":memory:")
 con.execute("SET memory_limit='4GB'; SET temp_directory='/tmp/duck_spill';")`,
           explanation:
-            'Moving `.filter()` and `.select()` inside the LazyFrame before `.sink_parquet()` or `.collect(streaming=True)` lets Polars skip non-matching partitions and unused columns on disk.',
+            'Moving `.filter()` and `.select()` inside the LazyFrame before `.sink_parquet()` or `.collect(engine="streaming")` lets Polars skip non-matching partitions and unused columns on disk.',
         },
       ],
       internalsCallouts: [
@@ -853,100 +1049,174 @@ con.execute("SET memory_limit='4GB'; SET temp_directory='/tmp/duck_spill';")`,
         pattern:
           'Package your DuckDB + Polars Python pipeline into a container and run it via ephemeral Cloud Run Jobs reading/writing GCS Parquet (`gs://...`) for 1-100 GB batch jobs -- zero idle cluster cost between runs.',
         creditGuardrail:
-          'Never spin up an always-on Dataproc Hadoop/Spark cluster for <100 GB daily pipelines on your $300 budget; an ephemeral Cloud Run Job costs fractions of a cent per batch.',
+          'Never spin up an always-on Dataproc Hadoop/Spark cluster for <100 GB daily pipelines on your `$10/mo GDP` (`us-central1`) or `$300 Trial` budget; an ephemeral Cloud Run Job costs fractions of a cent per batch.',
+        cloudCrosswalk: {
+          aws: 'AWS Batch / ECS Fargate tasks or AWS Lambda containers running DuckDB/Polars over S3 Parquet',
+          azure: 'Azure Container Apps Jobs / ACI running DuckDB/Polars over ADLS Gen2',
+          altDataStack: 'MotherDuck, Modal serverless workers, or Databricks SQL Serverless',
+        },
       },
       quiz: [
         {
           id: 'q-1-3-1',
           question:
-            'Why did `pl.scan_parquet("48gb/*.parquet").collect().filter(...).select(...)` crash with OOM `Exit 137` on a 16 GB laptop?',
+            'Why does this Polars pipeline crash with Linux OOM `Exit 137` on a 16 GB laptop when processing a 48 GB Parquet dataset?',
+          codeSnippet: `out = (
+    pl.scan_parquet("48gb/*.parquet")
+    .collect()
+    .filter(pl.col("dt") == "2026-11-22")
+    .select(["merchant_id", "amount_cents"])
+)`,
           options: [
             {
               id: 'a',
-              label: '`.collect()` ran BEFORE `.filter()` and `.select()`, forcing Polars to materialize the entire unpruned 48 GB table into RAM.',
-              explanation:
-                'Correct! Keep `.filter()` and `.select()` before `.collect(streaming=True)` or `.sink_parquet()` so pushdown reduces I/O and memory.',
+              label: '`pl.scan_parquet` cannot expand glob wildcards without setting `hive_partitioning=False` explicitly.',
+              explanation: 'Incorrect: `scan_parquet` natively supports globs and Hive partition directories.',
             },
             {
               id: 'b',
-              label: '`scan_parquet` cannot read glob patterns.',
-              explanation: 'Incorrect: `scan_parquet` natively supports globs and Hive partitions.',
+              label: '`.collect()` ran before `.filter()` and `.select()`, materializing all 48 GB unpruned in RAM first.',
+              explanation:
+                'Correct! Keep `.filter()` and `.select()` before `.collect(engine="streaming")` or `.sink_parquet()` so pushdown prunes disk I/O and memory.',
             },
             {
               id: 'c',
-              label: 'Polars only supports datasets smaller than 1 GB.',
-              explanation: 'Incorrect: Polars streaming handles out-of-core datasets well above physical RAM.',
+              label: 'Polars rejects datasets larger than physical host RAM because LazyFrames lack out-of-core streaming execution.',
+              explanation: 'Incorrect: Polars `.collect(engine="streaming")` and `.sink_parquet()` process out-of-core datasets well above RAM.',
             },
             {
               id: 'd',
-              label: 'Parquet disables compression when read lazily.',
-              explanation: 'Incorrect: compression and zonemaps accelerate lazy scans.',
+              label: 'Calling `.filter()` after `scan_parquet` turns off Parquet Zstd compression and reads raw UTF-8 strings.',
+              explanation: 'Incorrect: `.filter()` before `.collect()` accelerates scans via zonemap pruning while preserving compression.',
             },
           ],
-          correctOptionId: 'a',
+          correctOptionId: 'b',
         },
         {
           id: 'q-1-3-2',
           question:
-            'When does single-node DuckDB or Polars typically outperform an Apache Spark cluster by 10x-50x?',
+            'When does single-node DuckDB or Polars typically outperform a distributed Apache Spark cluster by 10x-50x?',
           options: [
             {
               id: 'a',
-              label: 'On 1-100 GB Parquet workloads where column/predicate pruning fits one NVMe machine without paying JVM startup or network shuffle overhead.',
-              explanation:
-                'Correct! Zero cluster boot tax and cache-friendly SIMD execution dominate distributed clusters at small/medium scale.',
+              label: 'Whenever datasets exceed 500 TB across multi-region buckets requiring cross-node network shuffle joins.',
+              explanation: 'Incorrect: multi-hundred-TB workloads beyond one machine memory/NVMe ceiling favor Spark or BigQuery.',
             },
             {
               id: 'b',
-              label: 'Only when data exceeds 500 TB across 200 nodes.',
-              explanation: 'Incorrect: 500 TB distributed processing is exactly where Spark/BigQuery shines.',
+              label: 'Only when every column expression calls Python `lambda` row UDFs over uncompressed JSON strings.',
+              explanation: 'Incorrect: Python row UDFs serialize into boxed PyObjects and defeat SIMD vectorization.',
             },
             {
               id: 'c',
-              label: 'Only when every transform uses Python `lambda` UDFs.',
-              explanation: 'Incorrect: Python UDFs serialize back into slow Python objects and defeat vectorization.',
+              label: 'On 1-100 GB Parquet jobs fitting one NVMe host without JVM boot or shuffle taxes.',
+              explanation:
+                'Correct! Zero cluster boot latency plus cache-friendly SIMD Arrow execution beats distributed cluster taxes at 1-100 GB scale.',
             },
             {
               id: 'd',
-              label: 'Only when writing uncompressed JSON.',
-              explanation: 'Incorrect: columnar Parquet/Arrow fuels their maximum speed.',
+              label: 'Only when running inside always-on Cloud Composer Kubernetes workers with `mode="poke"` disabled.',
+              explanation: 'Incorrect: DuckDB and Polars work anywhere locally or inside serverless Cloud Run Jobs.',
+            },
+          ],
+          correctOptionId: 'c',
+        },
+        {
+          id: 'q-1-3-3',
+          question:
+            'How do you verify in CI or a notebook that Polars pushed your `WHERE` filter and column subset down to the Parquet reader?',
+          options: [
+            {
+              id: 'a',
+              label: 'Check `lf.explain()` for `SELECTION` and `PROJECT x/N` inside the `Parquet SCAN` leaf.',
+              explanation:
+                'Correct! `.explain()` prints the optimized query plan showing exact column and predicate pushdowns before execution.',
+            },
+            {
+              id: 'b',
+              label: 'Pass `hive_partitioning=False` to `pl.scan_parquet` so Polars skips directory tree metadata checks.',
+              explanation: 'Incorrect: disabling Hive partitioning turns OFF directory pruning on `dt=YYYY-MM-DD/` folders.',
+            },
+            {
+              id: 'c',
+              label: 'Switch from `pl.scan_parquet` to `pl.read_csv` and time `time.sleep(1)` around each transform.',
+              explanation: 'Incorrect: `read_csv` is eager and non-columnar, giving zero Parquet zonemap pushdown.',
+            },
+            {
+              id: 'd',
+              label: 'Call `.collect()` before `.filter()` so the Arrow schema materializes cleanly ahead of plan optimization.',
+              explanation: 'Incorrect: calling `.collect()` early destroys downstream pushdown completely.',
             },
           ],
           correctOptionId: 'a',
         },
         {
-          id: 'q-1-3-3',
+          id: 'q-1-3-4',
           question:
-            'How do you verify in code/CI that Polars actually pushed your filter and column subset down to the Parquet reader?',
+            'Look at these DuckDB memory settings paired with a large SQL join. What prevents DuckDB from crashing with OOM `Exit 137` inside a 6 GB container?',
+          codeSnippet: `con = duckdb.connect(":memory:")
+con.execute("SET memory_limit='4GB';")
+con.execute("SET temp_directory='/tmp/duck_spill';")`,
           options: [
             {
               id: 'a',
-              label: 'Inspect `lazy_frame.explain()` and confirm `PROJECT x/N` and `SELECTION` appear at the `Parquet SCAN` leaf.',
-              explanation:
-                'Correct! `.explain()` reveals the optimized physical query plan before executing.',
+              label: 'Setting `memory_limit` forces DuckDB to drop half of every input table silently when RAM fills.',
+              explanation: 'Incorrect: DuckDB never drops rows silently; it spills intermediate hash partitions to disk.',
             },
             {
               id: 'b',
-              label: 'Wrap the query in `time.sleep(1)`.',
-              explanation: 'Incorrect: sleeping reveals nothing about query planning.',
+              label: 'DuckDB converts `:memory:` joins into Spark RDD shuffles across localhost TCP sockets automatically.',
+              explanation: 'Incorrect: DuckDB runs purely in-process using C++ vectorized operators and local disk spill.',
             },
             {
               id: 'c',
-              label: 'Switch from `scan_parquet` to `read_csv`.',
-              explanation: 'Incorrect: `read_csv` is eager and non-columnar.',
+              label: '`temp_directory` pins Parquet footer metadata exclusively in Linux `tmpfs` RAM to skip NVMe writes.',
+              explanation: 'Incorrect: `/tmp/duck_spill` lets DuckDB spill out-of-core buffers to local disk rather than overflowing heap.',
             },
             {
               id: 'd',
-              label: 'Disable `hive_partitioning`.',
-              explanation: 'Incorrect: Hive partitioning enables extra directory pruning.',
+              label: 'DuckDB caps buffer RAM at 4 GB and spills excess hash/sort chunks out-of-core to NVMe.',
+              explanation:
+                'Correct! Explicit `memory_limit` plus `temp_directory` enables graceful out-of-core spilling instead of container OOMKills.',
             },
           ],
-          correctOptionId: 'a',
+          correctOptionId: 'd',
+        },
+        {
+          id: 'q-1-3-5',
+          question:
+            'When building incremental dbt tables over daily partitions (`dbt-duckdb` locally or `dbt-bigquery` in cloud), why prefer `insert_overwrite` / partition replacement or version-guarded `MERGE` over naive `APPEND`?',
+          options: [
+            {
+              id: 'a',
+              label: 'Naive `APPEND` runs 10x slower in DuckDB because it prevents Arrow SIMD vectorization on single-node CPUs.',
+              explanation: 'Incorrect: append speed is fast, yet re-running a failed day duplicates rows silently.',
+            },
+            {
+              id: 'b',
+              label: 'Partition overwrite and keyed `MERGE` make backfills and retries idempotent with zero duplicates.',
+              explanation:
+                'Correct! Replacing `dt={{ ds }}` atomically or merging on unique keys keeps repeated DAG runs repeatable.',
+            },
+            {
+              id: 'c',
+              label: '`APPEND` disables `dbt test` uniqueness and `not_null` assertions in SQL CI pipelines.',
+              explanation: 'Incorrect: `dbt test` still runs, and would in fact fail once `APPEND` creates duplicate keys on retry.',
+            },
+            {
+              id: 'd',
+              label: '`insert_overwrite` automatically compresses raw Bronze CSV files into Apache Iceberg manifests.',
+              explanation: 'Incorrect: `insert_overwrite` replaces target Gold/Silver SQL partitions cleanly without modifying Bronze inputs.',
+            },
+          ],
+          correctOptionId: 'b',
         },
       ],
-      unlocksFlashcardIds: ['fc-de-14'],
-      relatedDrillIds: ['de-duckdb-polars-oom-collect', 'de-uuid5-do-nothing-starvation'],
-      relatedExercisePath: 'exercises/python/',
+      unlocksFlashcardIds: ['fc-de-14', 'fc-de-17', 'fc-de-21'],
+      relatedDrillIds: ['de-duckdb-polars-oom-collect', 'de-uuid5-do-nothing-starvation', 'mlops-asof-where-ttl-drop'],
+      relatedExercisePath: 'exercises/sql-de/polars_duckdb',
+      relatedDsaKatas: ['asof_binary_search', 'top_k_frequent_keys'],
+      roleCoreTracks: ['data-engineer', 'mlops'],
       relatedLabTrack: 'de',
     },
     {
@@ -1175,34 +1445,46 @@ wait_file = GCSObjectExistenceSensor(
         pattern:
           'Choose Cloud Composer only when multi-team DAG dependencies justify a persistent GKE control plane. For solo/portfolio ETL on GCP, trigger containerized DuckDB/Polars scripts via Cloud Scheduler -> Cloud Run Jobs.',
         creditGuardrail:
-          'WARNING: Even the smallest Cloud Composer 2/3 environment burns ~$280-$400+/month continuously (consuming your entire $300 trial). Delete test Composer environments immediately after experiments, or stick to Cloud Scheduler + Cloud Run Jobs (~$0.05/month for light batch runs).',
+          'WARNING: Even the smallest Cloud Composer 2/3 environment burns ~$280-$400+/month continuously (draining `$10/mo GDP` credits in a day and consuming your `$300 Trial`). Delete test Composer environments immediately after experiments, or stick to Cloud Scheduler + Cloud Run Jobs in `us-central1` (~$0.05/month for light batch runs).',
+        cloudCrosswalk: {
+          aws: 'Amazon MWAA (Managed Workflows for Apache Airflow) or EventBridge Scheduler + ECS Fargate',
+          azure: 'Azure Data Factory / Microsoft Fabric Pipelines or Azure Container Apps Jobs',
+          altDataStack: 'Astronomer Astro (managed Airflow), Dagster+, or Prefect Cloud',
+        },
       },
       quiz: [
         {
           id: 'q-1-4-1',
           question:
-            'Sixteen sensors configured with `mode="poke"` wait 4 hours for upstream files in a 16-slot Airflow cluster. What happens?',
+            'Sixteen sensors configured with `mode="poke"` wait 4 hours for upstream GCS files inside a 16-slot Airflow cluster. What happens?',
+          codeSnippet: `GCSObjectExistenceSensor(
+    task_id="wait_upstream",
+    bucket="raw-bucket",
+    object="events/{{ ds }}/_SUCCESS",
+    mode="poke",
+    poke_interval=60,
+)`,
           options: [
             {
               id: 'a',
-              label: 'All 16 worker slots remain locked by sleeping sensors, starving every other DAG task until timeout.',
+              label: 'All 16 worker slots stay locked by sleeping sensors, starving every other DAG task until timeout.',
               explanation:
-                'Correct! Switch long-waiting sensors to `deferrable=True` or `mode="reschedule"`.',
+                'Correct! Switch long-waiting sensors to `deferrable=True` (async Triggerer) or `mode="reschedule"` to free worker slots.',
             },
             {
               id: 'b',
-              label: 'Airflow automatically spawns 16 extra Cloud Run containers.',
-              explanation: 'Incorrect: poke holds worker slots within the configured worker pool.',
+              label: 'Airflow automatically spins up 16 extra Cloud Run Jobs to process downstream models outside the pool.',
+              explanation: 'Incorrect: `mode="poke"` holds fixed worker pool slots without spawning serverless Cloud Run Jobs.',
             },
             {
               id: 'c',
-              label: 'The Scheduler ignores `poke_interval` and cancels tasks in 1 second.',
-              explanation: 'Incorrect: tasks wait until `timeout`.',
+              label: 'The Airflow Scheduler cancels sensors immediately after the first `poke_interval=60` check returns false.',
+              explanation: 'Incorrect: sensors keep retrying until `timeout` expires.',
             },
             {
               id: 'd',
-              label: 'Only SQL sensors hold worker slots.',
-              explanation: 'Incorrect: all sensors in `mode="poke"` hold worker slots.',
+              label: 'Only SQL sensors occupy worker slots while GCS object sensors always run inside the async Triggerer.',
+              explanation: 'Incorrect: all sensors default to holding worker slots unless `deferrable=True` or `mode="reschedule"` is set.',
             },
           ],
           correctOptionId: 'a',
@@ -1210,57 +1492,118 @@ wait_file = GCSObjectExistenceSensor(
         {
           id: 'q-1-4-2',
           question:
-            'Why is `date.today()` inside an Airflow task a severe bug compared to `{{ ds }}` / `data_interval_start`?',
+            'Look at this Airflow task code. Why does backfilling last Tuesday\'s failed run on Friday produce silent data corruption?',
+          codeSnippet: `@task
+def extract_day():
+    path = f"gs://raw/events/{date.today().isoformat()}/*.parquet"
+    return load_partition(path)`,
           options: [
             {
               id: 'a',
-              label: 'Re-running or backfilling last Tuesday\'s DAG on Friday reads Friday\'s date instead of Tuesday\'s logical window.',
-              explanation:
-                'Correct! Deterministic logical timestamps ensure retries and backfills process the exact historical slice.',
+              label: '`date.today()` returns a naive `datetime` object that raises `TypeError` inside Airflow Jinja rendering.',
+              explanation: 'Incorrect: `date.today().isoformat()` runs cleanly without error, silently targeting the wrong partition.',
             },
             {
               id: 'b',
-              label: '`date.today()` raises a syntax error in Python 3.12.',
-              explanation: 'Incorrect: it runs cleanly while silently processing the wrong partition.',
+              label: 'Passing `f"gs://..."` strings inside `@task` disables Cloud Composer GKE pod autoscaling.',
+              explanation: 'Incorrect: f-strings do not affect pod autoscaling; logical interval determinism is the defect.',
             },
             {
               id: 'c',
-              label: '`{{ ds }}` runs tasks 10x faster on CPU.',
-              explanation: 'Incorrect: `{{ ds }}` ensures correctness/idempotency, not raw CPU speed.',
+              label: 'Backfills using `date.today()` require `mode="poke"` sensors to trigger upstream partition overwrites.',
+              explanation: 'Incorrect: sensor mode is orthogonal to using logical DAG run dates (`data_interval_start`).',
             },
             {
               id: 'd',
-              label: 'Airflow deletes tasks using `datetime`.',
-              explanation: 'Incorrect: it is a silent data correctness bug.',
+              label: '`date.today()` reads Friday files on Tuesday backfills instead of `{{ ds }}` / `data_interval_start`.',
+              explanation:
+                'Correct! Parameterize every partition read and write from Airflow\'s deterministic `data_interval_start` / `{{ ds }}` template.',
             },
           ],
-          correctOptionId: 'a',
+          correctOptionId: 'd',
         },
         {
           id: 'q-1-4-3',
-          question:
-            'On a $300 GCP Free-Trial budget, why should you avoid leaving Cloud Composer running for a simple daily 5-minute pipeline?',
+          question: 'How does `deferrable=True` improve Airflow scalability compared to both `mode="poke"` and `mode="reschedule"`?',
           options: [
             {
               id: 'a',
-              label: 'Cloud Composer provisions an always-on GKE cluster, Cloud SQL, and Airflow pods (~$300+/month), whereas Cloud Scheduler + Cloud Run Jobs scales to zero.',
-              explanation:
-                'Correct! Serverless Cloud Run Jobs bills only for active execution seconds and protects your $300 credits.',
+              label: '`deferrable=True` converts Python sensors into SQL views inside BigQuery without needing an Airflow Scheduler.',
+              explanation: 'Incorrect: Airflow Scheduler still orchestrates the DAG while the `Triggerer` handles async waits.',
             },
             {
               id: 'b',
-              label: 'Cloud Composer does not support Python.',
-              explanation: 'Incorrect: Cloud Composer is managed Apache Airflow (Python).',
+              label: 'Heavy top-level `pd.read_parquet` imports inside the DAG file execute once per hour rather than per task.',
+              explanation: 'Incorrect: top-level imports still run every scheduler parse loop (~seconds); keep imports inside `@task`.',
             },
             {
               id: 'c',
-              label: 'Cloud Composer blocks connections to BigQuery.',
-              explanation: 'Incorrect: BigQuery operators work natively in Composer; cost is the trap.',
+              label: 'Async `Triggerer` coroutines hold zero worker slots and avoid repeated worker reschedule startup overhead.',
+              explanation:
+                'Correct! One lightweight asyncio `Triggerer` daemon monitors thousands of deferred events with zero pinned worker slots.',
             },
             {
               id: 'd',
-              label: 'Cloud Run Jobs require a 3-node Kafka cluster.',
-              explanation: 'Incorrect: Cloud Run Jobs run standalone containers directly.',
+              label: '`deferrable=True` disables `catchup=False` automatically so historical backfills execute concurrently.',
+              explanation: 'Incorrect: `catchup` controls backfilling missed intervals and is independent of sensor execution mode.',
+            },
+          ],
+          correctOptionId: 'c',
+        },
+        {
+          id: 'q-1-4-4',
+          question:
+            'On a $300 GCP Free-Trial budget, why should you avoid leaving Cloud Composer running for a simple daily 5-minute DuckDB/Polars job?',
+          options: [
+            {
+              id: 'a',
+              label: 'Cloud Composer lacks support for Python 3.12 containers and forces teams onto Spark JVM clusters.',
+              explanation: 'Incorrect: Cloud Composer runs Airflow Python operators and KubernetesPodOperator; idle baseline cost is the issue.',
+            },
+            {
+              id: 'b',
+              label: 'Composer bills ~$300+/mo for always-on GKE + SQL pods; Cloud Scheduler + Run Jobs scales to zero.',
+              explanation:
+                'Correct! Serverless Cloud Run Jobs triggered by Cloud Scheduler bills pennies per active execution second and $0 idle.',
+            },
+            {
+              id: 'c',
+              label: 'Cloud Composer blocks IAM access to BigQuery and GCS buckets unless Cloud Spanner is also provisioned.',
+              explanation: 'Incorrect: Composer natively connects to BigQuery and GCS without Cloud Spanner.',
+            },
+            {
+              id: 'd',
+              label: 'Cloud Scheduler + Cloud Run Jobs guarantees sub-millisecond Kafka streaming latency across regions.',
+              explanation: 'Incorrect: Cloud Scheduler + Cloud Run Jobs targets batch/cron execution, not sub-ms streaming.',
+            },
+          ],
+          correctOptionId: 'b',
+        },
+        {
+          id: 'q-1-4-5',
+          question:
+            'Why does placing a heavy `duckdb.connect(...).execute(...)` call at the top level of an Airflow DAG `.py` file degrade the entire orchestrator?',
+          options: [
+            {
+              id: 'a',
+              label: 'The Scheduler re-imports DAG files every few seconds, stalling parsing and hitting DBs constantly.',
+              explanation:
+                'Correct! Keep module-level DAG files pure declarative structure (<50 ms parse); run I/O strictly inside `@task` or operators.',
+            },
+            {
+              id: 'b',
+              label: 'Airflow deletes `.py` files automatically if top-level code runs longer than `poke_interval`.',
+              explanation: 'Incorrect: Airflow flags `DagBag` import timeouts and fails scheduling, without deleting source files.',
+            },
+            {
+              id: 'c',
+              label: 'Top-level DuckDB queries bypass `{{ data_interval_start }}` by forcing `mode="reschedule"` globally.',
+              explanation: 'Incorrect: top-level code runs during DAG parsing outside any task context or sensor mode.',
+            },
+            {
+              id: 'd',
+              label: 'Python `@task` decorators require zero imports inside functions when `deferrable=True` is set.',
+              explanation: 'Incorrect: lazy imports inside `@task` bodies are specifically recommended to keep Scheduler parse time fast.',
             },
           ],
           correctOptionId: 'a',
@@ -1268,6 +1611,10 @@ wait_file = GCSObjectExistenceSensor(
       ],
       unlocksFlashcardIds: ['fc-de-05', 'fc-gcp-02'],
       relatedDrillIds: ['de-airflow-poke-starvation'],
+      relatedExercisePath: 'exercises/data-platform',
+      relatedIncidentPaths: ['incidents/inc-08-airflow-backfill-idempotency'],
+      relatedDsaKatas: ['dag_topological_sort', 'schedule_max_profit_jobs'],
+      roleCoreTracks: ['data-engineer', 'mlops'],
       relatedLabTrack: 'de',
     },
     {
@@ -1501,99 +1848,171 @@ WHERE dt = DATE '2026-11-22'
         pattern:
           'Land raw/Silver Parquet on GCS (~$0.02/GB-month), model partitioned+clustered Gold tables in BigQuery (`require_partition_filter = true`), and preview every query with `bq query --dry_run`.',
         creditGuardrail:
-          'Stay well inside BigQuery\'s free 1 TiB/month query tier and 10 GB/month storage tier by enforcing `maximum_bytes_billed` in SDK calls and deleting temporary staging tables promptly.',
+          'Stay well inside BigQuery\'s free 1 TiB/month query tier and 10 GiB/month storage tier (with `us-central1` 5 GB GCS Always Free) by enforcing `maximum_bytes_billed` in SDK calls and deleting temporary staging tables promptly so `$10/mo GDP` and `$300 Trial` credits stay intact.',
+        cloudCrosswalk: {
+          aws: 'Amazon Redshift Serverless / Amazon Athena + AWS Glue Iceberg Catalog on S3',
+          azure: 'Azure Synapse Analytics / Microsoft Fabric OneLake Delta/Iceberg Tables',
+          altDataStack: 'Snowflake, Databricks Unity Catalog (Delta / Iceberg UniForm), or Trino + Iceberg',
+        },
       },
       quiz: [
         {
           id: 'q-1-5-1',
           question:
-            'Why does `WHERE FORMAT_DATE("%Y-%m", event_ts) = "2026-11"` scan the entire BigQuery table even though the table is `PARTITION BY DATE(event_ts)`?',
+            'Look at this BigQuery query against a table defined with `PARTITION BY DATE(event_ts)`. Why does `--dry_run` report scanning 100% of historical partitions?',
+          codeSnippet: `SELECT event_id, amount_cents
+FROM prod_dw.events
+WHERE FORMAT_DATE('%Y-%m', DATE(event_ts)) = '2026-11';`,
           options: [
             {
               id: 'a',
-              label: 'Wrapping the partition column in `FORMAT_DATE(...)` is non-sargable and prevents BigQuery\'s planner from eliminating partitions before execution.',
-              explanation:
-                'Correct! Compare directly against the partition expression (`DATE(event_ts) >= DATE "2026-11-01" AND DATE(event_ts) < DATE "2026-12-01"`).',
+              label: 'BigQuery does not support string equality predicates on partitioned tables unless cast to `INT64` epoch keys.',
+              explanation: 'Incorrect: string equality works cleanly (especially on `CLUSTER BY` keys); wrapping the partition column broke pruning.',
             },
             {
               id: 'b',
-              label: 'BigQuery does not support string equality filters.',
-              explanation: 'Incorrect: string equality works, including on cluster keys; wrapping the partition column disabled pruning.',
+              label: 'Partition pruning activates only when `SELECT *` fetches all Capacitor columns alongside the date key.',
+              explanation: 'Incorrect: `SELECT *` maximizes column bytes scanned rather than helping partition elimination.',
             },
             {
               id: 'c',
-              label: 'Partitions only prune when `SELECT *` is used.',
-              explanation: 'Incorrect: `SELECT *` maximizes bytes scanned across all columns.',
+              label: '`FORMAT_DATE(...)` converts Capacitor columnar blocks into plain row-oriented CSV during query execution.',
+              explanation: 'Incorrect: storage remains Capacitor columnar; the non-sargable function forces scanning every partition to evaluate it.',
             },
             {
               id: 'd',
-              label: '`FORMAT_DATE` converts Capacitor tables into CSV.',
-              explanation: 'Incorrect: it forces scanning every partition to evaluate the function per row.',
+              label: 'Wrapping the partition key in `FORMAT_DATE(...)` prevents BigQuery partition pruning upfront.',
+              explanation:
+                'Correct! Compare directly against the partition column (`DATE(event_ts) >= DATE "2026-11-01" AND DATE(event_ts) < DATE "2026-12-01"`).',
             },
           ],
-          correctOptionId: 'a',
+          correctOptionId: 'd',
         },
         {
           id: 'q-1-5-2',
           question:
-            'How does Apache Iceberg guarantee concurrent readers never see half-written Parquet files during an ingestion or compaction job?',
+            'How does Apache Iceberg ensure concurrent analytical readers never observe partial or torn Parquet writes during an ingestion or compaction job?',
           options: [
             {
               id: 'a',
-              label: 'Writers create new data + manifest files first and commit one atomic Catalog pointer swap to the new snapshot ID.',
-              explanation:
-                'Correct! Readers pinned to the previous snapshot see consistent files until the atomic swap completes.',
+              label: 'Iceberg acquires an OS-level POSIX `flock()` directory lock across the GCS/S3 bucket prefix until all data files finish.',
+              explanation: 'Incorrect: cloud object stores do not provide POSIX folder locks; Iceberg uses optimistic catalog commits.',
             },
             {
               id: 'b',
-              label: 'Iceberg locks the entire GCS bucket with POSIX `flock()`.',
-              explanation: 'Incorrect: object stores lack POSIX directory locks; Iceberg uses optimistic atomic catalog swaps.',
+              label: 'Writers stage Parquet + manifests first, then swap the Catalog snapshot pointer atomically.',
+              explanation:
+                'Correct! Readers resolve an immutable snapshot pointer and never touch uncommitted staging files.',
             },
             {
               id: 'c',
-              label: 'Iceberg streams every query through a single Postgres instance.',
-              explanation: 'Incorrect: readers read GCS/S3 Parquet directly after resolving metadata.',
+              label: 'Every query streams raw records through a single primary PostgreSQL instance before touching GCS Parquet.',
+              explanation: 'Incorrect: compute engines read GCS/S3 Parquet files directly after checking Iceberg metadata.',
             },
             {
               id: 'd',
-              label: 'Iceberg disables deletion and schema changes.',
-              explanation: 'Incorrect: Iceberg supports ACID deletes, merges, and schema evolution.',
+              label: 'Iceberg forbids deletes, updates, and compaction once a snapshot ID has been written to Metadata JSON.',
+              explanation: 'Incorrect: Iceberg supports ACID merges, deletes, time travel, and safe background `rewrite_data_files` compaction.',
+            },
+          ],
+          correctOptionId: 'b',
+        },
+        {
+          id: 'q-1-5-3',
+          question:
+            'Which statement accurately describes billing for `SELECT * FROM prod_dw.events LIMIT 10` under BigQuery on-demand pricing?',
+          codeSnippet: `SELECT *
+FROM prod_dw.events
+LIMIT 10;`,
+          options: [
+            {
+              id: 'a',
+              label: 'It scans and bills every column across partitions because `SELECT *` reads all columns and `LIMIT` does not prune.',
+              explanation:
+                'Correct! Use Table Preview (free), select explicit columns, add partition/cluster filters, and check `bq query --dry_run` + `maximum_bytes_billed`.',
+            },
+            {
+              id: 'b',
+              label: 'BigQuery bills strictly for the 10 returned rows (~2 KB) whenever `LIMIT` appears on the outer query block.',
+              explanation: 'Incorrect: Capacitor scans full column blocks before `LIMIT` truncates results.',
+            },
+            {
+              id: 'c',
+              label: 'Including `LIMIT 10` automatically runs `--dry_run` mode and charges $0 even on unpartitioned Capacitor tables.',
+              explanation: 'Incorrect: `--dry_run` must be passed explicitly; `LIMIT 10` executes and bills for bytes read.',
+            },
+            {
+              id: 'd',
+              label: '`LIMIT 10` enables `require_partition_filter = true` temporarily during the SQL session for cost defense.',
+              explanation: 'Incorrect: `require_partition_filter` is a table DDL option set at creation or `ALTER TABLE`.',
             },
           ],
           correctOptionId: 'a',
         },
         {
-          id: 'q-1-5-3',
+          id: 'q-1-5-4',
           question:
-            'Which statement about `SELECT * FROM prod_dw.events LIMIT 10` in BigQuery on-demand billing is true?',
+            'What specific roles do `Manifest Files` and `Metadata JSON` play inside an Apache Iceberg table layout?',
           options: [
             {
               id: 'a',
-              label: 'BigQuery bills only for 10 rows (~1 KB) regardless of table size.',
-              explanation: 'Incorrect: `LIMIT` does NOT limit scanned column bytes in non-clustered/unpartitioned reads!',
+              label: 'Manifest Files store row-level SQLite indexes while Metadata JSON stores raw CSV fallback logs.',
+              explanation: 'Incorrect: neither SQLite nor CSV is part of Iceberg metadata trees.',
             },
             {
               id: 'b',
-              label: 'BigQuery can still scan and bill for every column across partitions because `SELECT *` touches all columns and `LIMIT` does not prune input.',
-              explanation:
-                'Correct! Use Table Preview (free), project explicit columns, filter partitions, and verify with `--dry_run`.',
+              label: 'Metadata JSON converts Parquet files into Capacitor binary format while Manifest Files enforce `maximum_bytes_billed`.',
+              explanation: 'Incorrect: Capacitor and `maximum_bytes_billed` are BigQuery concepts, not Iceberg manifest trees.',
             },
             {
               id: 'c',
-              label: '`LIMIT 10` automatically runs `--dry_run`.',
-              explanation: 'Incorrect: `--dry_run` must be passed explicitly.',
+              label: 'Metadata JSON tracks schema/snapshots; Manifest Files index Parquet files with min/max bounds.',
+              explanation:
+                'Correct! Readers prune files via manifest partition/column statistics before opening a single Parquet footer.',
             },
             {
               id: 'd',
-              label: '`LIMIT 10` activates `require_partition_filter`.',
-              explanation: 'Incorrect: `require_partition_filter` is a table DDL option.',
+              label: 'Metadata JSON locks GCS objects during compaction while Manifest Files store only dropped quarantine payloads.',
+              explanation: 'Incorrect: Manifest Files index active valid Parquet files and column bounds for query planning.',
             },
           ],
-          correctOptionId: 'b',
+          correctOptionId: 'c',
+        },
+        {
+          id: 'q-1-5-5',
+          question:
+            'You want programmatic Python BigQuery scripts to fail safely before spending credits if someone accidentally omits a partition filter or scans terabytes. Which two controls enforce this?',
+          options: [
+            {
+              id: 'a',
+              label: 'Wrap every timestamp in `FORMAT_DATE(...)` and pass `LIMIT 100` to cap scanned column bytes.',
+              explanation: 'Incorrect: `FORMAT_DATE` disables pruning and `LIMIT` does not stop full-column scans.',
+            },
+            {
+              id: 'b',
+              label: 'Set `require_partition_filter = false` and convert all GCS Parquet objects into Nearline storage.',
+              explanation: 'Incorrect: `require_partition_filter = true` is needed to block unpartitioned scans.',
+            },
+            {
+              id: 'c',
+              label: 'Disable `CLUSTER BY` sorting so BigQuery Dremel slots scan every Capacitor block uniformly.',
+              explanation: 'Incorrect: `CLUSTER BY` co-locates sorted blocks to cut scanned bytes inside each partition.',
+            },
+            {
+              id: 'd',
+              label: 'Enable `require_partition_filter = true` DDL plus `QueryJobConfig(maximum_bytes_billed=...)`.',
+              explanation:
+                'Correct! Parse-time rejection of unpartitioned scans plus SDK byte caps (paired with `dry_run=True` checks) prevent accidental credit wipeouts.',
+            },
+          ],
+          correctOptionId: 'd',
         },
       ],
       unlocksFlashcardIds: ['fc-de-08', 'fc-gcp-03'],
       relatedDrillIds: ['gcp-bq-unpartitioned-scan'],
+      relatedExercisePath: 'exercises/data-platform',
+      relatedDsaKatas: ['SimpleBloomFilter', 'k_way_merge_sorted_runs'],
+      roleCoreTracks: ['data-engineer'],
       relatedLabTrack: 'de',
     },
     {
@@ -1654,6 +2073,20 @@ WHERE dt = DATE '2026-11-22'
           ],
           takeaway:
             'Use Cassandra strictly for partition-keyed high-write wide-column workloads, and route columnar analytics to DuckDB/Polars or BigQuery.',
+        },
+        {
+          heading: '4. Zero-Downtime PostgreSQL Migrations (Expand-Contract) & PgBouncer Pooling',
+          paragraphs: [
+            'Even after picking PostgreSQL as your OLTP source of truth, two operational mistakes routinely take down healthy primaries: **blocking DDL locks** during deployments and **unbounded client connection pools**. Running `ALTER TABLE orders ADD CONSTRAINT ...` or `CREATE INDEX` without `CONCURRENTLY` requests a heavy lock (`ACCESS EXCLUSIVE` or `SHARE`). If an analytics `SELECT` holds `ACCESS SHARE` for 60 seconds, the waiting `ALTER TABLE` blocks EVERY subsequent `SELECT`, `INSERT`, and `UPDATE` in PostgreSQL\'s FIFO lock queue until app pools time out!',
+            'Prevent DDL outages with **Expand-Contract** plus defensive PostgreSQL primitives: always `SET lock_timeout = \'2s\'` inside a retry loop; add new columns as nullable (`Expand`), dual-write and batch-backfill in small chunks, build indexes with `CREATE INDEX CONCURRENTLY`, attach constraints in two non-blocking phases (`ADD CONSTRAINT ... NOT VALID` then `ALTER TABLE ... VALIDATE CONSTRAINT`), switch readers, and `Contract` old columns only after old containers exit. For connection scaling, place **PgBouncer in `pool_mode = transaction`** in front of Postgres so thousands of short-lived serverless/app sockets share ~25 real backend connections -- remembering that `transaction` pooling forbids session-scoped `SET` state, temp tables, and unconfigured client prepared statements (use `max_prepared_statements` on PgBouncer 1.21+ or disable client prepare).',
+          ],
+          bullets: [
+            '`SET lock_timeout = \'2s\'` guarantees a blocked migration aborts safely rather than freezing production reads behind a long query.',
+            '`NOT VALID` + `VALIDATE CONSTRAINT` avoids holding `ACCESS EXCLUSIVE` across a full-table scan (`VALIDATE` only needs `SHARE UPDATE EXCLUSIVE`, allowing concurrent reads/writes).',
+            'PgBouncer `session` mode ties a backend to one client for its entire TCP lifetime; `transaction` mode releases the backend on every `COMMIT`/`ROLLBACK`.',
+          ],
+          takeaway:
+            'Ship zero-downtime Postgres schema changes via Expand-Contract, `lock_timeout`, `CONCURRENTLY`, and `NOT VALID`, and multiplex bursts safely with PgBouncer `transaction` pooling.',
         },
       ],
       visuals: [
@@ -1802,8 +2235,15 @@ def get_profile(uid: str) -> dict:
 
 # 2. Cassandra scatter-gather query missing partition key:
 # SELECT * FROM user_events WHERE event_type = 'PURCHASE' ALLOW FILTERING;`,
-          goodLabel: 'TTL Jitter + Single-Flight Lock + Partition-Keyed Design',
+          goodLabel: 'TTL Jitter + Single-Flight Lua EVAL Lock + Bounded Retry/DB Fallback',
           goodCode: `import json, random, time, uuid
+
+UNLOCK_LUA = """
+if redis.call('get', KEYS[1]) == ARGV[1] then
+    return redis.call('del', KEYS[1])
+end
+return 0
+"""
 
 def get_profile_safe(uid: str) -> dict:
     key = f"prof:{uid}"
@@ -1811,7 +2251,7 @@ def get_profile_safe(uid: str) -> dict:
         return json.loads(raw)
 
     lock_key, token = f"lock:{key}", str(uuid.uuid4())
-    # Only ONE worker rebuilds on cache miss; others wait briefly and retry cache
+    # Only ONE worker rebuilds on cache miss; release atomically via Lua EVAL
     if redis.set(lock_key, token, nx=True, px=3000):
         try:
             row = pg.fetch_one("SELECT id, tier FROM users WHERE id = %s", (uid,))
@@ -1819,16 +2259,49 @@ def get_profile_safe(uid: str) -> dict:
             redis.set(key, json.dumps(row), ex=ttl)
             return row
         finally:
-            if redis.get(lock_key) == token.encode():
-                redis.delete(lock_key)
+            redis.eval(UNLOCK_LUA, 1, lock_key, token)
 
-    time.sleep(0.05)
-    return json.loads(redis.get(key) or "{}")
+    # Followers retry Redis briefly with jitter, then fall back to DB (never silent "{}"!)
+    for attempt in range(4):
+        time.sleep(0.02 * (attempt + 1) + random.uniform(0, 0.015))
+        if raw := redis.get(key):
+            return json.loads(raw)
+    return pg.fetch_one("SELECT id, tier FROM users WHERE id = %s", (uid,))
 
 # Cassandra query includes full composite partition key (no ALLOW FILTERING!):
 # SELECT * FROM user_events WHERE user_id = ? AND bucket_ym = '2026-11' LIMIT 50;`,
           explanation:
-            'TTL jitter spreads expirations smoothly, `SET NX PX` prevents concurrent DB stampedes on one cold key, and Cassandra queries always supply the exact bucketed partition key.',
+            'TTL jitter spreads expirations smoothly, an atomic Lua `EVAL` unlock guarantees a slow worker never deletes another worker\'s lock after TTL expiry, bounded jittered retries + DB fallback replace returning broken `{}` stubs, and Cassandra queries always pass the exact bucketed partition key.',
+        },
+        {
+          title: 'Blocking DDL + Unpooled Sockets vs Expand-Contract Safe DDL + PgBouncer Transaction Mode',
+          language: 'sql',
+          badLabel: 'Blocking Migration & Session-State Trap',
+          badCode: `-- 1. Requests ACCESS EXCLUSIVE with NO lock_timeout; queues behind slow SELECT!
+ALTER TABLE orders ADD CONSTRAINT chk_pos CHECK (amount_cents > 0);
+CREATE INDEX idx_orders_merchant ON orders (merchant_id);
+
+-- 2. In PgBouncer pool_mode=transaction, session state leaks across unrelated clients:
+SET search_path TO tenant_42;  -- Next transaction on this backend hits wrong tenant!`,
+          goodLabel: 'Zero-Downtime Expand-Contract DDL + PgBouncer Transaction Pooling',
+          goodCode: `-- 1. Fail fast if a lock cannot be acquired in 2s (never pile up OLTP traffic):
+SET lock_timeout = '2s';
+ALTER TABLE orders ADD COLUMN net_amount_cents BIGINT; -- Expand: fast metadata-only
+
+-- 2. Build indexes without blocking concurrent writes (run outside transaction block):
+CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_orders_merchant ON orders (merchant_id);
+
+-- 3. Add constraint instantaneously, then validate with non-blocking scan:
+ALTER TABLE orders ADD CONSTRAINT chk_pos CHECK (amount_cents > 0) NOT VALID;
+ALTER TABLE orders VALIDATE CONSTRAINT chk_pos;
+
+-- 4. PgBouncer transaction mode: scope settings strictly to the current transaction:
+BEGIN;
+SET LOCAL statement_timeout = '1500ms';
+SELECT id, amount_cents FROM orders WHERE merchant_id = $1 LIMIT 50;
+COMMIT;`,
+          explanation:
+            'Bounding `lock_timeout`, building indexes `CONCURRENTLY`, validating constraints in two steps (`NOT VALID` -> `VALIDATE`), and scoping `SET LOCAL` inside `BEGIN ... COMMIT` keep OLTP traffic flowing cleanly through PgBouncer transaction pools.',
         },
       ],
       internalsCallouts: [
@@ -1843,69 +2316,91 @@ def get_profile_safe(uid: str) -> dict:
             'Raft/KRaft metadata stores (Kafka KRaft, etcd, CockroachDB ranges) require `floor(N/2) + 1` nodes; 3-node and 5-node clusters beat 4-node clusters because 4 nodes still tolerate only 1 failure while shrinking quorum margin.',
           ],
         },
+        {
+          title: 'PostgreSQL Lock-Queue Amplification & PgBouncer Transaction Multiplexing',
+          summary:
+            'Why a 1 ms `ALTER TABLE` freezes the database when queued behind an analytics `SELECT`, and how PgBouncer prevents `max_connections` saturation.',
+          formula: 'PgBouncer Ratio: 2,000 app sockets -> 25 Postgres backends (80:1)  |  ddl_wait <= lock_timeout (2s)',
+          deepDive: [
+            'PostgreSQL acquires table locks in FIFO wait order: an `ACCESS EXCLUSIVE` waiter blocks all newer `ACCESS SHARE` (`SELECT`) and `ROW EXCLUSIVE` (`INSERT`/`UPDATE`) requests even before it runs.',
+            'Setting `lock_timeout = \'2s\'` ensures the migration yields cleanly instead of starving checkout APIs; retry with jittered exponential backoff.',
+            'PgBouncer `transaction` mode requires PgBouncer >= 1.21 (`max_prepared_statements`) or client `prepare_threshold = None` (psycopg3) so named prepared statements do not vanish when transactions switch backend connections.',
+          ],
+        },
       ],
       gcpNotes: {
         services: ['Cloud SQL (Postgres)', 'Memorystore (Redis)', 'Cloud Storage (GCS)', 'BigQuery'],
         pattern:
           'Prototype locally with Docker Postgres/Redis + DuckDB/Polars first. When demonstrating on GCP, keep Cloud Storage + BigQuery (scale-to-zero) active and provision Cloud SQL or Memorystore only during timed testing windows.',
         creditGuardrail:
-          'CRITICAL FOR $300 CREDITS: Cloud SQL and Memorystore charge hourly 24/7 even with zero requests (~$15-$80+/month per instance). Stop or delete Cloud SQL and Memorystore instances right after your integration test session; GCS + DuckDB/BigQuery cost $0 while idle.',
+          'CRITICAL FOR $10/mo GDP (us-central1) & $300 TRIAL: Cloud SQL and Memorystore charge hourly 24/7 even with zero requests (~$15-$80+/month per instance). Stop or delete Cloud SQL and Memorystore instances right after your integration test session; GCS + DuckDB/BigQuery cost $0 while idle.',
+        cloudCrosswalk: {
+          aws: 'Amazon RDS/Aurora Postgres, ElastiCache (Redis/Valkey), Amazon Keyspaces (Cassandra), S3 + Redshift/Athena',
+          azure: 'Azure Database for PostgreSQL, Azure Cache for Redis, Cosmos DB for Apache Cassandra, ADLS + Synapse',
+          altDataStack: 'Neon/Supabase Postgres, Valkey, ScyllaDB, ClickHouse / Snowflake',
+        },
       },
       quiz: [
         {
           id: 'q-1-6-1',
           question:
-            'Hot Redis keys populated with `ex=3600` expire simultaneously at 00:00, causing 4,000 requests/sec to hit Cloud SQL Postgres at once. What two controls stop this Cache Stampede?',
+            'Hot Redis keys populated with `ex=3600` expire simultaneously at midnight, causing 4,000 req/s to slam Cloud SQL Postgres. Which controls stop this Cache Stampede?',
           options: [
             {
               id: 'a',
-              label: 'Add randomized TTL jitter AND use a single-flight `SET lock NX PX` mutex (or stale-while-revalidate) so only one request queries Postgres per expired key.',
-              explanation:
-                'Correct! Jitter desynchronizes expirations and single-flight locking prevents duplicate DB stampedes on hot keys.',
+              label: 'Set `ex=1` on every profile key so Redis evicts keys evenly every second instead of hourly.',
+              explanation: 'Incorrect: a 1-second TTL forwards nearly 100% of steady traffic straight into Postgres continuously.',
             },
             {
               id: 'b',
-              label: 'Set `ex=1` so keys expire every second instead of every hour.',
-              explanation: 'Incorrect: 1-second TTL sends nearly 100% of traffic straight to Postgres constantly.',
+              label: 'Add `ALLOW FILTERING` to the Postgres read query so Cloud SQL ignores B-Tree locks during traffic bursts.',
+              explanation: 'Incorrect: `ALLOW FILTERING` is a Cassandra CQL clause, not a PostgreSQL performance setting.',
             },
             {
               id: 'c',
-              label: 'Enable `ALLOW FILTERING` in Redis.',
-              explanation: 'Incorrect: `ALLOW FILTERING` is a Cassandra anti-pattern, not a Redis command.',
+              label: 'TTL jitter + single-flight `SET lock NX PX` mutex (Lua `EVAL` unlock + DB fallback).',
+              explanation:
+                'Correct! TTL jitter staggers expirations and single-flight locking ensures only one worker rebuilds a cold key from Postgres.',
             },
             {
               id: 'd',
-              label: 'Switch from Postgres to CSV files.',
-              explanation: 'Incorrect: CSV does not provide concurrent transactional OLTP reads.',
+              label: 'Mount Redis memory directly inside Postgres `shared_buffers` so Postgres reads Redis hashes natively.',
+              explanation: 'Incorrect: Redis and PostgreSQL are separate storage engines communicating over distinct TCP protocols.',
             },
           ],
-          correctOptionId: 'a',
+          correctOptionId: 'c',
         },
         {
           id: 'q-1-6-2',
           question:
-            'Why does adding `ALLOW FILTERING` or querying without the Partition Key collapse Cassandra p99 latency as a cluster grows?',
+            'Inspect this Redis single-flight unlock code. Why is using separate `redis.get` + `redis.delete` unsafe under latency spikes, and what fixes it?',
+          codeSnippet: `if redis.set(lock_key, token, nx=True, px=3000):
+    try:
+        rebuild_cache()
+    finally:
+        if redis.get(lock_key) == token.encode():
+            redis.delete(lock_key)  # Non-atomic check-then-del!`,
           options: [
             {
               id: 'a',
-              label: 'Without a Partition Key hash, Cassandra must broadcast scatter-gather scans across every node and SSTable in the cluster.',
+              label: 'After a 3s stall/expiry, Worker A can delete Worker B\'s new lock; replace with atomic Lua `EVAL`.',
               explanation:
-                'Correct! Cassandra scales ONLY when queries target a single hashed partition key (bucketed to avoid unbounded wide partitions).',
+                'Correct! Only an atomic Redis Lua `EVAL` script checking `GET == ARGV[1]` before `DEL` prevents cross-worker lock deletion.',
             },
             {
               id: 'b',
-              label: 'Cassandra uses a single central B-Tree lock that pauses all writes during `ALLOW FILTERING`.',
-              explanation: 'Incorrect: Cassandra is masterless LSM, so the cost comes from cluster-wide scatter-gather disk reads.',
+              label: 'Redis `SET ... NX PX 3000` automatically deletes keys after 3000 seconds rather than milliseconds.',
+              explanation: 'Incorrect: `PX` specifies milliseconds (3 seconds), whereas `EX` specifies seconds.',
             },
             {
               id: 'c',
-              label: '`ALLOW FILTERING` forces Cassandra to convert queries into PostgreSQL SQL.',
-              explanation: 'Incorrect: Cassandra runs CQL directly over its storage nodes.',
+              label: 'Comparing `token.encode()` against `redis.get()` triggers a Python `UnicodeDecodeError` on UUIDv4 strings.',
+              explanation: 'Incorrect: ASCII UUIDv4 strings encode/decode cleanly; the race condition between `GET` and `DEL` is the bug.',
             },
             {
               id: 'd',
-              label: 'Partition keys are optional in Cassandra DDL.',
-              explanation: 'Incorrect: every Cassandra table requires a PRIMARY KEY starting with the partition key.',
+              label: 'Redis forbids `finally:` blocks from calling `redis.delete` whenever `allkeys-lru` eviction is enabled.',
+              explanation: 'Incorrect: eviction policies never block `DEL` calls; non-atomicity under lock expiration is the flaw.',
             },
           ],
           correctOptionId: 'a',
@@ -1913,39 +2408,1012 @@ def get_profile_safe(uid: str) -> dict:
         {
           id: 'q-1-6-3',
           question:
-            'Which GCP storage choice incurs continuous hourly charges even when zero users send traffic (requiring shutdown between study sessions to guard $300 credits)?',
+            'Look at these two Apache Cassandra CQL queries. Why does Query A collapse cluster p99 latency at scale while Query B stays single-node fast?',
+          codeSnippet: `-- Query A
+SELECT * FROM user_events WHERE event_type = 'PURCHASE' ALLOW FILTERING;
+-- Query B
+SELECT * FROM user_events WHERE user_id = ? AND bucket_ym = '2026-11' LIMIT 50;`,
           options: [
             {
               id: 'a',
-              label: 'Cloud SQL (Postgres) and Memorystore (Redis) reserve dedicated running VM instances and bill continuously until stopped/deleted.',
-              explanation:
-                'Correct! Unlike serverless BigQuery on-demand or GCS Parquet + Cloud Run Jobs, managed DB/cache instances bill per hour while running.',
+              label: 'Cassandra maintains a global B-Tree lock across all nodes whenever `ALLOW FILTERING` scans SSTables.',
+              explanation: 'Incorrect: Cassandra is a masterless LSM engine with zero central locks; scatter-gather disk scans cause the bottleneck.',
             },
             {
               id: 'b',
-              label: 'BigQuery on-demand SQL compute when zero queries are executed.',
-              explanation: 'Incorrect: BigQuery charges per query TiB scanned (1 TiB/mo free) and $0 compute when idle.',
+              label: '`LIMIT 50` instructs Cassandra to query BigQuery Parquet partitions instead of local RocksDB/SSTable files.',
+              explanation: 'Incorrect: `LIMIT 50` runs inside CQL on Cassandra storage nodes directly.',
             },
             {
               id: 'c',
-              label: 'Cloud Run Jobs between cron runs.',
+              label: 'Query A omits `bucket_ym` only to save RAM, which triggers a single-shard `Index Only Scan` on coordinator nodes.',
+              explanation: 'Incorrect: missing the Partition Key forces broadcast scatter-gather across ALL nodes in the ring.',
+            },
+            {
+              id: 'd',
+              label: 'Query A scatter-gathers across all nodes; Query B hits one hashed `(user_id, bucket_ym)` partition.',
+              explanation:
+                'Correct! Query-first Cassandra modeling supplies the exact composite partition key `(user_id, bucket_ym)` to avoid cluster scans and unbounded wide partitions.',
+            },
+          ],
+          correctOptionId: 'd',
+        },
+        {
+          id: 'q-1-6-4',
+          question:
+            'Which GCP storage choice incurs continuous hourly charges even when zero users send traffic, requiring shutdown after tests to guard $300 trial credits?',
+          options: [
+            {
+              id: 'a',
+              label: 'BigQuery on-demand SQL tables holding 4 GB of partitioned Parquet data with zero active queries running.',
+              explanation: 'Incorrect: BigQuery includes 10 GB/mo free storage and bills $0 compute when no queries execute.',
+            },
+            {
+              id: 'b',
+              label: 'Cloud SQL (Postgres) and Memorystore (Redis) bill 24/7 for reserved instances until deleted.',
+              explanation:
+                'Correct! Always stop or tear down managed OLTP/cache VMs after timed integration experiments on a $300 trial.',
+            },
+            {
+              id: 'c',
+              label: 'Ephemeral Cloud Run Jobs reading compacted Parquet from Cloud Storage between scheduled cron runs.',
               explanation: 'Incorrect: Cloud Run Jobs scale strictly to zero when inactive.',
             },
             {
               id: 'd',
-              label: 'Local Docker Postgres inside WSL2.',
-              explanation: 'Incorrect: local WSL2 containers incur $0 cloud billing.',
+              label: 'Local Docker Postgres + Redis containers running inside WSL2 on your workstation.',
+              explanation: 'Incorrect: local WSL2 Docker containers incur $0 cloud charges.',
+            },
+          ],
+          correctOptionId: 'b',
+        },
+        {
+          id: 'q-1-6-5',
+          question:
+            'For a 3-replica Cassandra / Dynamo-style cluster (`N = 3`), which quorum setting gives strong read-after-write overlap while still surviving 1 node outage?',
+          options: [
+            {
+              id: 'a',
+              label: '`W = 1, R = 1` (`LOCAL_ONE`), because matching write and read counts balance read/write latency symmetrically.',
+              explanation: 'Incorrect: `1 + 1 = 2 <= 3`, so reads can hit stale replicas that have not received the latest write.',
+            },
+            {
+              id: 'b',
+              label: '`W = 2, R = 2` (`LOCAL_QUORUM`), because `W + R = 4 > N = 3` guarantees overlap and tolerates 1 dead node.',
+              explanation:
+                'Correct! `W + R > N` ensures read and write replica sets intersect on at least one up-to-date node while surviving `3 - 2 = 1` failure.',
+            },
+            {
+              id: 'c',
+              label: '`W = 3, R = 1` (`ALL` / `ONE`), because forcing all 3 nodes on writes guarantees availability during 1-node outages.',
+              explanation: 'Incorrect: `W = 3` fails every write whenever even 1 replica goes offline.',
+            },
+            {
+              id: 'd',
+              label: '`W = 1, R = 2`, because `1 + 2 = 3` matches `N = 3` cleanly across all partitions.',
+              explanation: 'Incorrect: `W + R` must be STRICTLY greater than `N` (`1 + 2 = 3` allows disjoint sets!).',
+            },
+          ],
+          correctOptionId: 'b',
+        },
+      ],
+      unlocksFlashcardIds: [
+        'fc-de-15',
+        'fc-de-26',
+        'fc-de-27',
+        'fc-gcp-04',
+        'fc-theory-01',
+        'fc-theory-02',
+        'fc-theory-21',
+      ],
+      relatedDrillIds: [
+        'de-redis-cache-stampede',
+        'de-pg-migration-access-exclusive-lock',
+        'gcp-bq-unpartitioned-scan',
+        'de-duckdb-polars-oom-collect',
+      ],
+      relatedExercisePath: 'exercises/data-platform',
+      relatedIncidentPaths: ['incidents/inc-09-db-deadlock-migration-lock'],
+      relatedDsaKatas: ['BoundedTTLCache', 'ConsistentHashRing', 'detect_deadlock_wait_graph'],
+      roleCoreTracks: ['data-engineer', 'platform-sre'],
+      relatedLabTrack: 'de',
+    },
+    {
+      id: 'ch-1-7',
+      actId: 'act-1',
+      number: '1.7',
+      title: 'Production dbt, Debezium CDC, Schema Registry & Data Governance',
+      subtitle: 'is_incremental() merge/delete+insert, dbt snapshot SCD-2, Slim CI, pgoutput WAL exhaustion, Outbox, Avro/Protobuf & OpenLineage',
+      estimatedMinutes: 40,
+      professions: ['de', 'gcp'],
+      painFirst: {
+        headline: 'Abandoned pgoutput Slot Fills Postgres Disk Overnight, Incremental dbt Duplicates Late Rows & Unchecked Avro Rename Breaks Consumers',
+        scenario:
+          'A Debezium connector pauses over the weekend on a Postgres primary without `max_slot_wal_keep_size`--PostgreSQL retains 240 GB of unconsumed WAL segments until root storage hits 100% and crashes checkout! Simultaneously, a dbt `is_incremental()` model appends rows using `event_ts > MAX(event_ts)` (duplicating late events), an engineer renames a required Avro field without a default (crashing downstream Spark consumers), and raw PII `email` leaks into analytics without row-level security or OpenLineage tracking.',
+        failureCost:
+          'Primary OLTP database hard outage from WAL disk exhaustion, silent Gold fact duplication, broken downstream stream deserialization, and compliance exposure from unmasked PII.',
+      },
+      sections: [
+        {
+          heading: '1. Production dbt: `is_incremental()` Merge/Delete+Insert, `dbt snapshot` & Slim CI',
+          paragraphs: [
+            'Naive dbt incremental models filter `WHERE updated_at > (SELECT MAX(updated_at) FROM {{ this }})` with plain `APPEND`--which silently drops late out-of-order events OR creates duplicate primary keys when rerunning a slice. Production dbt models use **`incremental_strategy=\'merge\'`** (with `unique_key` + `partition_by`) or **`delete+insert`** over a bounded lookback window (`WHERE dt >= DATE_SUB(MAX_DT, INTERVAL 3 DAY)`), ensuring late arrivals and retries converge cleanly.',
+            'For SCD Type 2 dimensions without hand-rolled SQL boilerplate, **`dbt snapshot`** automatically computes `dbt_valid_from`, `dbt_valid_to`, and `dbt_scd_id` from `strategy=\'timestamp\'` or `check_cols`. In pull requests, **Slim CI** runs `dbt build --select state:modified+ --defer --state prod-manifest/` so CI builds and tests ONLY modified models plus downstream dependents against production upstream tables.',
+          ],
+          bullets: [
+            'Choose `merge` when updating scattered entity keys; choose `delete+insert` / `insert_overwrite` when replacing whole daily date partitions.',
+            'Always guard `{{ this }}` queries inside `{% if is_incremental() %}` so `--full-refresh` works seamlessly on cold environments.',
+          ],
+          takeaway:
+            'Pair `is_incremental()` `merge`/`delete+insert` with bounded lookback windows, `dbt snapshot` for SCD-2, and Slim CI `state:modified+ --defer`.',
+        },
+        {
+          heading: '2. Debezium Postgres `pgoutput` CDC, WAL Exhaustion Trap & Transactional Outbox',
+          paragraphs: [
+            'Dual-writing to PostgreSQL and Kafka in application code creates split-brain bugs whenever one write fails after the other succeeds. **Change Data Capture (CDC)** with Debezium (`plugin.name=pgoutput`, PostgreSQL native logical replication) streams committed WAL transactions reliably in LSN order.',
+            'However, a **PostgreSQL logical replication slot** forces the primary database to retain EVERY WAL segment since `confirmed_flush_lsn`! If a connector crashes or sits idle on a low-traffic dev table (where no changes advance `confirmed_flush_lsn`), WAL balloons until disk hits 100% and Postgres shuts down. Defend with: (1) `max_slot_wal_keep_size` in `postgresql.conf` so Postgres invalidates stale slots before disk exhaustion, (2) monitoring `pg_replication_slots` (`active = false` + `pg_wal_lsn_diff`), and (3) a Debezium heartbeat table (`heartbeat.interval.ms`) advancing LSNs on quiet databases. Better yet, isolate downstream schemas from internal OLTP refactors using the **Transactional Outbox** pattern: write domain changes + an immutable `outbox` event row inside ONE local ACID Postgres transaction, then stream `outbox` via Debezium.',
+          ],
+          bullets: [
+            'Always verify `wal_level = logical` and drop unused dev slots (`SELECT pg_drop_replication_slot(\'...\')`) promptly.',
+            'Key Debezium Kafka messages by entity ID or `aggregate_id` so downstream partitions preserve exact LSN mutation order.',
+          ],
+          takeaway:
+            'Monitor `pg_replication_slots`, set `max_slot_wal_keep_size` + heartbeats to stop WAL disk bombs, and decouple internal schemas with Transactional Outbox.',
+        },
+        {
+          heading: '3. Schema Registry Compatibility (`BACKWARD`, `FORWARD`, `FULL`) & Data Governance',
+          paragraphs: [
+            'Raw schemaless JSON lets any upstream microservice push breaking renames straight into consumers. **Schema Registry** (Confluent / Redpanda / Glue) validates Avro and Protobuf schemas against compatibility rules before producers can publish: **`BACKWARD`** (new schema reads old data -- safe for deleting fields or adding optional fields *with defaults*; upgrade **consumers first**), **`FORWARD`** (old schema reads new data -- safe for adding fields or deleting optional fields; upgrade **producers first**), and **`FULL`** (both backward and forward -- requires adding/removing ONLY optional fields with defaults so upgrades happen in any order).',
+            'At the warehouse and lakehouse tier, pair contract governance with **Row-Level Security (RLS)** (`CREATE ROW ACCESS POLICY` / Postgres `CREATE POLICY`) to restrict tenant isolation at engine level, **Dynamic Data Masking / PII Policy Tags** (hashing or redacting `email`/`phone` before analytics exposure), and **OpenLineage** (emitting `START`/`COMPLETE` run + dataset facets from dbt, Airflow, and Spark into catalogs like Marquez/DataHub) for instant upstream-to-downstream impact tracing.',
+          ],
+          bullets: [
+            'NEVER rename or change the data type of an existing Avro/Protobuf field in place; add a new optional field with a default, migrate readers, then deprecate the old field.',
+            'Scrub or tokenize direct PII at Bronze -> Silver whenever Gold analytics only needs salted surrogate joins.',
+          ],
+          takeaway:
+            'Enforce `BACKWARD`/`FULL` compatibility in Schema Registry, isolate tenants and PII via RLS + policy masking, and capture automated OpenLineage graphs.',
+        },
+      ],
+      visuals: [
+        {
+          kind: 'animated-flow',
+          id: 'flow-ch-1-7-cdc-dbt-gov',
+          title: 'Outbox CDC (pgoutput) -> Schema Registry -> dbt Incremental & Governance Flow',
+          subtitle: 'Trace ACID Outbox WAL capture, replication-slot safety, Avro compatibility checks, dbt merge/snapshot, and RLS/OpenLineage.',
+          nodes: [
+            {
+              id: 'n-pg-outbox',
+              label: 'Postgres + Outbox ACID',
+              sublabel: 'pgoutput + max_slot_wal_keep',
+              lane: 0,
+              badge: 'WAL CDC',
+              accent: 'blue',
+              gcpService: 'Cloud SQL',
+              detail:
+                'Commits business state + outbox event atomically; heartbeats + max_slot_wal_keep_size protect primary disk from abandoned slots.',
+            },
+            {
+              id: 'n-debz',
+              label: 'Debezium Connector',
+              sublabel: 'LSN-ordered keyed events',
+              lane: 0,
+              badge: 'Relay',
+              accent: 'purple',
+              detail:
+                'Reads pgoutput logical replication stream and publishes aggregate-keyed records without dual-write race conditions.',
+            },
+            {
+              id: 'n-reg',
+              label: 'Schema Registry Gate',
+              sublabel: 'BACKWARD / FULL Avro',
+              lane: 1,
+              badge: 'Contract',
+              accent: 'orange',
+              detail:
+                'Blocks breaking renames or missing-default required fields at producer publish time before corrupting topics.',
+            },
+            {
+              id: 'n-dbt',
+              label: 'dbt Merge & Snapshot',
+              sublabel: 'is_incremental + Slim CI',
+              lane: 0,
+              badge: 'Gold Mart',
+              accent: 'green',
+              gcpService: 'BigQuery',
+              detail:
+                'Runs idempotent merge/delete+insert over bounded lookback windows plus dbt snapshot SCD-2 tracking.',
+            },
+            {
+              id: 'n-gov',
+              label: 'RLS + PII Policy Masking',
+              sublabel: 'Tenant & Column Guard',
+              lane: 2,
+              badge: 'Governance',
+              accent: 'red',
+              detail:
+                'Enforces engine-level row-access tenant boundaries and column masking on sensitive PII attributes.',
+            },
+            {
+              id: 'n-lineage',
+              label: 'OpenLineage Graph',
+              sublabel: 'dbt / Airflow / Spark',
+              lane: 1,
+              badge: 'Lineage',
+              accent: 'yellow',
+              detail:
+                'Emits standardized dataset & column-level lineage facets for blast-radius impact analysis and audits.',
+            },
+          ],
+          edges: [
+            { from: 'n-pg-outbox', to: 'n-debz', label: '1. pgoutput WAL + heartbeat', animated: true },
+            { from: 'n-debz', to: 'n-reg', label: '2. Validate Avro/Proto', animated: true },
+            { from: 'n-reg', to: 'n-dbt', label: '3. Safe Bronze -> Silver', animated: true },
+            { from: 'n-dbt', to: 'n-gov', label: '4. Apply RLS + PII Tags', animated: true },
+            { from: 'n-dbt', to: 'n-lineage', label: '5a. Emit Run Facets', animated: true },
+            { from: 'n-reg', to: 'n-lineage', label: '5b. Track Schema Drift', dashed: true },
+          ],
+          steps: [
+            {
+              title: 'Step 1: Transactional Outbox + Guarded `pgoutput` CDC',
+              activeNodeIds: ['n-pg-outbox', 'n-debz'],
+              activeEdgeIndices: [0],
+              caption:
+                'App commits state + outbox event in one Postgres ACID tx; Debezium reads `pgoutput` with `max_slot_wal_keep_size` protecting disk.',
+            },
+            {
+              title: 'Step 2: Schema Registry Blocks Breaking Evolution',
+              activeNodeIds: ['n-debz', 'n-reg'],
+              activeEdgeIndices: [1],
+              caption:
+                'Compatibility rules (`BACKWARD`/`FULL`) verify every new Avro/Protobuf field carries defaults before hitting downstream pipelines.',
+            },
+            {
+              title: 'Step 3: Idempotent `dbt` Incremental Merge & Snapshots',
+              activeNodeIds: ['n-reg', 'n-dbt'],
+              activeEdgeIndices: [2],
+              caption:
+                'Production dbt uses `merge` / `delete+insert` with lookback windows, `dbt snapshot` SCD-2, and Slim CI `state:modified+ --defer`.',
+            },
+            {
+              title: 'Step 4: Engine RLS, PII Masking & OpenLineage Audit',
+              activeNodeIds: ['n-dbt', 'n-gov', 'n-lineage'],
+              activeEdgeIndices: [3, 4, 5],
+              caption:
+                'Warehouses enforce tenant RLS and column PII policies while OpenLineage maps end-to-end table and schema provenance.',
+            },
+          ],
+        },
+      ],
+      codeComparisons: [
+        {
+          title: 'Naive Append `is_incremental()` vs Idempotent `merge` + Lookback Window & `dbt snapshot`',
+          language: 'sql',
+          badLabel: 'Naive APPEND with MAX(ts) drops late rows & duplicates retries',
+          badCode: `-- Anti-pattern: no unique_key, no lookback window -> duplicates on rerun & drops late data!
+{{ config(materialized='incremental') }}
+SELECT order_id, merchant_id, amount_cents, updated_at
+FROM {{ ref('stg_orders') }}
+{% if is_incremental() %}
+  WHERE updated_at > (SELECT MAX(updated_at) FROM {{ this }})
+{% endif %}`,
+          goodLabel: 'Production dbt merge + bounded 3-day lookback + Slim CI safe',
+          goodCode: `{{ config(
+    materialized='incremental',
+    incremental_strategy='merge',
+    unique_key='order_id',
+    partition_by={'field': 'order_date', 'data_type': 'date'},
+    cluster_by=['merchant_id']
+) }}
+
+SELECT order_id, merchant_id, DATE(updated_at) AS order_date, amount_cents, updated_at
+FROM {{ ref('stg_orders') }}
+{% if is_incremental() %}
+  -- Bounded lookback catches late CDC/mobile events; unique_key merge prevents duplicates!
+  WHERE DATE(updated_at) >= DATE_SUB(CURRENT_DATE(), INTERVAL 3 DAY)
+{% endif %}
+
+-- Slim CI command in PRs: builds ONLY modified + downstream models referencing prod state:
+-- dbt build --select state:modified+ --defer --state ./prod_artifacts/`,
+          explanation:
+            'Combining `incremental_strategy=\'merge\'` (`unique_key=\'order_id\'`), partitioning + clustering, and a bounded 3-day lookback absorbs late arriving updates cleanly without duplicates or full-table scans.',
+        },
+        {
+          title: 'Postgres `pgoutput` WAL Guardrail, Safe Avro Evolution & Warehouse RLS Policy',
+          language: 'sql',
+          badLabel: 'Unbounded Replication Slot + Breaking Schema Rename + Open PII Table',
+          badCode: `-- 1. Unbounded slot: if Debezium dies over weekend, WAL fills 100% of disk!
+-- max_slot_wal_keep_size = -1  (DEFAULT = UNLIMITED!)
+
+-- 2. Breaking Avro change under BACKWARD compatibility (no default -> rejected!):
+-- { "name": "fee_bps", "type": "int" }  -- Missing "default" breaks old events!`,
+          goodLabel: 'Bounded WAL Slot + Heartbeat Monitor + Backward-Compatible Default & RLS',
+          goodCode: `-- 1. postgresql.conf guardrail + active monitoring query for pgoutput CDC:
+-- max_slot_wal_keep_size = '20GB'   # Prevents runaway WAL from crashing primary Postgres!
+SELECT slot_name, active,
+       pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn)) AS wal_retained
+FROM pg_replication_slots;
+
+-- 2. Safe BACKWARD/FULL Avro addition (always provide field default):
+-- { "name": "fee_bps", "type": ["null", "int"], "default": null }
+
+-- 3. BigQuery / Warehouse Row-Level Security isolating tenant analysts:
+CREATE OR REPLACE ROW ACCESS POLICY tenant_isolation
+ON prod_dw.gold_orders
+GRANT TO ('group:merchant-analysts@corp.example')
+FILTER USING (merchant_id = SESSION_USER_MERCHANT_ID());`,
+          explanation:
+            'Setting `max_slot_wal_keep_size` prevents abandoned CDC slots from filling primary storage, adding defaults preserves Schema Registry compatibility, and engine-level RLS enforces multi-tenant boundaries.',
+        },
+      ],
+      internalsCallouts: [
+        {
+          title: 'Schema Registry Upgrade Order & PostgreSQL Logical WAL Retention Math',
+          summary:
+            'Which side (`producer` vs `consumer`) must deploy first under `BACKWARD` vs `FORWARD`, and why idle DBs still pin WAL.',
+          formula:
+            'BACKWARD: deploy Consumers first (new schema reads old bytes)  |  FORWARD: deploy Producers first\nWAL_Retained = pg_current_wal_lsn() - slot.restart_lsn   (bounded by max_slot_wal_keep_size)',
+          deepDive: [
+            'Under `BACKWARD` compatibility, new consumers can decode old historical Kafka offsets, so upgrade consumers BEFORE producers start emitting new fields (or require defaults when adding fields).',
+            'Under `FORWARD` compatibility, old consumers tolerate new messages, so upgrade producers FIRST.',
+            'Even on a quiet Postgres database receiving zero changes to CDC-tracked tables, other busy tables advance `pg_current_wal_lsn()` while the slot\'s `restart_lsn` stays frozen--configure Debezium `heartbeat.interval.ms` against a small heartbeat table so `confirmed_flush_lsn` advances continuously!',
+          ],
+        },
+      ],
+      gcpNotes: {
+        services: ['Datastream / Cloud SQL pgoutput', 'BigQuery Row-Level Security & Policy Tags', 'Dataplex / Data Catalog'],
+        pattern:
+          'Capture Cloud SQL Postgres changes via `pgoutput` (with `max_slot_wal_keep_size` guarded), validate dbt incremental/snapshot models locally via `dbt-duckdb` + Slim CI, and apply BigQuery Policy Tags (data masking) + Row Access Policies on Gold marts.',
+        creditGuardrail:
+          'Avoid running managed Datastream or persistent Kafka Connect VMs 24/7 during study; test Debezium `pgoutput`, Schema Registry, and dbt Slim CI locally inside Docker Compose + DuckDB at $0 cost so your `$10/mo GDP` (`us-central1`) and `$300 Trial` credits stay reserved for bounded cloud runs.',
+        cloudCrosswalk: {
+          aws: 'AWS DMS / MSK Connect (Debezium) + AWS Glue Schema Registry + AWS Lake Formation (RLS & column masking)',
+          azure: 'Azure Event Hubs Schema Registry + Debezium on AKS + Microsoft Purview / Synapse Dynamic Data Masking & RLS',
+          altDataStack: 'Confluent Schema Registry + Debezium + dbt Core/Cloud + Snowflake/Databricks Unity Catalog + OpenLineage (Marquez)',
+        },
+      },
+      quiz: [
+        {
+          id: 'q-1-7-1',
+          question:
+            'A PostgreSQL primary running Debezium (`pgoutput`) crashes at 03:00 AM with `No space left on device` in `pg_wal`, even though the tracked `orders` table saw low traffic. Why did this happen and what prevents it?',
+          codeSnippet: `SELECT slot_name, active, pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn))
+FROM pg_replication_slots;
+-- debezium_slot | f (inactive) | 240 GB`,
+          options: [
+            {
+              id: 'a',
+              label: 'Inactive slot + missing `max_slot_wal_keep_size` pinned old WAL; set `max_slot_wal_keep_size`, monitor slots, and add heartbeats.',
+              explanation:
+                'Correct! Logical slots retain all WAL back to `restart_lsn` while stopped or silent; `max_slot_wal_keep_size` bounds retention, alerts catch inactive slots, and heartbeats advance quiet LSNs.',
+            },
+            {
+              id: 'b',
+              label: '`pgoutput` writes uncompressed JSON payloads directly into `pg_wal` instead of PostgreSQL binary transaction logs.',
+              explanation: 'Incorrect: `pgoutput` decodes normal Postgres binary WAL on the fly; unconsumed WAL segments caused disk exhaustion.',
+            },
+            {
+              id: 'c',
+              label: 'Setting `wal_level = logical` disables PostgreSQL `VACUUM` autovacuum cleanup across all non-replicated tables automatically.',
+              explanation: 'Incorrect: `VACUUM` runs independently (unless long transactions or replication feedback pin xmin), whereas WAL segments accumulated behind `restart_lsn`.',
+            },
+            {
+              id: 'd',
+              label: 'Debezium `pgoutput` requires dropping primary keys on every table to advance `confirmed_flush_lsn` during checkpoints.',
+              explanation: 'Incorrect: primary keys (`REPLICA IDENTITY`) enable clean row keys and do not stall `confirmed_flush_lsn`.',
+            },
+          ],
+          correctOptionId: 'a',
+        },
+        {
+          id: 'q-1-7-2',
+          question:
+            'Why does this dbt incremental model silently duplicate rows on retries AND miss late-arriving orders?',
+          codeSnippet: `{{ config(materialized='incremental') }}
+SELECT order_id, amount_cents, updated_at
+FROM {{ ref('stg_orders') }}
+{% if is_incremental() %}
+  WHERE updated_at > (SELECT MAX(updated_at) FROM {{ this }})
+{% endif %}`,
+          options: [
+            {
+              id: 'a',
+              label: 'Using `ref(\'stg_orders\')` inside `is_incremental()` forces dbt Slim CI to skip downstream data quality tests.',
+              explanation: 'Incorrect: `ref()` works properly; missing `unique_key` merge strategy and lookback window cause duplicates/drops.',
+            },
+            {
+              id: 'b',
+              label: 'dbt disables SQL `MAX()` aggregation on incremental BigQuery tables unless `dbt snapshot` wraps the model.',
+              explanation: 'Incorrect: `MAX(updated_at)` executes normally, yet misses earlier late rows and duplicates equal timestamps.',
+            },
+            {
+              id: 'c',
+              label: 'No `unique_key` (`merge` / `delete+insert`) duplicates rows on overlap, and strict `> MAX(updated_at)` drops late events without a lookback.',
+              explanation:
+                'Correct! Use `incremental_strategy=\'merge\'` (or `delete+insert`) with `unique_key` and a bounded lookback window (e.g., 3 days).',
+            },
+            {
+              id: 'd',
+              label: '`{{ this }}` resolves to the raw Bronze source bucket rather than the target Gold table inside Jinja templates.',
+              explanation: 'Incorrect: `{{ this }}` accurately resolves to the current target table relation.',
+            },
+          ],
+          correctOptionId: 'c',
+        },
+        {
+          id: 'q-1-7-3',
+          question:
+            'Under Schema Registry `BACKWARD` compatibility (Avro/Protobuf), you add a new column `tax_bps` to an existing event schema. Which change passes `BACKWARD` validation and which side upgrades first?',
+          options: [
+            {
+              id: 'a',
+              label: 'Add `tax_bps` as a required field with zero default value, and deploy new producers before updating any downstream consumers.',
+              explanation: 'Incorrect: adding a required field without a default fails `BACKWARD` compatibility because old historical records lack `tax_bps`.',
+            },
+            {
+              id: 'b',
+              label: 'Add `tax_bps` as optional with an explicit `"default": null` (or default int), and upgrade consumers BEFORE producers.',
+              explanation:
+                'Correct! `BACKWARD` means new consumer schemas can read old messages (needing a default when old bytes lack `tax_bps`), so consumers upgrade first.',
+            },
+            {
+              id: 'c',
+              label: 'Rename an existing field `fee` directly to `tax_bps` in place so Schema Registry converts historical offsets lazily.',
+              explanation: 'Incorrect: renaming a field without aliases breaks `BACKWARD` compatibility on required fields or loses historical values.',
+            },
+            {
+              id: 'd',
+              label: 'Change `amount_cents` from `long` to `string` while keeping `FORWARD` mode disabled on the Kafka consumer group.',
+              explanation: 'Incorrect: incompatible type changes (`long -> string`) violate both `BACKWARD` and `FORWARD` schemas.',
+            },
+          ],
+          correctOptionId: 'b',
+        },
+        {
+          id: 'q-1-7-4',
+          question: 'How does the Transactional Outbox pattern eliminate dual-write race conditions between PostgreSQL and Kafka?',
+          options: [
+            {
+              id: 'a',
+              label: 'The application opens two separate network loops and retries Kafka publishes first before starting Postgres transactions.',
+              explanation: 'Incorrect: publishing to Kafka first still loses consistency if the subsequent Postgres transaction rolls back.',
+            },
+            {
+              id: 'b',
+              label: 'The database replaces Kafka entirely by storing `pg_replication_slots` logs inside BigQuery external tables.',
+              explanation: 'Incorrect: the Outbox table lives inside Postgres and feeds Kafka reliably via Debezium CDC.',
+            },
+            {
+              id: 'c',
+              label: 'Postgres automatically sends HTTP webhooks straight from `ON CONFLICT DO UPDATE` triggers without a relay worker.',
+              explanation: 'Incorrect: synchronous HTTP calls inside SQL triggers hold DB locks/connections and fail if Kafka stalls.',
+            },
+            {
+              id: 'd',
+              label: 'Domain mutations and an `outbox` event row commit together in ONE Postgres ACID transaction, then Debezium streams `outbox`.',
+              explanation:
+                'Correct! Atomic single-DB commits plus `pgoutput` WAL streaming guarantee events emit if and only if the database transaction committed.',
+            },
+          ],
+          correctOptionId: 'd',
+        },
+        {
+          id: 'q-1-7-5',
+          question:
+            'In a regulated analytics platform, how do dbt Slim CI, Row-Level Security (RLS), PII masking, and OpenLineage fit together cleanly?',
+          options: [
+            {
+              id: 'a',
+              label: 'Slim CI tests `state:modified+ --defer`, RLS/masking enforce engine access boundaries, and OpenLineage traces dataset dependencies.',
+              explanation:
+                'Correct! Together they deliver fast safe PR validation, enforce tenant/PII security at query time, and map end-to-end blast radius.',
+            },
+            {
+              id: 'b',
+              label: 'OpenLineage replaces `dbt snapshot` SCD-2 history while RLS automatically scrubs leaked `.env` secrets from Git history.',
+              explanation: 'Incorrect: OpenLineage tracks pipeline execution/schema provenance, not SCD-2 row history or Git blobs.',
+            },
+            {
+              id: 'c',
+              label: 'PII policy tags disable `--defer` in dbt Slim CI so analysts can copy raw unmasked production emails into feature branches.',
+              explanation: 'Incorrect: policy masking protects sensitive columns across environments without disabling Slim CI deferral.',
+            },
+            {
+              id: 'd',
+              label: 'Slim CI rebuilds 100% of Bronze, Silver, and Gold tables on every commit to bypass BigQuery Row Access Policies.',
+              explanation: 'Incorrect: Slim CI specifically avoids rebuilding unmodified models by deferring upstream refs to prod artifacts.',
             },
           ],
           correctOptionId: 'a',
         },
       ],
-      unlocksFlashcardIds: ['fc-de-15', 'fc-gcp-04', 'fc-theory-01', 'fc-theory-02'],
-      relatedDrillIds: [
-        'de-redis-cache-stampede',
-        'gcp-bq-unpartitioned-scan',
-        'de-duckdb-polars-oom-collect',
+      unlocksFlashcardIds: [
+        'fc-de-02',
+        'fc-de-13',
+        'fc-de-19',
+        'fc-de-20',
+        'fc-de-22',
+        'fc-theory-05',
+        'fc-theory-07',
       ],
+      relatedDrillIds: [
+        'de-cdc-unkeyed-out-of-order',
+        'de-uuid5-do-nothing-starvation',
+        'de-scd2-duplicate-current',
+        'de-dbt-incremental-full-scan',
+        'de-debezium-wal-disk-full',
+      ],
+      relatedExercisePath: 'exercises/sql-de',
+      relatedDsaKatas: ['dag_topological_sort', 'entity_resolution_clusters'],
+      roleCoreTracks: ['data-engineer'],
+      relatedLabTrack: 'de',
+    },
+    {
+      id: 'ch-1-8',
+      actId: 'act-1',
+      number: '1.8',
+      title: 'Data Quality, Data Contracts, Observability & Semantic Layer',
+      subtitle:
+        'Great Expectations, Soda & Elementary DQ gates, YAML Data Contracts, OpenLineage, MetricFlow/Cube Semantic Layer & Airflow vs Dagster/Prefect',
+      estimatedMinutes: 40,
+      professions: ['de', 'mlops', 'gcp'],
+      painFirst: {
+        headline:
+          'An upstream column rename passes Airflow green, poisons 18 dashboards, and splits revenue math across BI tools',
+        scenario:
+          'At 09:10 AM, the checkout service renames `net_amount_cents` to `net_total_cents`. Airflow marks every ingestion task green because files landed without throwing exceptions, yet Gold revenue drops to $0.00 silently. Worse, Looker and Metabase disagree by 11% on "Net Monthly Revenue" because each analyst copied custom `WHERE status != \'refunded\'` SQL filters, and nobody knows which downstream ML models depend on the broken column.',
+        failureCost:
+          'Broken executive metrics discovered hours late by stakeholders, silent feature/model corruption, metric-definition drift across BI and AI agents, and manual multi-hour blast-radius firefighting.',
+      },
+      sections: [
+        {
+          heading: '1. Producer-Owned YAML Data Contracts & CI Compatibility Gates',
+          paragraphs: [
+            'Most pipelines break at organizational boundaries: application engineers change a Postgres/Avro/JSON schema while downstream data teams only discover the change hours later after Gold models crash. A **YAML Data Contract** (following the Open Data Contract Standard / ODCS style) flips ownership so the producer commits an explicit machine-validated contract alongside service code: column names, strict types (`int64` minor units, `DECIMAL`), nullability, semantic descriptions, PII classification, and freshness/volume SLAs.',
+            'Wire contract diff checks (`datacontract diff` / Schema Registry checks) directly into **producer PR CI**. Adding an optional nullable field with a safe default passes cleanly; dropping, renaming, or narrowing a contracted column fails the producer pull request before bad bytes ever reach Bronze or Kafka.',
+          ],
+          bullets: [
+            'Version breaking changes explicitly (`orders_v2`) with dual-emission deprecation windows instead of mutating `v1` fields in place.',
+            'Attach owner Slack/email, SLA (`freshness <= 15m`), and PII classification inside the YAML contract so governance stays declarative.',
+          ],
+          takeaway:
+            'Shift schema and SLA enforcement left into producer-owned YAML Data Contracts verified automatically on every upstream PR.',
+        },
+        {
+          heading: '2. Data Quality & Observability: Great Expectations, Soda, Elementary & OpenLineage',
+          paragraphs: [
+            'Schema validity alone is not quality: a valid `INT64` column can still spike to 45% NULLs, drop 90% in row volume, or arrive 6 hours stale. Production platforms combine three layers: (1) **Declarative DQ assertions** via **Great Expectations**, **Soda Core** (`checks.yml`), or **`dbt-tests` / Elementary** verifying schema, null rates, uniqueness, accepted enums, and monetary bounds; (2) **Automated observability & anomaly detection** (Elementary / Monte Carlo-style volume + freshness baselines); and (3) **OpenLineage** (e.g., Marquez or Dataplex Lineage) emitting `START`/`COMPLETE`/`FAIL` dataset lineage facets.',
+            'Crucially, separate **blocking `ERROR` gates** (primary key uniqueness, schema violation, negative totals — halt Gold publication or quarantine bad rows) from **advisory `WARN` alerts** (3-sigma volume drift — alert on-call without blocking urgent deliveries). OpenLineage column-level graphs immediately tell on-call engineers which Gold marts, semantic metrics, and ML features lie downstream of a failing Bronze asset.',
+          ],
+          bullets: [
+            'Freshness + Volume + Nullity + Uniqueness cover ~90% of silent data incidents before stakeholders notice.',
+            'Always route deterministic contract failures (`NULL` PK, malformed money) into a quarantine table/topic with failure reason rather than dropping rows silently.',
+          ],
+          takeaway:
+            'Pair Great Expectations / Soda / Elementary blocking DQ gates with OpenLineage provenance so bad batches quarantine fast and blast radius is instantly visible.',
+        },
+        {
+          heading: '3. Eliminating Metric Drift with a Semantic Layer (MetricFlow & Cube)',
+          paragraphs: [
+            'Even when Silver and Gold warehouse tables are clean, teams routinely ship contradictory dashboards because Looker, Superset, Python notebooks, and GenAI text-to-SQL agents each re-implement `net_revenue`, `active_user`, or `churn_rate` in separate SQL snippets. One dashboard excludes test merchants (`merchant_id NOT LIKE \'test_%\'`), while another forgets voided refunds.',
+            'A **Semantic Layer** (**MetricFlow** / dbt Semantic Layer or **Cube**) defines entities, dimensions, measures, and derived metrics *once* in version-controlled YAML sitting atop Gold tables. BI tools, notebooks, and AI agents query the Semantic Layer API (SQL/GraphQL/JDBC) instead of hand-writing joins, guaranteeing every consumer receives identical metric SQL, consistent time-grain rollups, and pre-aggregated cache acceleration.',
+          ],
+          bullets: [
+            'Define base measures (`amount_cents` sum), dimensions (`region`, `event_date`), and filter predicates in one YAML spec reviewed via PR.',
+            'GenAI Text-to-SQL agents querying Semantic Layer metrics instead of raw 80-table schemas eliminate hallucinated joins and metric-definition drift.',
+          ],
+          takeaway:
+            'Centralize KPI formulas, joins, and exclusion filters inside MetricFlow or Cube so BI dashboards, notebooks, and AI agents compute one truth.',
+        },
+        {
+          heading: '4. Orchestration Trade-offs: Airflow vs Dagster (Software-Defined Assets) vs Prefect',
+          paragraphs: [
+            'Traditional **Apache Airflow** models workflows as imperative **task graphs** (`extract >> load >> transform`) on a schedule. It excels when you need battle-tested connectors across hundreds of external systems, yet task exit code `0` tells you nothing about whether the produced table is fresh, partitioned properly, or passes DQ assertions unless you wire extra sensors and XCom plumbing.',
+            '**Dagster** flips orchestration to **Software-Defined Assets (SDAs)**: you declare `@asset` outputs, partition mappings, upstream asset dependencies, and inline `@asset_check` quality gates so the orchestrator understands data freshness, backfill partition status, and column/asset lineage natively. **Prefect** shines for dynamic, Pythonic event-driven flows with low boilerplate where tasks branch dynamically at runtime without rigid static DAGs.',
+          ],
+          bullets: [
+            'Choose **Airflow** when enterprise breadth of operators and mature multi-team DAG governance dominate.',
+            'Choose **Dagster** when asset lineage, partition backfills, dbt integration, and blocking `@asset_check` DQ gates sit at the core.',
+            'Choose **Prefect** for dynamic Pythonic workflows, ML experimentation scripts, or lightweight event-triggered automation.',
+          ],
+          takeaway:
+            'Understand task-centric (Airflow), asset-centric (`@asset` + `@asset_check` in Dagster), and dynamic flow-centric (Prefect) orchestration trade-offs.',
+        },
+      ],
+      visuals: [
+        {
+          kind: 'animated-flow',
+          id: 'flow-ch-1-8-contracts-semantic-assets',
+          title: 'Contract-First Asset Pipeline: YAML Contract -> Dagster & DQ -> OpenLineage -> MetricFlow',
+          subtitle:
+            'Trace how producer YAML contracts gate schema changes in CI before Dagster materializes assets, Soda/Elementary validate data quality, OpenLineage tracks blast radius, and MetricFlow serves governed KPIs.',
+          nodes: [
+            {
+              id: 'n-contract',
+              label: 'YAML Data Contract',
+              sublabel: 'Producer schema + SLA spec',
+              lane: 0,
+              badge: 'Producer PR',
+              accent: 'blue',
+              detail:
+                'Versioned ODCS-style YAML defining column types, nullability, freshness SLA, and ownership next to service code.',
+            },
+            {
+              id: 'n-ci',
+              label: 'CI Contract Diff Gate',
+              sublabel: 'Blocks breaking drops/types',
+              lane: 0,
+              badge: 'PR Check',
+              accent: 'red',
+              detail:
+                'Compares PR schema against main contract; rejects breaking renames or column drops before deploy.',
+            },
+            {
+              id: 'n-dagster',
+              label: 'Dagster Asset Graph',
+              sublabel: '@asset + @asset_check DAG',
+              lane: 1,
+              badge: 'Asset-Centric',
+              accent: 'orange',
+              gcpService: 'Cloud Run Jobs',
+              detail:
+                'Materializes partitioned Bronze/Silver/Gold assets and enforces blocking @asset_check quality contracts.',
+            },
+            {
+              id: 'n-dq',
+              label: 'Soda / GE / Elementary',
+              sublabel: 'Freshness, volume & nullity',
+              lane: 1,
+              badge: 'DQ Gate',
+              accent: 'green',
+              detail:
+                'Runs blocking ERROR gates and advisory WARN anomaly baselines; quarantines bad rows before Gold.',
+            },
+            {
+              id: 'n-lineage',
+              label: 'OpenLineage + Catalog',
+              sublabel: 'Column blast-radius map',
+              lane: 2,
+              badge: 'Observability',
+              accent: 'purple',
+              gcpService: 'Dataplex',
+              detail:
+                'Captures dataset run facets and maps upstream failures straight to affected Gold marts and ML features.',
+            },
+            {
+              id: 'n-semantic',
+              label: 'MetricFlow / Cube Layer',
+              sublabel: 'Governed BI & AI KPI API',
+              lane: 2,
+              badge: 'Single Truth',
+              accent: 'yellow',
+              gcpService: 'BigQuery',
+              detail:
+                'Compiles canonical metric definitions once for Looker/Superset dashboards and Text-to-SQL agents.',
+            },
+          ],
+          edges: [
+            { from: 'n-contract', to: 'n-ci', label: '1. PR Schema Diff', animated: true },
+            { from: 'n-ci', to: 'n-dagster', label: '2. Safe Deploy -> Run', animated: true },
+            { from: 'n-dagster', to: 'n-dq', label: '3. Execute @asset_check', animated: true },
+            { from: 'n-dq', to: 'n-lineage', label: '4a. Emit Lineage & Alerts', animated: true },
+            { from: 'n-dq', to: 'n-semantic', label: '4b. Publish Valid Gold', animated: true },
+            { from: 'n-lineage', to: 'n-semantic', label: '5. Trace Metric Impact', dashed: true },
+          ],
+          steps: [
+            {
+              title: 'Step 1: Producer CI Enforces YAML Data Contract',
+              activeNodeIds: ['n-contract', 'n-ci'],
+              activeEdgeIndices: [0],
+              caption:
+                'Before checkout code merges, CI diffs the producer YAML contract and blocks breaking column drops or type narrowing.',
+            },
+            {
+              title: 'Step 2: Dagster Materializes Partitioned Assets & Checks',
+              activeNodeIds: ['n-ci', 'n-dagster', 'n-dq'],
+              activeEdgeIndices: [1, 2],
+              caption:
+                'Dagster runs partitioned Silver/Gold assets and attaches Soda / Great Expectations / Elementary checks as blocking gates.',
+            },
+            {
+              title: 'Step 3: OpenLineage Maps Provenance & Alerts Owners',
+              activeNodeIds: ['n-dq', 'n-lineage'],
+              activeEdgeIndices: [3],
+              caption:
+                'OpenLineage records run facets and column dependencies into Dataplex/Marquez so any anomaly pinpoints downstream consumers.',
+            },
+            {
+              title: 'Step 4: MetricFlow / Cube Serves Single-Truth KPIs',
+              activeNodeIds: ['n-dq', 'n-lineage', 'n-semantic'],
+              activeEdgeIndices: [4, 5],
+              caption:
+                'Only validated Gold assets feed MetricFlow/Cube, guaranteeing identical KPI math across BI dashboards and AI agents.',
+            },
+          ],
+        },
+      ],
+      codeComparisons: [
+        {
+          title: 'Unchecked Upstream Drift vs Producer YAML Data Contract + Soda/DQ Gate',
+          language: 'yaml',
+          badLabel: 'Undocumented Producer Schema & Zero Freshness/Nullity Gate',
+          badCode: `# Upstream service renames column freely in PR; no contract file exists.
+# Downstream SQL silently masks missing values until stakeholders complain:
+SELECT
+  merchant_id,
+  SUM(COALESCE(net_amount_cents, 0)) / 100.0 AS net_revenue
+FROM raw_orders
+GROUP BY 1;`,
+          goodLabel: 'Producer YAML Data Contract + Soda Freshness/Nullity/Volume Check',
+          goodCode: `# contracts/orders_v1.yaml (owned by checkout-service, diffed in producer CI)
+dataContractSpecification: 0.9.3
+id: orders_v1
+info:
+  owner: checkout-platform
+  sla: { freshness: 15m }
+models:
+  orders:
+    fields:
+      order_id: { type: string, required: true, unique: true }
+      net_amount_cents: { type: bigint, required: true, minimum: 0 }
+
+# dq/soda_orders.yml (blocking ERROR gate before Gold publish)
+checks for orders:
+  - freshness(updated_at) < 30m
+  - missing_count(net_amount_cents) = 0
+  - row_count > 0`,
+          explanation:
+            'Committing a producer-owned YAML Data Contract checked in PR CI stops breaking column drops before merge, while Soda freshness/nullity/volume gates catch stalled feeds or null spikes before Gold dashboards update.',
+        },
+        {
+          title: 'Fragile Cron + Duplicated BI SQL vs Dagster @asset_check + MetricFlow Semantic Layer',
+          language: 'python',
+          badLabel: 'Imperative Cron Script + Duplicated BI Metric Definitions',
+          badCode: `# crontab runs blind; exit 0 even when Silver has 0 rows or null totals!
+# Looker SQL:     SUM(CASE WHEN status = 'PAID' THEN net_amount_cents END)
+# Metabase SQL:   SUM(net_amount_cents) -- forgot refund/test-merchant exclusion!`,
+          goodLabel: 'Dagster Software-Defined Asset + Blocking @asset_check + MetricFlow',
+          goodCode: `from dagster import AssetCheckResult, AssetCheckSeverity, asset, asset_check
+
+@asset(group_name="gold")
+def fct_orders_daily(silver_orders):
+    return build_daily_orders(silver_orders)
+
+@asset_check(asset=fct_orders_daily, blocking=True)
+def check_non_empty_and_positive(fct_orders_daily) -> AssetCheckResult:
+    bad_rows = fct_orders_daily.filter(pl.col("net_amount_cents") < 0).height
+    passed = fct_orders_daily.height > 0 and bad_rows == 0
+    return AssetCheckResult(
+        passed=passed,
+        severity=AssetCheckSeverity.ERROR,
+        metadata={"row_count": fct_orders_daily.height, "bad_rows": bad_rows},
+    )
+# Paired with MetricFlow YAML defining net_revenue ONCE for every BI & AI client!`,
+          explanation:
+            'Dagster couples asset materialization directly to blocking `@asset_check` gates, while MetricFlow centralizes revenue filters and aggregations in one YAML semantic model so dashboards never drift.',
+        },
+      ],
+      internalsCallouts: [
+        {
+          title: 'Contract Compatibility Modes & Blocking ERROR vs Advisory WARN DQ Gates',
+          summary:
+            'Designing CI contract diffs and runtime DQ severity tiers that stop corruption without paging engineers for benign noise.',
+          formula:
+            'Safe Evolution = Add optional/defaulted column  |  Breaking = Drop, rename, type narrow, tighten nullability',
+          deepDive: [
+            'In producer CI, classify removing a field, renaming without an alias, or shrinking numeric precision as a hard CI failure requiring a new major contract version (`v2`).',
+            'In runtime DQ (Great Expectations / Soda / Elementary / Dagster), make primary-key uniqueness, schema integrity, and non-negative monetary invariants `ERROR` (block Gold / quarantine rows), and keep statistical 3-sigma volume anomalies as `WARN` alerts.',
+            'Emit OpenLineage run events (`inputs`, `outputs`, `columnLineage` facets) on every Dagster/Airflow/dbt job so incident responders immediately trace upstream drops to downstream dashboards and ML features.',
+          ],
+        },
+        {
+          title: 'Semantic Layer Join Resolution & Orchestrator Selection Matrix',
+          summary:
+            'How MetricFlow/Cube compile consistent metric SQL, and when Airflow vs Dagster vs Prefect fits best.',
+          formula:
+            'Semantic API(metric, dims, grain) -> Validated Join Graph -> Warehouse SQL (1 governed source of truth)',
+          deepDive: [
+            'MetricFlow validates entity join paths (avoiding fan-out double counting when joining 1-to-many order items) and injects standardized filters like `is_test_merchant = FALSE` automatically.',
+            'Airflow optimizes operator breadth and schedule triggers; Dagster optimizes Software-Defined Assets (`@asset`), partition backfills, and `@asset_check` lineage; Prefect optimizes lightweight dynamic Python flows.',
+          ],
+        },
+      ],
+      gcpNotes: {
+        services: ['Dataplex Data Quality & Lineage', 'BigQuery Policy Tags', 'Cloud Run Jobs / Cloud Scheduler'],
+        pattern:
+          'Validate YAML Data Contracts and Soda/dbt/Dagster asset checks locally in CI and ephemeral Cloud Run Jobs first; use Dataplex AutoDQ + Data Lineage for serverless BigQuery table governance without keeping 24/7 Cloud Composer VMs alive.',
+        creditGuardrail:
+          'Protect `$10/mo GDP` recurring credits (`us-central1`) and `$300 Trial` budgets: avoid idle Cloud Composer ($280+/mo) or continuous Dataplex DQ scans on huge unpartitioned tables -- run Soda/Elementary/Dagster checks inside partitioned incremental BigQuery queries with `maximum_bytes_billed` caps.',
+        cloudCrosswalk: {
+          aws: 'AWS Glue Data Quality + AWS Glue Data Catalog Lineage + Amazon MWAA / EventBridge',
+          azure: 'Microsoft Purview Data Governance & Lineage + Azure Data Factory / Fabric Semantic Models',
+          altDataStack:
+            'Dagster+ / Prefect + Soda / Great Expectations + Elementary + OpenLineage (Marquez) + dbt MetricFlow / Cube + Databricks Unity Catalog',
+        },
+      },
+      quiz: [
+        {
+          id: 'q-1-8-1',
+          question:
+            'Inspect this producer PR diff against `orders_v1.yaml`. What governance control stops this breaking change before it corrupts downstream Gold dashboards?',
+          codeSnippet: `# contracts/orders_v1.yaml diff in checkout-service PR #412:
+-  net_amount_cents: { type: bigint, required: true }
++  net_total_cents:  { type: bigint, required: true }`,
+          options: [
+            {
+              id: 'a',
+              label: 'Soda freshness checks skip missing FLOAT64 columns unless BigQuery partitions update hourly in prod.',
+              explanation:
+                'Incorrect: Soda schema checks detect missing columns on any schedule, and stopping breaking changes belongs in producer PR CI.',
+            },
+            {
+              id: 'b',
+              label: 'OpenLineage column lineage graphs block SQL transformations automatically whenever column names change.',
+              explanation:
+                'Incorrect: OpenLineage tracks provenance and blast radius passively; it does not act as a producer CI schema blocker.',
+            },
+            {
+              id: 'c',
+              label: 'Fail producer CI via YAML Data Contract schema diff before breaking drops reach Bronze.',
+              explanation:
+                'Correct! Producer-owned YAML Data Contracts verified by CI (`datacontract diff`) block incompatible renames/drops prior to merge.',
+            },
+            {
+              id: 'd',
+              label: 'Great Expectations expectations suites automatically rename upstream Postgres columns during Bronze loads.',
+              explanation:
+                'Incorrect: Great Expectations validates data constraints and never alters upstream OLTP schemas automatically.',
+            },
+          ],
+          correctOptionId: 'c',
+        },
+        {
+          id: 'q-1-8-2',
+          question:
+            'Look at this Dagster `@asset_check` attached to `fct_orders_daily`. Why does configuring `blocking=True` with `AssetCheckSeverity.ERROR` improve reliability over a plain Airflow `BashOperator` exiting 0?',
+          codeSnippet: `@asset_check(asset=fct_orders_daily, blocking=True)
+def check_non_empty_and_positive(fct_orders_daily) -> AssetCheckResult:
+    bad_rows = fct_orders_daily.filter(pl.col("net_amount_cents") < 0).height
+    return AssetCheckResult(
+        passed=(fct_orders_daily.height > 0 and bad_rows == 0),
+        severity=AssetCheckSeverity.ERROR,
+    )`,
+          options: [
+            {
+              id: 'a',
+              label: 'Dagster `@asset_check` skips materialization validation unless Airflow `mode="reschedule"` sensors are attached.',
+              explanation:
+                'Incorrect: Dagster executes `@asset_check` directly within its asset graph without needing Airflow sensors.',
+            },
+            {
+              id: 'b',
+              label: 'Marking an asset check with `ERROR` silently deletes invalid Silver rows instead of alerting downstream owners.',
+              explanation:
+                'Incorrect: `blocking=True` with `ERROR` halts downstream propagation explicitly rather than silently hiding defects.',
+            },
+            {
+              id: 'c',
+              label: 'Software-Defined Assets require a separate Kubernetes Spark cluster before running Python DataFrame assertions.',
+              explanation:
+                'Incorrect: Dagster `@asset` and `@asset_check` run directly on lightweight Python/Polars/DuckDB workers.',
+            },
+            {
+              id: 'd',
+              label: 'Blocking `ERROR` asset checks halt downstream Gold updates before polluted Silver data propagates.',
+              explanation:
+                'Correct! Unlike process exit code `0`, blocking asset checks couple data quality contracts straight to downstream asset execution.',
+            },
+          ],
+          correctOptionId: 'd',
+        },
+        {
+          id: 'q-1-8-3',
+          question:
+            'Why do teams add a Semantic Layer (MetricFlow / Cube) using specs like the one below instead of letting every BI tool and LLM agent write raw SQL against Gold tables?',
+          codeSnippet: `metrics:
+  - name: net_revenue_usd
+    type: simple
+    filter: "{{ Dimension('order__status') }} = 'PAID' AND {{ Dimension('merchant__is_test') }} = false"
+    type_params:
+      measure: net_amount_usd`,
+          options: [
+            {
+              id: 'a',
+              label: 'MetricFlow compiles one canonical KPI SQL definition across BI tools and AI agents, eliminating drift.',
+              explanation:
+                'Correct! Centralizing filters, joins, and metric definitions in YAML stops different dashboards and AI agents from computing conflicting revenue numbers.',
+            },
+            {
+              id: 'b',
+              label: 'Semantic Layers bypass SQL query planning entirely by caching every possible BI slice inside static CSV files.',
+              explanation:
+                'Incorrect: Semantic Layers compile governed SQL dynamically against the warehouse (optionally accelerating with pre-aggregations), not static CSVs.',
+            },
+            {
+              id: 'c',
+              label: 'Cube and MetricFlow replace Parquet storage engines by storing transactional Postgres rows inside YAML files.',
+              explanation:
+                'Incorrect: YAML files store metric definitions only; underlying tables remain in BigQuery, DuckDB, Snowflake, or Postgres.',
+            },
+            {
+              id: 'd',
+              label: 'Semantic metrics prevent BigQuery partition pruning unless `SELECT *` reads every dimension table on every call.',
+              explanation:
+                'Incorrect: MetricFlow generates pruned column/date predicates aligned with warehouse partition keys.',
+            },
+          ],
+          correctOptionId: 'a',
+        },
+        {
+          id: 'q-1-8-4',
+          question:
+            'How do Apache Airflow, Dagster, and Prefect compare when choosing an orchestrator for a modern data platform?',
+          options: [
+            {
+              id: 'a',
+              label: 'Airflow tracks typed table partitions natively as data assets while Dagster lacks declarative pipeline lineage graphs.',
+              explanation:
+                'Incorrect: Dagster centers around declarative Software-Defined Asset lineage, whereas Airflow is primarily task-centric.',
+            },
+            {
+              id: 'b',
+              label: 'Dagster centers on typed assets; Airflow brings massive operator plugins; Prefect targets dynamic Python flows.',
+              explanation:
+                'Correct! Pick Dagster for asset-centric DQ/backfills, Airflow for broad enterprise operator integrations, and Prefect for dynamic Pythonic flows.',
+            },
+            {
+              id: 'c',
+              label: 'Prefect requires Kubernetes Helm charts for local tests whereas Dagster runs solely on managed Cloud Composer VMs.',
+              explanation:
+                'Incorrect: both Prefect and Dagster run smoothly locally in plain Python; Cloud Composer is managed Airflow on GCP.',
+            },
+            {
+              id: 'd',
+              label: 'Airflow, Dagster, and Prefect automatically execute Spark Catalyst optimizations across unpartitioned BigQuery tables.',
+              explanation:
+                'Incorrect: orchestrators schedule and track execution metadata rather than replacing Spark or BigQuery SQL engines.',
+            },
+          ],
+          correctOptionId: 'b',
+        },
+        {
+          id: 'q-1-8-5',
+          question:
+            'Once an ingestion pipeline passes schema validation, which combination catches silent broken upstream feeds (0-row drops, 6-hour delays) and pinpoints affected downstream dashboards?',
+          options: [
+            {
+              id: 'a',
+              label: 'Wait until executive dashboards report zero revenue, then patch BI filters manually across Looker and Metabase.',
+              explanation:
+                'Incorrect: reactive manual patching lets corrupted dashboards sit live for hours without systemic detection.',
+            },
+            {
+              id: 'b',
+              label: 'Disable schema checks in Elementary and run `SELECT *` full-table BigQuery scans before every dashboard refresh.',
+              explanation:
+                'Incorrect: disabling DQ checks blinds observability and `SELECT *` scans blow through BigQuery cost caps.',
+            },
+            {
+              id: 'c',
+              label: 'Drop OpenLineage column provenance events so broken upstream changes cannot alert downstream consumers prematurely.',
+              explanation:
+                'Incorrect: OpenLineage provenance is what enables rapid blast-radius diagnosis when upstream incidents occur.',
+            },
+            {
+              id: 'd',
+              label: 'Combine OpenLineage blast-radius graphs with Elementary anomaly alerts and freshness/volume SLAs.',
+              explanation:
+                'Correct! Freshness/volume SLAs + Elementary anomaly checks catch silent feed stalls fast while OpenLineage reveals every affected downstream asset.',
+            },
+          ],
+          correctOptionId: 'd',
+        },
+      ],
+      unlocksFlashcardIds: ['fc-de-24', 'fc-de-25'],
+      relatedDrillIds: ['de-data-contract-breaking-drop', 'de-airflow-poke-starvation'],
+      relatedExercisePath: 'exercises/data-platform',
+      relatedIncidentPaths: ['incidents/inc-08-airflow-backfill-idempotency'],
+      relatedDsaKatas: ['dag_topological_sort', 'RunningMedian'],
+      roleCoreTracks: ['data-engineer', 'mlops'],
       relatedLabTrack: 'de',
     },
   ],
@@ -1960,8 +3428,27 @@ export const CAPSTONE_1: CapstoneDefinition = {
   estimatedHours: '4-6 hours',
   summary:
     'Build an offline Bronze-Silver-Gold Medallion lakehouse using Polars LazyFrame pushdown and DuckDB vectorized SQL, featuring Quarantine Parquet routing, SCD Type 2 history with replay idempotency, EXPLAIN pruning proofs, and optional BigQuery partition guardrails.',
+  passingScore: 80,
+  verifierCmd: 'python3 capstones/tools/verify_capstone.py --capstone cap-01 --repo ~/beelzebub-capstones/cap-01 --json --out VERIFY_REPORT.json',
   gcpOptionalExtension:
     'Include `sql/optional_bq_guardrailed.sql` with `PARTITION BY dt`, `CLUSTER BY`, `require_partition_filter = true`, explicit columns, and `--dry_run` + `maximum_bytes_billed` documentation (0 live cloud calls needed to pass).',
+  cloudLabMode: {
+    labId: 'lab-01-lakehouse-bq',
+    labPath: 'cloud-labs/lab-01-lakehouse-bq',
+    title: 'Tier-2 GCP Cloud Lab: Bounded BigQuery & US-Regional GCS Lakehouse ($0 Idle)',
+    estMonthlyUsd: '$0.00/mo (Always Free in us-central1)',
+    deployCmd:
+      'terraform -chdir=cloud-labs/lab-01-lakehouse-bq init -backend-config="bucket=${PROJECT_ID}-tf-state" -backend-config="prefix=cloud-labs/lab-01-lakehouse-bq" && terraform -chdir=cloud-labs/lab-01-lakehouse-bq apply -var="project_id=${PROJECT_ID}"',
+    auditCmd:
+      'python3 cloud-labs/tools/cloud_audit.py --project "${PROJECT_ID}" --lab-id lab-01-lakehouse-bq --json --strict-exit > CLOUD_AUDIT.json',
+    teardownCmd:
+      'bash cloud-labs/tools/teardown_lab.sh cloud-labs/lab-01-lakehouse-bq "${PROJECT_ID}" lab-01-lakehouse-bq',
+    guardrails: [
+      'Pin GCS landing bucket to us-central1 (5 GB/mo Always Free) with a 7-day auto-delete lifecycle rule.',
+      'Enforce require_partition_filter = true, 100 GiB/day IAM query quota, and --maximum_bytes_billed=104857600 on BigQuery runs.',
+      'Authenticate keyless via gcloud auth application-default login and run teardown_lab.sh + cloud_audit.py so $10/mo GDP and $300 Trial stay $0 idle.',
+    ],
+  },
   gitRequirements: [
     'Build Bronze, Silver, Gold SCD-2, and Execution Plan docs on dedicated `feat/...` and `docs/...` branches merged with `--no-ff` onto `main`.',
     'Follow Conventional Commits across all non-merge commits.',
@@ -1969,7 +3456,7 @@ export const CAPSTONE_1: CapstoneDefinition = {
     'Tag final submission `git tag -a v0.1.0 -m "cap-01 medallion scd2 submission"` and pass `git_audit.py --require-tag --max-direct-main 0`.',
   ],
   acceptanceCriteria: [
-    'Silver uses `polars.scan_parquet` with `.filter()` and `.select()` strictly BEFORE `.collect(streaming=True)` or `.sink_parquet()` (no eager OOM traps).',
+    'Silver uses `polars.scan_parquet` with `.filter()` and `.select()` strictly BEFORE `.collect(engine="streaming")` or `.sink_parquet()` (no eager OOM traps).',
     'Monetary amounts stored as exact integer minor units (`amount_cents`) or `Decimal(18,2)`; deterministic `uuid5` keys; invalid rows quarantined to Parquet.',
     'Gold `dim_merchant_scd2` maintains `[valid_from, valid_to)`, `is_current`, and `row_hash`: double runs create 0 duplicate rows, while corrected backfills supersede stale values.',
     'Data quality gate asserts single active `is_current=true` row per natural ID and zero interval overlaps; `docs/EXECUTION_PLANS.md` captures Polars & DuckDB pruning plans.',
@@ -2012,7 +3499,7 @@ export const CAPSTONE_1: CapstoneDefinition = {
     },
   ],
   localSimCommand:
-    'mkdir -p /tmp/beelzebub-cap-01 && git -C /tmp/beelzebub-cap-01 init -b main',
+    'mkdir -p ~/beelzebub-capstones/cap-01 && git -C ~/beelzebub-capstones/cap-01 init -b main',
   githubModeSteps: [
     'Create a private GitHub repository (`cap-01-medallion-lakehouse`) with Branch Protection on `main`.',
     'Develop Bronze, Silver, Gold SCD-2, and Execution Plan docs on separate branches with Conventional Commits and PR merges.',

@@ -50,8 +50,49 @@ jobs:
         run: pytest -v
       - name: Run Golden Eval Regression CI Gate
         run: python -m src.eval_gate
-      - name: Verify Git & Secret Hygiene
-        run: python3 capstones/tools/git_audit.py . --json --max-direct-main 0
+      - name: Verify Git & Secret Hygiene (Self-Contained)
+        run: |
+          python3 - <<'PY'
+          import re, subprocess, sys
+          from pathlib import Path
+
+          tracked = subprocess.check_output(["git", "ls-files", "-z"]).decode("utf-8", "replace").split("\0")
+          bad_files = [
+              p for p in tracked
+              if p and (
+                  Path(p).name.lower() in {".env", ".envrc", "service-account.json", "credentials.json"}
+                  or (Path(p).name.lower().startswith((".env.", ".envrc."))
+                      and Path(p).name.lower() not in {".env.example", ".env.sample", ".env.template", ".env.dist", ".env.schema"})
+              )
+          ]
+          if bad_files:
+              print(f"Forbidden tracked secret/env files: {bad_files}", file=sys.stderr)
+              sys.exit(1)
+
+          patterns = [
+              re.compile(r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY-----"),
+              re.compile(r'"type"\s*:\s*"service_account"'),
+              re.compile(r"\broles/owner\b"),
+              re.compile(r"(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis)://[^:\s/\"']+:[^@\s/\"']+@"),
+          ]
+          for p in tracked:
+              if not p or Path(p).is_dir() or p.startswith("tests/"):
+                  continue
+              text = Path(p).read_text(encoding="utf-8", errors="replace")
+              for pat in patterns:
+                  if pat.search(text):
+                      print(f"Forbidden pattern in {p}", file=sys.stderr)
+                      sys.exit(1)
+
+          subjects = subprocess.check_output(["git", "log", "--no-merges", "--format=%s", "-n", "30"]).decode("utf-8", "replace").splitlines()
+          conv_re = re.compile(r"^(feat|fix|chore|docs|refactor|test|ci|perf|build|style|revert)(\([a-zA-Z0-9_./-]+\))?(!)?:\s+\S")
+          if subjects:
+              rate = sum(1 for s in subjects if conv_re.match(s)) / len(subjects)
+              if rate < 0.80:
+                  print(f"Conventional commit rate {rate:.2f} below 0.80", file=sys.stderr)
+                  sys.exit(1)
+          print("Self-contained Git & secret hygiene check passed.")
+          PY
 
   # Optional GCP deployment (only if WIF variables are configured in repo settings):
   # deploy-cloudrun:
@@ -91,9 +132,10 @@ Mirror the exact `cap-07` Staff leadership loop using GitHub PRs:
 
 ## 4. Local Audit & Grading Submission
 
-1. Pull full Git history locally (`git fetch --all --tags`) and run `git_audit.py`:
+1. Pull full Git history locally (`git fetch --all --tags`) and run `git_audit.py` and `verify_capstone.py` from your `project-beelzebub-vc` checkout against your local clone:
    ```bash
-   python3 capstones/tools/git_audit.py /path/to/local/cap-07-staff-platform --json --require-tag --require-revert --max-direct-main 0 > GIT_AUDIT.json
+   python3 /path/to/project-beelzebub-vc/capstones/tools/git_audit.py /path/to/local/cap-07-staff-platform --json --require-tag --require-revert --max-direct-main 0 > GIT_AUDIT.json
+   python3 /path/to/project-beelzebub-vc/capstones/tools/verify_capstone.py --capstone cap-07 --repo /path/to/local/cap-07-staff-platform --json > VERIFY_REPORT.json
    ```
 2. Export or save PR review threads (including your 5 Staff ADR stress-test defenses) to `PR_BOARD.md` or `PR_REVIEW_EXPORT.md` alongside GitHub Actions run status.
 3. Submit `GIT_AUDIT.json`, PR thread notes, and repository files to the AI Grader with `capstones/cap-07/GRADER_PROMPT.md`, ensuring `"mode": "collab-github"` is set in `GRADE_REPORT.json`.

@@ -2,7 +2,7 @@
   "capstoneId": "cap-04",
   "title": "Capstone 4: Leakage-Free PIT Pipeline, Calibrated GBDT & Lineage Bundle",
   "mode": "solo",
-  "passingScore": 75,
+  "passingScore": 80,
   "maxScore": 100,
   "criteria": [
     {
@@ -59,7 +59,7 @@
       "id": "git-hygiene-testing",
       "label": "Git Audit, Conventional Commits & Tests",
       "maxScore": 15,
-      "description": "Passes git_audit.py --require-tag --max-direct-main 2 cleanly, follows branch/Conventional Commit discipline, and delivers passing pytest suite.",
+      "description": "Passes git_audit.py --require-tag --min-conventional-rate 0.90 --max-direct-main 2 cleanly, follows branch/Conventional Commit discipline, and delivers passing pytest suite.",
       "checks": [
         "GIT_AUDIT.json reports valid_repo=true and audit_passed=true",
         "Annotated milestone tag exists (annotated_tag_count >= 1)",

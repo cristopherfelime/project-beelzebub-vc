@@ -1,0 +1,50 @@
+Name:             event-worker-6f8b9c7d4-xk92p
+Namespace:        prod-ingest
+Priority:         0
+Service Account:  ingest-worker-sa
+Node:             gke-prod-pool-1-a9f4c2/10.128.0.44
+Start Time:       Mon, 23 Nov 2026 23:41:12 +0800
+Status:           Running
+IP:               10.132.4.89
+Controlled By:    ReplicaSet/event-worker-6f8b9c7d4
+Containers:
+  event-worker:
+    Container ID:   containerd://884d19f2a0e1920c4f8a1e72bb094c31d19fa23a82
+    Image:          registry.internal/beelzebub/event-worker:v2.4.1
+    Port:           8080/TCP
+    Host Port:      0/TCP
+    State:          Running
+      Started:      Mon, 23 Nov 2026 23:58:44 +0800
+    Last State:     Terminated
+      Reason:       OOMKilled
+      Exit Code:    137
+      Started:      Mon, 23 Nov 2026 23:55:18 +0800
+      Finished:     Mon, 23 Nov 2026 23:58:41 +0800
+    Ready:          True
+    Restart Count:  6
+    Limits:
+      cpu:     500m
+      memory:  128Mi
+    Requests:
+      <none>
+    Readiness:      <none>
+    Liveness:       <none>
+    Environment:    <none>
+    Mounts:
+      /var/run/secrets/kubernetes.io/serviceaccount from kube-api-access-9d2px (ro)
+Conditions:
+  Type                        Status
+  PodReadyToStartContainers   True
+  Initialized                 True
+  Ready                       True
+  ContainersReady             True
+  PodScheduled                True
+Events:
+  Type     Reason     Age                   From               Message
+  ----     ------     ----                  ----               -------
+  Normal   Scheduled  18m                   default-scheduler  Successfully assigned prod-ingest/event-worker-6f8b9c7d4-xk92p to gke-prod-pool-1-a9f4c2
+  Normal   Pulled     18m                   kubelet            Container image "registry.internal/beelzebub/event-worker:v2.4.1" already present on machine
+  Normal   Created    3m14s (x7 over 18m)   kubelet            Created container event-worker
+  Normal   Started    3m14s (x7 over 18m)   kubelet            Started container event-worker
+  Warning  OOMKilling 3m17s (x6 over 15m)   kernel-monitor     Memory cgroup out of memory: Killed process 1842 (python3) total-vm:241892kB, anon-rss:130944kB, file-rss:128kB
+  Warning  BackOff    3m15s (x3 over 9m)    kubelet            Back-off restarting failed container event-worker in pod event-worker-6f8b9c7d4-xk92p

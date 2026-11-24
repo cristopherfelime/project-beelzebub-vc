@@ -4,11 +4,11 @@ export const ACT_0: ActDefinition = {
   id: 'act-0',
   number: 0,
   title: 'Engineering Bedrock & Solo Craft',
-  subtitle: 'Linux processes & TLS networking, strict Hexagonal Python, deep SQL internals, and solo Git mastery',
+  subtitle: 'Linux processes & TLS networking, strict Hexagonal Python, deep SQL internals, solo Git mastery, and HTTP/Auth/testing craft',
   accent: '#38bdf8',
   professions: ['foundations', 'git', 'de', 'systems'],
   summary:
-    'Build rock-solid systems intuition before touching distributed pipelines: diagnose Linux OOM kills and TLS corporate proxy errors, enforce strict mypy + Pydantic v2 hexagonal contracts, read PostgreSQL EXPLAIN (ANALYZE, BUFFERS) plans with MVCC awareness, and master Git objects, reflog, interactive rebase, bisect, and worktrees.',
+    'Build rock-solid systems intuition before touching distributed pipelines: diagnose Linux OOM kills and TLS corporate proxy errors, enforce strict mypy + Pydantic v2 hexagonal contracts, read PostgreSQL EXPLAIN (ANALYZE, BUFFERS) plans with Window/MVCC fluency, master Git objects/reflog/rebase/bisect/worktrees, and ship tested HTTP/OAuth2 services using live Linux diagnostics.',
   prerequisites: ['Basic terminal comfort', 'Python 3.12+ and Git CLI installed locally'],
   capstoneId: 'cap-00',
   chapters: [
@@ -229,11 +229,11 @@ OOMScoreAdjust=400    # Expendable worker dies before DB (-500)`,
           title: 'Linux cgroup v2 Memory Accounting & Exit Code 137 Math',
           summary:
             'How containers and systemd enforce memory boundaries and why container processes terminate with status 137.',
-          formula: 'Exit_137 = 128 + 9 (SIGKILL)  |  cgroup_rss + page_cache_anon <= MemoryMax',
+          formula: 'Exit_137 = 128 + 9 (SIGKILL)  |  memory.current = anon + file + kernel <= memory.max',
           deepDive: [
-            'Linux kernel OOM killer evaluates badness based on RSS + swap usage normalized by total RAM, shifted by `oom_score_adj` (-1000 to +1000).',
-            'Inside Docker/Kubernetes or systemd slices, exceeding `memory.max` triggers a cgroup-local OOM kill immediately even if the host still has free memory.',
-            'Bash exit status `137` always encodes `128 + signal 9 (SIGKILL)`. In CI/prod logs, Exit 137 almost always points to cgroup OOMKill or post-timeout SIGKILL after ignored SIGTERM.',
+            'In Linux cgroup v2, `memory.current` sums private anonymous heap/stack (`anon`), reclaimable OS page cache (`file`), and kernel slab/socket buffers (`kernel`) -- inspect exact breakdown in `/sys/fs/cgroup/.../memory.stat`.',
+            'When `memory.current` reaches `memory.max` after reclaim fails, the kernel triggers a cgroup-local OOM kill immediately even if the host still has free RAM.',
+            'Linux kernel OOM killer ranks victims via `oom_score` + `oom_score_adj` (-1000 immune to +1000 kill first), and bash exit status `137` always encodes `128 + signal 9 (SIGKILL)`.',
           ],
         },
       ],
@@ -242,34 +242,43 @@ OOMScoreAdjust=400    # Expendable worker dies before DB (-500)`,
         pattern:
           'Cloud Run containers enforce strict cgroup RAM limits (default 512 MiB; Exit 137 on spike) and send SIGTERM with a 10-second shutdown window before SIGKILL. Authenticate workloads using Workload Identity / ADC rather than baked static JSON key files.',
         creditGuardrail:
-          'On a $300 Free-Trial account, set billing budgets at 10%/25%/50%/80%, prefer scale-to-zero Cloud Run Jobs over idle Compute Engine VMs, and delete unused disks/static IPs immediately.',
+          'Protect both your $10/mo GDP recurring credits (us-central1) and $300 Trial: set billing budgets at 10%/25%/50%/80%, prefer scale-to-zero Cloud Run Jobs over idle Compute Engine VMs, and delete unused disks/static IPs immediately.',
+        cloudCrosswalk: {
+          aws: 'AWS ECS Fargate / EC2 (systemd cgroup v2), AWS Secrets Manager & CloudWatch Logs',
+          azure: 'Azure Container Apps / Azure VMs, Azure Key Vault & Azure Monitor',
+          altDataStack: 'Docker Compose + systemd cgroup v2 + local OpenSSL/Vault on Linux / WSL2',
+        },
       },
       quiz: [
         {
           id: 'q-0-1-1',
           question:
-            'A developer sets `MemoryHigh=256M` with no `MemoryMax` and `OOMScoreAdjust=-600` on a worker running alongside PostgreSQL (`OOMScoreAdjust=-200`). What happens when the worker leaks memory?',
+            'Inspect this systemd unit running on the same host as PostgreSQL (`OOMScoreAdjust=-200`). What happens when the worker starts leaking heap memory?',
+          codeSnippet: `[Service]
+ExecStart=/usr/local/bin/batch-worker
+MemoryHigh=256M
+OOMScoreAdjust=-600`,
           options: [
             {
               id: 'a',
-              label: 'The worker immediately gets SIGKILLed at 256 MB while Postgres stays untouched.',
-              explanation: 'Incorrect: MemoryHigh only throttles/reclaims; MemoryMax triggers hard OOM kill.',
+              label: 'The cgroup kills the worker instantaneously at 256 MB while keeping PostgreSQL completely insulated.',
+              explanation: 'Incorrect: MemoryHigh only applies reclaim throttling; MemoryMax triggers hard cgroup OOM kills.',
             },
             {
               id: 'b',
-              label: 'The VM thrashes heavily under memory reclaim, and when system OOM triggers, the kernel kills PostgreSQL before the worker.',
+              label: 'The host stalls in heavy memory reclaim thrashing, and system OOM kills PostgreSQL before the worker.',
               explanation:
-                'Correct! Without MemoryMax the cgroup stalls in reclaim thrashing, and -600 shields the worker relative to Postgres (-200).',
+                'Correct! Without MemoryMax, MemoryHigh throttles allocation into severe PSI reclaim thrashing, and -600 makes the worker safer than Postgres (-200).',
             },
             {
               id: 'c',
-              label: 'Linux automatically converts MemoryHigh into virtual swap without CPU cost.',
-              explanation: 'Incorrect: aggressive page reclaim drives CPU/IO PSI stalls.',
+              label: 'Systemd silently promotes MemoryHigh into swap space on NVMe with zero latency impact on queries.',
+              explanation: 'Incorrect: aggressive page reclaim and swapping degrade CPU and I/O PSI severely.',
             },
             {
               id: 'd',
-              label: 'OOMScoreAdjust only applies to root-owned kernel threads.',
-              explanation: 'Incorrect: oom_score_adj controls victim ranking for every user-space process.',
+              label: 'OOMScoreAdjust only protects root kernel threads and has no effect on user-space daemons.',
+              explanation: 'Incorrect: oom_score_adj directly governs user-space victim selection during OOM kills.',
             },
           ],
           correctOptionId: 'b',
@@ -277,64 +286,131 @@ OOMScoreAdjust=400    # Expendable worker dies before DB (-500)`,
         {
           id: 'q-0-1-2',
           question:
-            'Why does `npm install` or `pip install` behind a corporate TLS inspection proxy fail with `UNABLE_TO_VERIFY_LEAF_SIGNATURE` and what is the proper fix?',
+            'Why does `npm install` or `pip install` behind a corporate TLS inspection proxy fail with `UNABLE_TO_VERIFY_LEAF_SIGNATURE`, and what is the proper fix?',
           options: [
             {
               id: 'a',
-              label: 'The proxy re-signs TLS traffic using an enterprise Root CA missing from the tool\'s bundle; inject the corporate Root CA via `SSL_CERT_FILE` / `NODE_EXTRA_CA_CERTS`.',
-              explanation:
-                'Correct! Explicitly trusting the verified corporate Root CA preserves cryptographic verification without exposing traffic to arbitrary MITM attackers.',
+              label: 'Disable IPv6 inside `/etc/wsl.conf` and switch corporate package registries to plain HTTP over port 80.',
+              explanation: 'Incorrect: leaf signature failures happen during X.509 TLS verification, and HTTP drops all encryption.',
             },
             {
               id: 'b',
-              label: 'The DNS server failed to resolve IPv6; disable IPv6 in WSL2.',
-              explanation: 'Incorrect: UNABLE_TO_VERIFY_LEAF_SIGNATURE occurs during X.509 TLS handshake after TCP connects.',
+              label: 'Set `npm config set strict-ssl false` and `NODE_TLS_REJECT_UNAUTHORIZED=0` inside container Dockerfiles permanently.',
+              explanation: 'Incorrect: disabling TLS validation globally exposes credentials and packages to active MITM attacks.',
             },
             {
               id: 'c',
-              label: 'Set `npm config set strict-ssl false` and `verify=False` permanently in CI.',
-              explanation: 'Incorrect: disabling TLS validation removes all certificate and MITM protection.',
+              label: 'Flush `/etc/resolv.conf` cache because Docker embedded DNS blocks intermediate X.509 certificate downloads.',
+              explanation: 'Incorrect: DNS resolves names before TCP connects; TLS certificates arrive during the TLS ServerHello.',
             },
             {
               id: 'd',
-              label: 'Downgrade HTTPS endpoints to plain HTTP on port 80.',
-              explanation: 'Incorrect: plain HTTP exposes credentials and artifacts in cleartext.',
+              label: 'Append the corporate Root CA PEM and export `SSL_CERT_FILE` / `NODE_EXTRA_CA_CERTS` to trust only that CA.',
+              explanation:
+                'Correct! Injecting the verified enterprise Root CA into runtime trust bundles preserves full cryptographic verification.',
+            },
+          ],
+          correctOptionId: 'd',
+        },
+        {
+          id: 'q-0-1-3',
+          question:
+            'In production Kubernetes/Cloud Run logs, why does this container entrypoint consistently terminate with Exit Code 137 after a 10-second shutdown delay?',
+          codeSnippet: `FROM python:3.12-slim
+COPY worker.py /app/worker.py
+CMD ["sh", "-c", "python /app/worker.py"]`,
+          options: [
+            {
+              id: 'a',
+              label: '`sh` runs as PID 1 and swallows SIGTERM, so the runtime sends uncatchable SIGKILL after grace timeout.',
+              explanation:
+                'Correct! `137 = 128 + 9` (SIGKILL). Using `exec python ...` or exec-form `["python", "/app/worker.py"]` delivers SIGTERM straight to Python.',
+            },
+            {
+              id: 'b',
+              label: 'CPython automatically ignores SIGTERM inside slim Docker base images unless `signal.SIGKILL` is trapped explicitly.',
+              explanation: 'Incorrect: SIGKILL cannot be trapped by any process, and Python handles SIGTERM normally when it receives it.',
+            },
+            {
+              id: 'c',
+              label: 'Docker reserves Exit Code 137 exclusively for DNS timeout failures on container shutdown hooks.',
+              explanation: 'Incorrect: 137 always means termination by signal 9 (SIGKILL), typically timeout or OOMKill.',
+            },
+            {
+              id: 'd',
+              label: 'Shell form automatically drops VSZ virtual address mappings, forcing Python into an unrecoverable page fault.',
+              explanation: 'Incorrect: virtual address mappings work identically; signal forwarding by PID 1 `sh` is the issue.',
             },
           ],
           correctOptionId: 'a',
         },
         {
-          id: 'q-0-1-3',
+          id: 'q-0-1-4',
           question:
-            'Why does a container entrypoint `CMD ["sh", "-c", "python worker.py"]` often die ungracefully with Exit Code 137 after a 10s delay?',
+            'A batch worker crashes with OOMKill in a container configured with `memory.max = 1073741824` (1 GiB). Given its cgroup v2 `memory.stat` snapshot below, why did it hit the limit when its heap RSS looked small?',
+          codeSnippet: `anon 314572800        # 300 MiB private heap
+file 671088640        # 640 MiB cached Parquet reads
+kernel 146800640      # 140 MiB kernel slab/buffers`,
           options: [
             {
               id: 'a',
-              label: '`sh` as PID 1 does not forward SIGTERM to `python`, so the orchestrator sends uncatchable SIGKILL after timeout.',
-              explanation:
-                'Correct! Using `exec python worker.py` or exec-form `["python", "worker.py"]` delivers SIGTERM directly to Python for graceful cleanup.',
+              label: 'Virtual address space (`VSZ`) exceeded 1 GiB when Python imported dynamic C shared libraries.',
+              explanation: 'Incorrect: cgroup v2 charges resident memory (`anon + file + kernel`), not unbacked VSZ mappings.',
             },
             {
               id: 'b',
-              label: 'Python ignores all POSIX signals unless `uv` is installed.',
-              explanation: 'Incorrect: Python handles SIGTERM via `signal.signal`; the wrapper shell swallowed it.',
+              label: 'cgroup v2 ignores `anon` heap and enforces `memory.max` solely against swap allocation.',
+              explanation: 'Incorrect: `anon` is directly counted inside `memory.current`.',
             },
             {
               id: 'c',
-              label: 'Exit 137 always indicates a syntax error on line 137.',
-              explanation: 'Incorrect: 137 = 128 + 9 (SIGKILL).',
+              label: '`memory.current` equals `anon + file + kernel` (~1080 MiB total), and unreclaimed page cache plus slab pushed it over 1 GiB.',
+              explanation:
+                'Correct! Under cgroup v2, `memory.current = anon + file + kernel`; active page cache (`file`) and kernel slab count toward the cap.',
             },
             {
               id: 'd',
-              label: 'Docker reserves Exit 137 exclusively for DNS lookup timeouts.',
-              explanation: 'Incorrect: 137 indicates termination via SIGKILL (commonly OOMKill or SIGTERM timeout).',
+              label: 'Kernel OOM killer multiplies `anon` by 4x whenever `file` cache exceeds 500 MiB.',
+              explanation: 'Incorrect: cgroup v2 sums actual pages without multiplying `anon`.',
             },
           ],
-          correctOptionId: 'a',
+          correctOptionId: 'c',
+        },
+        {
+          id: 'q-0-1-5',
+          question:
+            'A Python worker inside Docker Compose fails connecting to `localhost:5432`, even though Postgres runs in a sibling container on port 5432. Which diagnostic sequence isolates the root cause fastest?',
+          options: [
+            {
+              id: 'a',
+              label: 'Increase `OOMScoreAdjust` to +500 and reinstall `certifi` inside the worker virtual environment.',
+              explanation: 'Incorrect: neither OOM priority nor TLS CA stores cause container loopback routing failures.',
+            },
+            {
+              id: 'b',
+              label: 'Target service DNS (`postgres:5432`), verify `getent hosts postgres`, test TCP with `nc -zv`, then check TLS chain.',
+              explanation:
+                'Correct! `localhost` inside a container points to its own loopback namespace; debugging DNS -> TCP -> TLS isolates the boundary cleanly.',
+            },
+            {
+              id: 'c',
+              label: 'Run `openssl s_client -connect localhost:5432` first because PostgreSQL connections fail on missing corporate Root CAs.',
+              explanation: 'Incorrect: TCP to `localhost:5432` refuses immediately before TLS can start because Postgres lives in another container.',
+            },
+            {
+              id: 'd',
+              label: 'Send `SIGHUP` to PID 1 inside the Postgres container so Docker merges loopback interfaces across containers.',
+              explanation: 'Incorrect: container network namespaces never merge loopback via signals.',
+            },
+          ],
+          correctOptionId: 'b',
         },
       ],
-      unlocksFlashcardIds: ['fc-de-01', 'fc-de-07', 'fc-gcp-01'],
+      unlocksFlashcardIds: ['fc-de-01', 'fc-de-07', 'fc-gcp-01', 'fc-theory-16'],
       relatedDrillIds: ['vm-systemd-memoryhigh-oomscore', 'de-load-dotenv-override'],
+      relatedIncidentPaths: ['incidents/inc-01-oom-exit137'],
+      relatedDsaKatas: ['CircularRingBuffer'],
+      roleCoreTracks: ['data-engineer', 'mlops', 'applied-genai', 'platform-sre'],
       relatedLabTrack: 'de',
     },
     {
@@ -557,31 +633,42 @@ class OrderSinkPort(Protocol):
         {
           id: 'q-0-2-1',
           question:
-            'What happens when you initialize `Decimal(0.1)` vs `Decimal("0.1")` in Python for a payment validator?',
+            'Given this Pydantic v2 financial model, why does passing `{"order_ref": "ord_1", "amount": 19.99}` raise a validation error rather than accepting `float` directly into `Decimal`?',
+          codeSnippet: `class OrderEvent(BaseModel):
+    model_config = ConfigDict(frozen=True)
+    order_ref: str
+    amount: Decimal
+
+    @field_validator("amount", mode="before")
+    @classmethod
+    def reject_float_money(cls, v: object) -> object:
+        if isinstance(v, float):
+            raise ValueError("Pass string or Decimal, never binary float")
+        return v`,
           options: [
             {
               id: 'a',
-              label: 'Both produce the exact same internal base-10 representation.',
-              explanation: 'Incorrect: passing float 0.1 captures its inaccurate binary representation.',
+              label: 'Pydantic v2 `frozen=True` prohibits `Decimal` fields unless `arbitrary_types_allowed=True` is set.',
+              explanation: 'Incorrect: Pydantic v2 supports `Decimal` natively with `frozen=True`.',
             },
             {
               id: 'b',
-              label: '`Decimal(0.1)` preserves the binary float error (`0.10000000000000000555...`), whereas `Decimal("0.1")` is exact.',
-              explanation:
-                'Correct! Passing a float into Decimal defeats Decimal; reject floats at the Pydantic validator boundary.',
+              label: '`mode="before"` validators execute only after Pydantic converts raw strings into IEEE-754 doubles.',
+              explanation: 'Incorrect: `mode="before"` inspects the raw input object prior to type coercion.',
             },
             {
               id: 'c',
-              label: 'Pydantic automatically rounds all floats to 2 decimal places.',
-              explanation: 'Incorrect: Pydantic does not round monetary values silently unless configured.',
+              label: 'Binary `float` cannot represent `19.99` exactly; passing a float copies rounding error into `Decimal`.',
+              explanation:
+                'Correct! Always pass string `"19.99"`, exact `Decimal("19.99")`, or integer minor units (`1999`), never binary `float`.',
             },
             {
               id: 'd',
-              label: '`Decimal("0.1")` raises TypeError under `mypy --strict`.',
-              explanation: 'Incorrect: `Decimal("0.1")` is the idiomatic strictly typed constructor.',
+              label: 'JSON parsers only allow base-10 fixed-point numbers when `mypy --strict` disables strict float coercion.',
+              explanation: 'Incorrect: standard JSON parses floats into IEEE-754 unless `parse_float=Decimal` or string fields are used.',
             },
           ],
-          correctOptionId: 'b',
+          correctOptionId: 'c',
         },
         {
           id: 'q-0-2-2',
@@ -590,24 +677,24 @@ class OrderSinkPort(Protocol):
           options: [
             {
               id: 'a',
-              label: 'Pure domain rules stay fast, deterministic, and testable with typed in-memory adapters while DB driver quirks stay isolated in the adapter shell.',
+              label: 'Core rules stay pure and testable with typed in-memory fakes while DB driver types stay isolated in adapters.',
               explanation:
-                'Correct! Ports invert the dependency so storage changes or offline unit tests never touch core domain contracts.',
+                'Correct! Ports invert dependencies so unit tests run in milliseconds without database mocks drifting from Postgres types.',
             },
             {
               id: 'b',
-              label: 'Python `Protocol` classes automatically open Postgres connection pools at runtime.',
-              explanation: 'Incorrect: Protocols are structural typing contracts checked statically by mypy.',
+              label: 'Python `Protocol` classes automatically spin up pooled `psycopg` connections lazily when `mypy --strict` passes.',
+              explanation: 'Incorrect: Protocols are purely structural type contracts checked statically and never open DB pools.',
             },
             {
               id: 'c',
-              label: '`psycopg` does not work with Python 3.12.',
-              explanation: 'Incorrect: psycopg3 works cleanly on Python 3.12; the goal is architectural decoupling.',
+              label: 'Importing `psycopg` inside domain modules disables Pydantic `ConfigDict(frozen=True)` immutability checks.',
+              explanation: 'Incorrect: Pydantic immutability is independent of imports; the goal is isolating I/O and testability.',
             },
             {
               id: 'd',
-              label: 'Protocols disable Pydantic validation for better speed.',
-              explanation: 'Incorrect: Protocols describe interfaces between layers, orthogonal to Pydantic validation.',
+              label: '`Protocol` ports bypass `ValidationError` parsing so invalid CSV rows propagate straight to PostgreSQL.',
+              explanation: 'Incorrect: boundary validation runs inside adapters/entry DTOs before calling domain services.',
             },
           ],
           correctOptionId: 'a',
@@ -615,36 +702,101 @@ class OrderSinkPort(Protocol):
         {
           id: 'q-0-2-3',
           question:
-            'Why is `load_dotenv(override=True)` dangerous inside containerized or cloud Python services?',
+            'Look at this staging startup snippet. Why can it pass local tests cleanly yet trigger an outage after deploying to Cloud Run or Kubernetes?',
+          codeSnippet: `import os
+from dotenv import load_dotenv
+
+load_dotenv(override=True)
+DB_URL = os.environ["DB_URL"]`,
           options: [
             {
               id: 'a',
-              label: 'It deletes `.env` files on startup.',
-              explanation: 'Incorrect: it reads `.env` into `os.environ`.',
+              label: '`load_dotenv(override=True)` deletes `.env` files inside the container layer upon process exit code 0.',
+              explanation: 'Incorrect: `load_dotenv` reads files into `os.environ` without deleting them.',
             },
             {
               id: 'b',
-              label: 'If a `.env` file slips into the build context, `override=True` overwrites production environment variables injected by Docker/Cloud Run.',
-              explanation:
-                'Correct! Keep `.env` in `.gitignore` and `.dockerignore`, and never set `override=True` in app startup.',
+              label: '`os.environ["DB_URL"]` converts connection strings into frozen Pydantic models silently.',
+              explanation: 'Incorrect: `os.environ` stores plain strings only.',
             },
             {
               id: 'c',
-              label: '`override=True` disables `mypy --strict`.',
-              explanation: 'Incorrect: it affects runtime environment variable precedence.',
+              label: 'Calling `load_dotenv` disables `uv.lock` cryptographic wheel verification during container runtime.',
+              explanation: 'Incorrect: `uv.lock` resolves packages at build/install time, unrelated to runtime `.env` loading.',
             },
             {
               id: 'd',
-              label: 'It converts all string env vars into `uuid.UUID` objects.',
-              explanation: 'Incorrect: `os.environ` stores strings only.',
+              label: 'A stray `.env` in the image clobbers production env vars injected by Cloud Run/K8s.',
+              explanation:
+                'Correct! Keep `.env` out of images via `.dockerignore` and never pass `override=True` in production code.',
+            },
+          ],
+          correctOptionId: 'd',
+        },
+        {
+          id: 'q-0-2-4',
+          question:
+            'When an ingestion batch of 50,000 CSV rows hits 3 malformed records mid-file, what is the resilient Hexagonal behavior?',
+          options: [
+            {
+              id: 'a',
+              label: 'Abort the entire batch immediately with an unhandled `ValidationError` and delete partial output files.',
+              explanation: 'Incorrect: crashing on one poison pill stalls 49,997 healthy events unless `--strict` fail-fast mode is explicitly requested.',
+            },
+            {
+              id: 'b',
+              label: 'Catch `ValidationError` per row, emit diagnostics to quarantine sink, and commit healthy rows.',
+              explanation:
+                'Correct! Per-record quarantine isolates poison pills with full diagnostics while keeping valid pipeline throughput moving.',
+            },
+            {
+              id: 'c',
+              label: 'Coerce invalid amounts silently to `Decimal("0.00")` and generate random `uuid4()` keys so database inserts succeed.',
+              explanation: 'Incorrect: silent zero coercion corrupts ledgers and `uuid4()` breaks deterministic replay traceability.',
+            },
+            {
+              id: 'd',
+              label: 'Disable `frozen=True` on `OrderEvent` so downstream pure transforms can patch missing fields in place.',
+              explanation: 'Incorrect: mutating unvalidated DTOs spreads schema bugs downstream rather than fixing or quarantining bad input.',
             },
           ],
           correctOptionId: 'b',
         },
+        {
+          id: 'q-0-2-5',
+          question:
+            'Why do teams pair `uv.lock` with `mypy --strict` and deterministic `uuid5` keys in Python data pipelines?',
+          options: [
+            {
+              id: 'a',
+              label: 'Identical package hashes, static `None`/`Any` type guards, and repeatable surrogate IDs across replays.',
+              explanation:
+                'Correct! `uv.lock` ensures deterministic environments, `mypy --strict` catches boundary type bugs early, and `uuid5` makes retries traceable.',
+            },
+            {
+              id: 'b',
+              label: '`uv.lock` compiles Python bytecode into native Rust LLVM binaries to bypass the CPython GIL automatically.',
+              explanation: 'Incorrect: `uv` manages reproducible Python packages and environments, not native compilation.',
+            },
+            {
+              id: 'c',
+              label: '`mypy --strict` enforces runtime schema validation on incoming JSON payloads without requiring Pydantic.',
+              explanation: 'Incorrect: `mypy` is purely static compile-time checking; Pydantic validates untrusted runtime data.',
+            },
+            {
+              id: 'd',
+              label: '`uuid5` relies on `datetime.now()` entropy so repeated runs produce distinct keys for deduplication.',
+              explanation: 'Incorrect: `uuid5` hashes a namespace plus natural keys deterministically so identical inputs always yield the same UUID.',
+            },
+          ],
+          correctOptionId: 'a',
+        },
       ],
       unlocksFlashcardIds: ['fc-de-04', 'fc-de-06'],
       relatedDrillIds: ['de-postgres-uuid-mock-drift', 'de-load-dotenv-override'],
-      relatedExercisePath: 'exercises/python/',
+      relatedExercisePath: 'exercises/python',
+      relatedDsaKatas: ['BoundedTTLCache', 'SlidingWindowRateLimiter'],
+      roleCoreTracks: ['data-engineer', 'mlops', 'applied-genai', 'platform-sre'],
       relatedLabTrack: 'de',
     },
     {
@@ -712,7 +864,7 @@ class OrderSinkPort(Protocol):
           kind: 'animated-flow',
           id: 'flow-ch-0-3-sql-mvcc',
           title: 'PostgreSQL Planner, B-Tree Leftmost Prefix & MVCC Visibility Pipeline',
-          subtitle: 'Compare fast composite B-Tree index seeks against non-sargable Seq Scans, MVCC tuple checks, and window/upsert execution.',
+          subtitle: 'Compare fast composite B-Tree index seeks against non-sargable Seq Scans, MVCC tuple checks, and window/upsert execution — then practice live queries in Data Engineering Lab -> SQL & Design Crucible.',
           nodes: [
             {
               id: 'n-sql',
@@ -849,17 +1001,62 @@ WHERE EXCLUDED.payload_version > t.payload_version;`,
           explanation:
             'Putting tenant_id first matches the leftmost prefix, half-open UTC bounds allow B-Tree range seek, and comparing payload_version lets replays fix stale rows without overwriting newer state with stale retries.',
         },
+        {
+          title: 'Correlated Subqueries vs CTE + Window Functions (Dedup, Gaps-and-Islands & Running Balance)',
+          language: 'sql',
+          badLabel: 'O(N^2) Correlated Subquery + Ambiguous Default RANGE Frame',
+          badCode: `-- Slow correlated scan + fails on duplicate timestamps without tie-breakers!
+SELECT a.account_id, a.event_ts,
+       (SELECT SUM(b.delta_cents)
+        FROM ledger b
+        WHERE b.account_id = a.account_id AND b.event_ts <= a.event_ts) AS running_cents
+FROM ledger a;`,
+          goodLabel: 'Single-Pass CTEs: ROW_NUMBER Dedup + LAG Session Gaps + ROWS Running Sum',
+          goodCode: `WITH deduped AS (
+    SELECT *,
+           ROW_NUMBER() OVER (
+               PARTITION BY account_id, event_id
+               ORDER BY updated_at DESC, source_lsn DESC
+           ) AS rn
+    FROM raw_ledger_events
+),
+session_flagged AS (
+    SELECT account_id, event_id, event_ts, delta_cents,
+           CASE
+               WHEN LAG(event_ts) OVER (PARTITION BY account_id ORDER BY event_ts, event_id) IS NULL
+                 OR event_ts - LAG(event_ts) OVER (PARTITION BY account_id ORDER BY event_ts, event_id)
+                    > INTERVAL '30 minutes'
+               THEN 1 ELSE 0
+           END AS is_new_island
+    FROM deduped
+    WHERE rn = 1
+)
+SELECT account_id,
+       event_id,
+       SUM(is_new_island) OVER (
+           PARTITION BY account_id ORDER BY event_ts, event_id
+           ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+       ) AS session_island_id,
+       SUM(delta_cents) OVER (
+           PARTITION BY account_id ORDER BY event_ts, event_id
+           ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+       ) AS running_balance_cents
+FROM session_flagged;`,
+          explanation:
+            'CTEs decompose complex transformations cleanly: `ROW_NUMBER()` deduplicates per entity key in one sort pass, `LAG()` + cumulative `SUM(is_new_island)` assigns gaps-and-islands session IDs, and `ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW` prevents SQL default `RANGE` mode from lumping equal timestamps together.',
+        },
       ],
       internalsCallouts: [
         {
           title: 'PostgreSQL MVCC Tuple Headers (`xmin`, `xmax`) & Dead Tuple Bloat',
           summary:
             'Why an innocent `idle in transaction` analytics tab can double OLTP table size and tank p99 throughput.',
-          formula: 'Visible(tuple, snap) iff xmin committed < snap.xmax AND (xmax unset OR xmax > snap.xmin)',
+          formula:
+            'Visible(tuple, snap) iff (xmin committed AND xmin < snap.xmax AND xmin not in snap.xip[]) AND (xmax unset OR xmax aborted OR xmax >= snap.xmax OR xmax in snap.xip[])',
           deepDive: [
-            'Every Postgres heap row stores `xmin` (inserting transaction ID) and `xmax` (deleting/updating transaction ID).',
-            'When a transaction stays open (even read-only), its `xmin` horizon pins the oldest snapshot in the cluster; `VACUUM` cannot mark newer dead tuples as reusable.',
-            'Monitor `pg_stat_user_tables.n_dead_tup` and `pg_stat_activity` for `state = \'idle in transaction\'` older than a few minutes.',
+            'Every Postgres heap row stores `xmin` (inserting transaction ID) and `xmax` (deleting/updating transaction ID). A snapshot records `snap.xmin`, `snap.xmax` (first unassigned txid), and `snap.xip[]` (concurrent in-flight txids below `snap.xmax`).',
+            'A tuple is visible to `snap` only if its creator `xmin` committed strictly before `snap.xmax` and is NOT in `snap.xip[]`, AND its deleter `xmax` is either unset, aborted, `>= snap.xmax`, or still in `snap.xip[]`.',
+            'When a transaction stays open (even read-only), its `snap.xmin` pins the oldest active horizon in the cluster; `VACUUM` cannot mark newer dead tuples as reusable. Monitor `pg_stat_user_tables.n_dead_tup` and `pg_stat_activity` for `state = \'idle in transaction\'`.',
           ],
         },
       ],
@@ -867,28 +1064,29 @@ WHERE EXCLUDED.payload_version > t.payload_version;`,
         {
           id: 'q-0-3-1',
           question:
-            'You have `CREATE INDEX idx_ev ON events (tenant_id, event_ts DESC)`. Which query CANNOT efficiently seek the leading prefix of `idx_ev`?',
+            'You create the composite index below on a 50M-row table. Which `WHERE` clause CANNOT binary-seek the leading prefix of `idx_ev`?',
+          codeSnippet: `CREATE INDEX idx_ev ON events (tenant_id, event_ts DESC);`,
           options: [
             {
               id: 'a',
-              label: '`WHERE tenant_id = 9 AND event_ts >= \'2026-11-01\'`',
-              explanation: 'Incorrect: specifies both leading equality key and trailing range key cleanly.',
+              label: '`WHERE tenant_id = 9 AND event_ts >= \'2026-11-01\' AND event_ts < \'2026-11-08\'`',
+              explanation: 'Incorrect: leading equality key `tenant_id` plus half-open range on `event_ts` seeks the B-Tree cleanly.',
             },
             {
               id: 'b',
               label: '`WHERE tenant_id = 9 ORDER BY event_ts DESC LIMIT 20`',
-              explanation: 'Incorrect: matches the exact leftmost key and sorted descending leaf order.',
+              explanation: 'Incorrect: matches the exact leading prefix and descending leaf order without sorting.',
             },
             {
               id: 'c',
-              label: '`WHERE event_ts >= \'2026-11-01\'` (no `tenant_id` filter)',
+              label: '`WHERE event_ts >= \'2026-11-01\'` (filtering without `tenant_id`)',
               explanation:
-                'Correct! Skipping the leftmost column `tenant_id` prevents direct B-Tree seek.',
+                'Correct! Omitting the leftmost key `tenant_id` prevents B-Tree prefix seek across the sorted composite index.',
             },
             {
               id: 'd',
-              label: '`WHERE tenant_id = 9`',
-              explanation: 'Incorrect: single leading equality column satisfies the leftmost prefix.',
+              label: '`WHERE tenant_id = 9 AND status = \'PAID\'`',
+              explanation: 'Incorrect: the leftmost equality predicate `tenant_id = 9` still uses `idx_ev` before filtering `status`.',
             },
           ],
           correctOptionId: 'c',
@@ -900,60 +1098,126 @@ WHERE EXCLUDED.payload_version > t.payload_version;`,
           options: [
             {
               id: 'a',
-              label: 'Deterministic keys collide on replay, so `DO NOTHING` silently drops corrected payload updates with zero errors.',
-              explanation:
-                'Correct! Use monotonic `payload_version` or `source_lsn` inside `ON CONFLICT ... DO UPDATE ... WHERE EXCLUDED.payload_version > target.payload_version`.',
+              label: '`uuid5` derives random Version-4 entropy on each run, creating duplicate primary rows instead of updating.',
+              explanation: 'Incorrect: `uuid5` hashes inputs deterministically via SHA-1, which is why replays collide on `id`.',
             },
             {
               id: 'b',
-              label: '`uuid5` generates random UUIDs on every Python execution.',
-              explanation: 'Incorrect: uuid5 is SHA-1 deterministic, which is why the conflict triggers.',
+              label: 'PostgreSQL B-Tree unique indexes reject RFC-4122 `uuid5` values whenever `ON CONFLICT` targets `id`.',
+              explanation: 'Incorrect: PostgreSQL handles `uuid5` values identically to any other `UUID` column.',
             },
             {
               id: 'c',
-              label: 'PostgreSQL rejects `uuid5` in B-Tree unique constraints.',
-              explanation: 'Incorrect: uuid5 outputs standard RFC-4122 UUIDs.',
+              label: '`DO NOTHING` immediately aborts the enclosing transaction and rolls back earlier inserts in the same batch.',
+              explanation: 'Incorrect: `DO NOTHING` quietly skips conflicting rows with zero SQL errors.',
             },
             {
               id: 'd',
-              label: '`DO NOTHING` rolls back the entire transaction on conflict.',
-              explanation: 'Incorrect: DO NOTHING silently skips the conflicting row without error.',
+              label: 'Deterministic keys collide on replay, so `DO NOTHING` drops updated payloads silently.',
+              explanation:
+                'Correct! Guard upserts via `ON CONFLICT (id) DO UPDATE ... WHERE EXCLUDED.payload_version > target.payload_version`.',
+            },
+          ],
+          correctOptionId: 'd',
+        },
+        {
+          id: 'q-0-3-3',
+          question:
+            'Compare `SUM(delta_cents) OVER (PARTITION BY acct ORDER BY event_ts)` (default frame) vs adding `ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW` when two rows share the exact same `event_ts`. What differs?',
+          codeSnippet: `-- Row 1: acct=1, ts='2026-11-22T10:00:00Z', id='a', delta=500
+-- Row 2: acct=1, ts='2026-11-22T10:00:00Z', id='b', delta=200`,
+          options: [
+            {
+              id: 'a',
+              label: 'Default SQL windowing uses `ROWS`, whereas adding `ROWS BETWEEN` converts the query into a `GROUP BY` aggregate.',
+              explanation: 'Incorrect: default frame with `ORDER BY` is `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`, not `ROWS`.',
+            },
+            {
+              id: 'b',
+              label: 'Default `RANGE` merges equal timestamps (700/700), whereas `ROWS` with tie-breaker outputs 500 then 700.',
+              explanation:
+                'Correct! `RANGE` merges ties on `ORDER BY` keys; explicit `ORDER BY event_ts, id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW` gives deterministic step balances.',
+            },
+            {
+              id: 'c',
+              label: '`ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW` forces a PostgreSQL `Seq Scan` by disabling B-Tree indexes.',
+              explanation: 'Incorrect: window frame modes control peer inclusion, not index sargability.',
+            },
+            {
+              id: 'd',
+              label: 'Both frames throw a PostgreSQL runtime error whenever two rows within a partition share identical `event_ts`.',
+              explanation: 'Incorrect: SQL allows duplicate `ORDER BY` timestamps cleanly under both `RANGE` and `ROWS`.',
+            },
+          ],
+          correctOptionId: 'b',
+        },
+        {
+          id: 'q-0-3-4',
+          question:
+            'Under PostgreSQL MVCC, transaction `tx=105` holds a snapshot where `snap.xmax = 110` and `snap.xip = [104, 108]`. A heap tuple has `xmin = 104` (already committed after `snap` was taken) and `xmax = 0`. Is this tuple visible to `tx=105`?',
+          codeSnippet: `Snapshot (tx=105): snap.xmin = 104, snap.xmax = 110, snap.xip = [104, 108]
+Tuple header:      xmin = 104 (committed after snap start), xmax = 0`,
+          options: [
+            {
+              id: 'a',
+              label: 'No -- `xmin = 104` is listed in `snap.xip[]` as still active when the snapshot was acquired.',
+              explanation:
+                'Correct! `Visible(tuple, snap)` requires `xmin < snap.xmax` AND `xmin not in snap.xip[]`; concurrent tx 104 was uncommitted at snapshot time.',
+            },
+            {
+              id: 'b',
+              label: 'Yes -- any committed transaction with `xmin < snap.xmax` becomes visible to open snapshots immediately.',
+              explanation: 'Incorrect: ignoring `snap.xip[]` would cause dirty/non-repeatable reads of concurrent transactions.',
+            },
+            {
+              id: 'c',
+              label: 'Yes -- `xmax = 0` overrides `snap.xip[]` checks for newly inserted tuples during `Index Only Scan`.',
+              explanation: 'Incorrect: `xmax = 0` only means the row was not deleted; `xmin` visibility must still pass.',
+            },
+            {
+              id: 'd',
+              label: 'No -- `xmin = 104` is rejected solely because `104 >= snap.xmin` triggers a deadlock rollback.',
+              explanation: 'Incorrect: `snap.xmin` marks the oldest active xid in `xip`, not a visibility exclusion cutoff.',
             },
           ],
           correctOptionId: 'a',
         },
         {
-          id: 'q-0-3-3',
+          id: 'q-0-3-5',
           question:
-            'Why should you wrap `EXPLAIN (ANALYZE, BUFFERS) UPDATE ...` inside `BEGIN; ... ROLLBACK;`?',
+            'Why should engineers wrap `EXPLAIN (ANALYZE, BUFFERS) DELETE FROM events WHERE ...` inside `BEGIN; ... ROLLBACK;`?',
           options: [
             {
               id: 'a',
-              label: '`ANALYZE` actually executes the statement to time real buffers and row counts, so without `ROLLBACK` the write persists.',
-              explanation:
-                'Correct! Unlike plain `EXPLAIN`, `EXPLAIN ANALYZE` runs the full query plan against live data.',
+              label: 'PostgreSQL raises a syntax error unless every `EXPLAIN` statement executes inside an explicit transaction block.',
+              explanation: 'Incorrect: `EXPLAIN` runs standalone without explicit `BEGIN`; `ANALYZE` side effects require rollback.',
             },
             {
               id: 'b',
-              label: 'PostgreSQL throws a syntax error unless every `EXPLAIN` is inside a transaction.',
-              explanation: 'Incorrect: `EXPLAIN` works standalone; the transaction is needed to undo `ANALYZE` writes.',
+              label: '`BUFFERS` only prints `shared hit`/`shared read` counts after `ROLLBACK` flushes shared buffers.',
+              explanation: 'Incorrect: buffer telemetry prints immediately inside the plan output before commit or rollback.',
             },
             {
               id: 'c',
-              label: '`BUFFERS` only prints output after `ROLLBACK`.',
-              explanation: 'Incorrect: BUFFERS prints immediately as part of the plan output.',
+              label: '`ANALYZE` runs the write against live tables to measure real timing, so `ROLLBACK` undoes it.',
+              explanation:
+                'Correct! Plain `EXPLAIN` only estimates costs, whereas `EXPLAIN (ANALYZE, BUFFERS)` runs the query for real.',
             },
             {
               id: 'd',
-              label: '`ROLLBACK` forces PostgreSQL to switch from Seq Scan to Index Only Scan.',
-              explanation: 'Incorrect: transaction control does not alter the planner choice.',
+              label: 'Wrapping in `ROLLBACK` instructs the cost planner to prefer `Index Only Scan` over `Bitmap Index Scan`.',
+              explanation: 'Incorrect: transaction rollback does not change planner costing rules.',
             },
           ],
-          correctOptionId: 'a',
+          correctOptionId: 'c',
         },
       ],
-      unlocksFlashcardIds: ['fc-de-03', 'fc-de-10', 'fc-de-11'],
+      unlocksFlashcardIds: ['fc-de-03', 'fc-de-10', 'fc-de-11', 'fc-de-16', 'fc-de-17'],
       relatedDrillIds: ['de-uuid5-do-nothing-starvation', 'de-postgres-uuid-mock-drift'],
+      relatedExercisePath: 'exercises/sql-de',
+      relatedIncidentPaths: ['incidents/inc-02-sql-seqscan-scd2'],
+      relatedDsaKatas: ['asof_binary_search', 'merge_session_intervals'],
+      roleCoreTracks: ['data-engineer', 'mlops', 'applied-genai', 'platform-sre'],
       relatedLabTrack: 'de',
     },
     {
@@ -1172,92 +1436,163 @@ git switch -c fix/recovered-contract HEAD@{1}`,
         {
           id: 'q-0-4-1',
           question:
-            'You check out tag `v0.1.0`, make two commits, and run `git switch main`. `git log` on `main` does not show those two commits. How do you recover them?',
+            'Look at this terminal sequence. Why did `git log` on `main` suddenly stop showing the two commits you just authored?',
+          codeSnippet: `$ git checkout v0.1.0
+Note: switching to 'v0.1.0'. You are in 'detached HEAD' state.
+$ git commit -m "fix(cli): handle empty lines"
+$ git commit -m "test(cli): add empty line regression"
+$ git switch main
+$ git log -n 3 --oneline   # Neither commit appears!`,
           options: [
             {
               id: 'a',
-              label: 'Run `git reflog` to find the second detached commit SHA, then run `git switch -c feat/rescue <sha>`.',
-              explanation:
-                'Correct! `git reflog` logs every local `HEAD` update so detached commits remain reachable until garbage-collected.',
+              label: 'Tag checkouts disable `.git/objects/` compression, causing `git switch` to discard uncommitted Tree blobs automatically.',
+              explanation: 'Incorrect: Git wrote valid commit objects; `HEAD` simply moved back to `main` without moving any branch ref over them.',
             },
             {
               id: 'b',
-              label: 'Run `git clean -fdx` to restore orphaned files from `.git`.',
-              explanation: 'Incorrect: `git clean -fdx` permanently deletes untracked files on disk.',
+              label: '`git switch main` runs `git clean -fdx` when leaving a tag, wiping detached commits permanently off disk.',
+              explanation: 'Incorrect: `git switch` never invokes `git clean` and detached commits survive in `.git/objects/` and `git reflog`.',
             },
             {
               id: 'c',
-              label: 'Detached HEAD commits are deleted immediately when switching branches.',
-              explanation: 'Incorrect: objects stay in `.git/objects` until `git gc` expires unreferenced items weeks later.',
+              label: 'Commits made on tags attach directly to `.git/refs/tags/v0.1.0` rather than appearing inside `git log main`.',
+              explanation: 'Incorrect: tags stay immutable; detached commits moved `HEAD` directly without updating any tag or branch ref.',
             },
             {
               id: 'd',
-              label: 'Run `git add -p` on `main`.',
-              explanation: 'Incorrect: `git add -p` only stages working-tree edits.',
+              label: 'Detached HEAD has no branch ref; run `git reflog` and `git switch -c fix/rescue <sha>` to recover.',
+              explanation:
+                'Correct! `git reflog` logs every local `HEAD` movement for ~90 days so orphaned commits can be re-attached cleanly.',
             },
           ],
-          correctOptionId: 'a',
+          correctOptionId: 'd',
         },
         {
           id: 'q-0-4-2',
-          question: 'Which statement accurately describes a Git Commit object?',
+          question: 'Which statement accurately describes a Git Commit object inside `.git/objects/`?',
+          codeSnippet: `$ git cat-file -p HEAD
+tree 4b825dc642cb6eb9a060e54bf8d69288fbee4904
+parent 91a3d8c219c8e12b4f212d39ac0e08a7d6f12b11
+author Jeremie <jeremie@local> 1763900000 +0800
+committer Jeremie <jeremie@local> 1763900000 +0800
+
+feat(domain): enforce Decimal rounding scale`,
           options: [
             {
               id: 'a',
-              label: 'It stores only a line-by-line text diff against its parent commit.',
-              explanation: 'Incorrect: each commit references a complete root Tree snapshot (packfiles compute deltas separately).',
+              label: 'It stores solely a unified line-by-line diff patch relative to its parent commit SHA.',
+              explanation: 'Incorrect: every commit points to a complete immutable root Tree snapshot (packfiles compute deltas internally later).',
             },
             {
               id: 'b',
-              label: 'It stores a root Tree snapshot SHA, parent commit SHA(s), author/committer metadata, and commit message.',
+              label: 'It points to an immutable root Tree snapshot, parent commit SHA(s), metadata, and message.',
               explanation:
-                'Correct! Blobs hold content, Trees map directory entries, and Commits point to a full immutable Tree snapshot plus parent link(s).',
+                'Correct! Blobs store raw file bytes, Trees map filenames/modes, and Commits point to a full Tree snapshot plus parent pointers.',
             },
             {
               id: 'c',
-              label: 'It mutates its existing SHA hash whenever you add tags.',
-              explanation: 'Incorrect: commits are immutable; tags create separate tag refs/objects pointing to the commit SHA.',
+              label: 'It embeds `.git/index` staging markers and local `.git/logs/HEAD` reflog lines inside the commit payload.',
+              explanation: 'Incorrect: the staging index and reflog are strictly local workspace state and are never stored inside commit objects.',
             },
             {
               id: 'd',
-              label: 'It embeds `.git/index` and `.git/logs` inside every snapshot.',
-              explanation: 'Incorrect: staging index and reflogs are strictly local workspace state, not committed objects.',
+              label: 'It mutates its own SHA-1/SHA-256 commit hash whenever an annotated tag is later created pointing to it.',
+              explanation: 'Incorrect: commits are immutable; annotated tags create a separate tag object pointing to the unchanging commit SHA.',
             },
           ],
           correctOptionId: 'b',
         },
         {
           id: 'q-0-4-3',
-          question:
-            'Which workflow best isolates two unrelated fixes edited in the same file before opening a PR?',
+          question: 'Which staging workflow isolates two unrelated fixes edited in the same Python module before committing?',
           options: [
             {
               id: 'a',
-              label: '`git add .` followed by `git commit -m "fixes"`',
-              explanation: 'Incorrect: mixes unrelated edits and violates Conventional Commits.',
+              label: 'Run `git add .` followed by `git commit -m "wip fixes"` so both patches stay grouped cleanly.',
+              explanation: 'Incorrect: staging the entire file mixes unrelated edits and breaks Conventional Commit atomicity.',
             },
             {
               id: 'b',
-              label: 'Stage hunks selectively with `git add -p`, inspect with `git diff --staged`, and commit each fix separately with Conventional Commit subjects.',
-              explanation:
-                'Correct! Hunk staging keeps every commit atomic, bisectable, and individually revertible.',
+              label: 'Switch into Detached HEAD for the second bug fix so `main` avoids receiving mixed hunks.',
+              explanation: 'Incorrect: Detached HEAD does not split working-tree hunks and orphans commits from branch refs.',
             },
             {
               id: 'c',
-              label: 'Commit in Detached HEAD so branches stay clean.',
-              explanation: 'Incorrect: detached commits do not advance any branch.',
+              label: 'Stage hunks via `git add -p`, verify `git diff --staged`, and commit each fix separately.',
+              explanation:
+                'Correct! Hunk staging (`y`, `n`, `s`) keeps every Conventional Commit atomic, reviewable, and safely bisectable.',
             },
             {
               id: 'd',
-              label: 'Edit `.git/objects/` directly.',
-              explanation: 'Incorrect: `.git/objects/` files are immutable zlib-compressed objects.',
+              label: 'Edit zlib blobs inside `.git/objects/` manually before calling `git rev-parse HEAD` to rebuild trees.',
+              explanation: 'Incorrect: `.git/objects/` entries are immutable content-addressed blobs and must never be edited by hand.',
             },
           ],
-          correctOptionId: 'b',
+          correctOptionId: 'c',
+        },
+        {
+          id: 'q-0-4-4',
+          question:
+            'Why does creating 20 branches in a 500 MB repository via `git switch -c feat/experiment` cost almost zero disk space and execute instantaneously?',
+          options: [
+            {
+              id: 'a',
+              label: 'A Git branch under `.git/refs/heads/` is just a 41-byte file holding a commit SHA, copying zero workspace files.',
+              explanation:
+                'Correct! Branches are tiny mutable pointers over the shared immutable object graph in `.git/objects/`.',
+            },
+            {
+              id: 'b',
+              label: 'Git leaves new branches empty until `git push` allocates remote Tree objects on GitHub.',
+              explanation: 'Incorrect: local branches immediately point to the current commit SHA locally without remote round-trips.',
+            },
+            {
+              id: 'c',
+              label: 'Git deduplicates branches by replacing working-tree directories with read-only OS hardlinks inside `.git/index`.',
+              explanation: 'Incorrect: `.git/index` is a single staging snapshot; creating a branch writes only the 41-byte ref pointer.',
+            },
+            {
+              id: 'd',
+              label: 'Branch creation triggers an automatic `git gc` packfile rewrite across all Blob objects on disk.',
+              explanation: 'Incorrect: creating a branch touches zero packfiles or Blob objects.',
+            },
+          ],
+          correctOptionId: 'a',
+        },
+        {
+          id: 'q-0-4-5',
+          question:
+            'What happens to descendant commits if you amend (`git commit --amend`) an older ancestor commit on a branch?',
+          options: [
+            {
+              id: 'a',
+              label: 'Only the amended commit message updates while all commit SHAs downstream stay unchanged in `.git/objects/`.',
+              explanation: 'Incorrect: commit hashes incorporate parent SHA, tree SHA, timestamps, and message.',
+            },
+            {
+              id: 'b',
+              label: 'Git overwrites the original commit blob in place while keeping identical parent pointers across teammates.',
+              explanation: 'Incorrect: Git objects are immutable; rewriting history constructs brand-new commit SHAs.',
+            },
+            {
+              id: 'c',
+              label: 'Branches sharing that ancestor automatically fast-forward across remotes without needing push operations.',
+              explanation: 'Incorrect: local history rewrites diverge from remote branches until explicitly updated.',
+            },
+            {
+              id: 'd',
+              label: 'Its content-addressable SHA changes and every descendant commit gets a brand-new SHA downstream in the DAG.',
+              explanation:
+                'Correct! Because every commit hash commits over its parent SHA, rewriting an ancestor changes all descendant SHAs.',
+            },
+          ],
+          correctOptionId: 'd',
         },
       ],
       unlocksFlashcardIds: ['fc-git-01', 'fc-git-02', 'fc-git-03'],
       relatedDrillIds: ['git-force-push-recovery'],
+      roleCoreTracks: ['data-engineer', 'mlops', 'applied-genai', 'platform-sre'],
       relatedLabTrack: 'git-cloud',
     },
     {
@@ -1477,45 +1812,60 @@ git push --force-with-lease origin feat/payments`,
         {
           id: 'q-0-5-1',
           question:
-            'During `git bisect run ./check.sh`, you hit an intermediate commit that fails to compile for an unrelated reason. Which exit code tells `git bisect` to skip that commit without marking it good or bad?',
+            'Look at this `git bisect run` check wrapper. When an intermediate commit fails to import due to an unrelated syntax error, which exit code tells `git bisect` to skip that commit without marking it good or bad?',
+          codeSnippet: `#!/usr/bin/env bash
+set -u
+python3 -m py_compile src/validator.py || exit ???
+uv run pytest -q tests/test_money.py`,
           options: [
-            { id: 'a', label: '0', explanation: 'Incorrect: 0 marks the commit GOOD.' },
-            { id: 'b', label: '1', explanation: 'Incorrect: 1 marks the commit BAD.' },
+            {
+              id: 'a',
+              label: '`exit 0` so Git advances the midpoint toward `HEAD` cleanly.',
+              explanation: 'Incorrect: exit code `0` tells `git bisect` the commit is GOOD, misclassifying broken states.',
+            },
+            {
+              id: 'b',
+              label: '`exit 1` so Git inspects earlier ancestors before the syntax error.',
+              explanation: 'Incorrect: exit code `1` marks the commit BAD, blaming the wrong commit as the regression.',
+            },
             {
               id: 'c',
-              label: '125',
+              label: '`exit 125` so Git skips that untestable commit and picks an adjacent revision.',
               explanation:
-                'Correct! Exit code 125 instructs `git bisect` to skip an untestable commit cleanly.',
+                'Correct! Exit `125` is reserved in `git bisect run` for untestable commits; `0` = good, `1..127 (!=125)` = bad.',
             },
-            { id: 'd', label: '137', explanation: 'Incorrect: 137 (>127) aborts the entire bisect session.' },
+            {
+              id: 'd',
+              label: '`exit 137` so Git aborts only the current midpoint and continues searching.',
+              explanation: 'Incorrect: exit codes `>127` (like `137`) abort the entire `git bisect run` session immediately.',
+            },
           ],
           correctOptionId: 'c',
         },
         {
           id: 'q-0-5-2',
-          question:
-            'Why is `git push --force-with-lease` strictly safer than `git push --force` on a rebased feature branch?',
+          question: 'Why is `git push --force-with-lease` strictly safer than `git push --force` on a rebased feature branch?',
           options: [
             {
               id: 'a',
-              label: 'It checks that the remote branch tip still matches your local `origin/<branch>` tracking ref before overwriting, aborting if unseen commits exist.',
+              label: 'It verifies remote tip matches your local `origin/<branch>` ref first, aborting if unseen commits exist.',
               explanation:
-                'Correct! It protects against silently wiping commits pushed by another collaborator or CI bot since your last fetch.',
+                'Correct! `--force-with-lease` prevents overwriting a teammate or CI commit pushed since your last `git fetch`.',
             },
             {
               id: 'b',
-              label: 'It merges remote commits automatically without creating new SHAs.',
-              explanation: 'Incorrect: `--force-with-lease` still performs a force update if the lease check passes.',
+              label: 'It merges unseen remote commits into your feature branch automatically without generating new commit SHAs.',
+              explanation: 'Incorrect: `--force-with-lease` still performs a force update when the lease matches; it aborts if divergent.',
             },
             {
               id: 'c',
-              label: 'It bypasses GitHub branch protection on `main`.',
-              explanation: 'Incorrect: never force-push shared `main`.',
+              label: 'It creates an annotated SemVer tag automatically on `main` whenever `git rebase -i` squashes WIP commits.',
+              explanation: 'Incorrect: tags are never created by `--force-with-lease`, and you should never force-push shared `main`.',
             },
             {
               id: 'd',
-              label: 'It strips `.env` secrets automatically during push.',
-              explanation: 'Incorrect: secret hygiene must happen before committing.',
+              label: 'It strips ignored `.env` credentials from historical Tree objects on the fly during remote upload.',
+              explanation: 'Incorrect: Git push transfers committed blobs verbatim; secret hygiene must happen prior to commit.',
             },
           ],
           correctOptionId: 'a',
@@ -1523,36 +1873,492 @@ git push --force-with-lease origin feat/payments`,
         {
           id: 'q-0-5-3',
           question:
-            'You accidentally committed `.env` containing an API key three commits ago, then ran `git rm .env` and committed again. Why does `git_audit.py` or a security scanner still flag danger?',
+            'Look at this interactive rebase plan. How do you collapse `fix typo` into `feat(core): parse decimal amounts` while discarding its redundant message?',
+          codeSnippet: `pick 3a11f02 feat(core): parse decimal amounts
+???? 8c91d44 wip: fix decimal typo`,
           options: [
             {
               id: 'a',
-              label: '`.env` remains permanently stored inside the earlier commit\'s Tree/Blob objects in Git history unless scrubbed and the credential is rotated.',
-              explanation:
-                'Correct! `git rm` only removes the file from future snapshots; Git history still holds the secret blob.',
+              label: 'Replace `????` with `drop` so the typo fix diff is removed cleanly from `feat(core)`.',
+              explanation: 'Incorrect: `drop` throws away the commit changes completely, reintroducing the typo bug.',
             },
             {
               id: 'b',
-              label: '`git rm` deletes `.gitignore` automatically.',
-              explanation: 'Incorrect: `.gitignore` stays untouched.',
+              label: 'Replace `????` with `reword` so both commits stay separate with formatted Conventional Commit subjects.',
+              explanation: 'Incorrect: `reword` keeps two separate commits instead of collapsing the WIP fix into its parent.',
             },
             {
               id: 'c',
-              label: 'Git encrypts `.env` only after tagging.',
-              explanation: 'Incorrect: Git never encrypts blobs by filename.',
+              label: 'Replace `????` with `edit` and run `git clean -fdx` while paused inside Detached HEAD.',
+              explanation: 'Incorrect: `git clean -fdx` deletes untracked local files and does not fold commits together.',
             },
             {
               id: 'd',
-              label: '`.env.example` also triggers secret failure.',
-              explanation: 'Incorrect: `.env.example` with non-secret placeholders is explicitly safe.',
+              label: 'Replace `????` with `fixup` (`f`), folding changes into `3a11f02` while keeping only the first message.',
+              explanation:
+                'Correct! `fixup` merges the diff into the previous commit and discards the noisy WIP commit message.',
+            },
+          ],
+          correctOptionId: 'd',
+        },
+        {
+          id: 'q-0-5-4',
+          question:
+            'You accidentally committed `.env` containing an API key three commits ago, then ran `git rm .env && git commit -m "chore: remove env"`. Why do secret scanners still flag a leak?',
+          options: [
+            {
+              id: 'a',
+              label: '`git rm .env` appends the secret value into `.gitignore` comments automatically during staging.',
+              explanation: 'Incorrect: `git rm` updates only the index and working tree without modifying `.gitignore`.',
+            },
+            {
+              id: 'b',
+              label: 'The secret Blob stays inside ancestor commit Trees unless you rotate the key and scrub history.',
+              explanation:
+                'Correct! Every historical Git snapshot remains immutable; rotate exposed credentials immediately and scrub with `git filter-repo` if unpushed.',
+            },
+            {
+              id: 'c',
+              label: 'Adding `.env.example` with dummy placeholder keys causes `git_audit.py` to treat `.env` as unencrypted.',
+              explanation: 'Incorrect: `.env.example` with non-secret placeholders is encouraged and never leaks real secrets.',
+            },
+            {
+              id: 'd',
+              label: 'Git retains deleted `.env` secrets inside `.git/refs/tags/` even when zero tags exist.',
+              explanation: 'Incorrect: the secret persists inside the ancestor Commit/Tree/Blob DAG in `.git/objects/`.',
+            },
+          ],
+          correctOptionId: 'b',
+        },
+        {
+          id: 'q-0-5-5',
+          question:
+            'You are mid-feature with uncommitted changes and need to test an urgent hotfix on `main` without tangling `git stash` patches. Which command gives a clean isolated checkout?',
+          options: [
+            {
+              id: 'a',
+              label: 'Run `git commit -am "wip"` followed by `git rebase --onto main HEAD~1` in the same folder.',
+              explanation: 'Incorrect: rebasing mid-feature moves your branch tip and mixes workspace state in one directory.',
+            },
+            {
+              id: 'b',
+              label: 'Run `git checkout --detach main` over your dirty working tree so uncommitted files carry across cleanly.',
+              explanation: 'Incorrect: carrying dirty feature edits onto Detached `main` risks conflicts and polluting the hotfix.',
+            },
+            {
+              id: 'c',
+              label: 'Run `git worktree add ../repo-hotfix -b fix/urgent main`, share `.git`, and remove it afterward.',
+              explanation:
+                'Correct! `git worktree` creates an independent directory for `fix/urgent` sharing one local `.git` store.',
+            },
+            {
+              id: 'd',
+              label: 'Copy `.git/index` manually into a sibling directory and run `git bisect reset` inside both checkouts.',
+              explanation: 'Incorrect: copying `.git/index` manually corrupts working-tree assumptions; `git worktree` manages linked checkouts natively.',
+            },
+          ],
+          correctOptionId: 'c',
+        },
+      ],
+      unlocksFlashcardIds: ['fc-git-04', 'fc-git-05', 'fc-git-06'],
+      relatedDrillIds: ['git-force-push-recovery'],
+      roleCoreTracks: ['data-engineer', 'mlops', 'applied-genai', 'platform-sre'],
+      relatedLabTrack: 'git-cloud',
+    },
+    {
+      id: 'ch-0-6',
+      actId: 'act-0',
+      number: '0.6',
+      title: 'Testing Discipline, HTTP/REST & Auth (OAuth2/JWT) and Live Linux Diagnostics',
+      subtitle: 'pytest fixtures/Hypothesis/Testcontainers fidelity, HTTP timeouts/idempotency/JWT JWKS & strace/ss/lsof/tcpdump/Bash safety',
+      estimatedMinutes: 35,
+      professions: ['foundations', 'systems', 'de'],
+      painFirst: {
+        headline: 'SQLite Mocks Hide Postgres Failures, Retries Double-Bill Without Idempotency-Key & Unquoted Bash Wipes Data',
+        scenario:
+          'A team passes 100% of unit tests mocking Postgres with SQLite dicts, only to crash in prod on `UUID`/`NUMERIC` drift (`de-postgres-uuid-mock-drift`). Meanwhile their HTTP client omits timeouts and `Idempotency-Key` (double-charging on retry), their auth verifier skips checking JWT `alg` against an allowlist (`alg: "none"`), and a cleanup Bash script missing `set -euo pipefail` expands an empty `$TARGET_DIR` inside `rm -rf`.',
+        failureCost:
+          'Duplicate customer billing on transient network retries, trivial authentication bypasses, silent test blind spots, and stalled production sockets with zero live diagnostic visibility.',
+      },
+      sections: [
+        {
+          heading: '1. Testing Discipline: pytest Fixtures, Property Tests (Hypothesis) & Testcontainers Fidelity',
+          paragraphs: [
+            'Good tests do not just assert happy-path dictionary returns--they isolate edge cases fast and match real driver semantics. Use `@pytest.fixture` with `tmp_path` / `monkeypatch` for clean per-test isolation and `@pytest.mark.parametrize` to cover negative amounts, null keys, Unicode, and rounding boundaries concisely without copy-pasting test functions.',
+            'For invariants that must hold across all inputs (like round-trip serialization, decimal quantization, or consistent hashing balance), **Hypothesis** property-based testing generates hundreds of adversarial edge cases (`Decimal("0.00")`, empty strings, surrogate boundaries) automatically. Finally, never trust SQLite/dict mocks for SQL dialect, `uuid.UUID`, `ON CONFLICT`, or constraint fidelity: run adapter integration tests against real PostgreSQL/Redpanda containers via **Testcontainers** (or Docker Compose) cleanly.',
+          ],
+          bullets: [
+            'Keep unit tests in milliseconds via Hexagonal Protocol in-memory fakes that return exact `uuid.UUID` and `Decimal` types.',
+            'Add a targeted Testcontainers suite for SQL migrations, `EXPLAIN` plans, and `ON CONFLICT` upserts.',
+          ],
+          takeaway:
+            'Pair parameterized pytest + Hypothesis property tests in pure domain cores with Testcontainers adapter tests against real Postgres.',
+        },
+        {
+          heading: '2. HTTP/REST Timeouts, Retries with Idempotency-Key & OAuth2 / JWT JWKS Verification',
+          paragraphs: [
+            'Every outbound HTTP client (`httpx.Client` / `requests`) MUST declare explicit connect and read timeouts (`httpx.Timeout(connect=2.0, read=10.0, write=5.0, pool=2.0)`)--defaulting to infinite timeouts wedges worker pools when upstream servers hang silently. When retrying `POST`/`PUT` mutations on `429`/`502`/`503`/`504` (never retry `400`/`401`/`403`/`422`!), generate ONE deterministic `Idempotency-Key` per logical operation so server retries return the cached result instead of double-billing.',
+            'For OAuth2 / OIDC authentication, APIs verify bearer **JWT** tokens (`header.payload.signature`) fetched against the identity provider **JWKS** public keys. Always enforce an explicit `algorithms=["RS256"]` (or `["EdDSA"]`) allowlist, verify `exp`, `nbf`, `iss`, and `aud` claims strictly, and NEVER trust the token\'s unverified `alg` header (`alg: "none"` or RS256-to-HS256 key-confusion attacks).',
+          ],
+          bullets: [
+            'Pass `Idempotency-Key` outside retry loops so every retry attempt shares the exact same key.',
+            'Separate `401 Unauthorized` (missing/expired/invalid token) from `403 Forbidden` (valid identity lacking required scope/role).',
+          ],
+          takeaway:
+            'Bound every HTTP call with explicit timeouts + `Idempotency-Key` on retries, and verify JWTs strictly against pinned JWKS keys and an explicit `algorithms` allowlist.',
+        },
+        {
+          heading: '3. Live Linux Diagnostics (`ss`, `lsof`, `strace`, `tcpdump`, `jq`) & Safe Bash',
+          paragraphs: [
+            'When containers stall or refuse connections in staging, reach straight for kernel/socket diagnostics rather than guessing: `ss -tulpn` inspects listening TCP/UDP sockets and owning PIDs; `lsof -i :5432` or `lsof -p <pid>` reveals open files, leaked sockets, and deleted-but-unclosed disk hogs; `strace -f -e trace=network,file -p <pid>` traces exact failing syscalls (`ECONNREFUSED`, `ENOENT`, `EACCES`); `tcpdump -ni any port 5432` verifies raw packet flow; and `jq` parses structured JSON logs cleanly.',
+            'When writing operational Bash wrappers, ALWAYS start with `set -euo pipefail`, set `IFS=$\'\\n\\t\'`, double-quote every expansion (`"\${var}"`, especially `rm -rf "\${DIR:?}/sub"`), and clean temp files via `trap cleanup EXIT`. Remember without `pipefail`, `cmd_that_fails | tee log` exits `0` and hides CI/ETL failures!',
+          ],
+          bullets: [
+            '`ss -tan state time-wait` / `established` diagnoses port exhaustion or upstream keep-alive leaks immediately.',
+            '`set -euo pipefail`: `-e` exits on error, `-u` fails on unset variables, `-o pipefail` propagates failures across pipes.',
+          ],
+          takeaway:
+            'Diagnose stalled sockets and failing syscalls with `ss`, `lsof`, `strace`, `tcpdump`, and `jq`, and harden Bash scripts with `set -euo pipefail` + quoted expansions.',
+        },
+      ],
+      visuals: [
+        {
+          kind: 'animated-flow',
+          id: 'flow-ch-0-6-http-auth-diag',
+          title: 'Hardened HTTP/REST Request, JWT JWKS Auth & Linux Socket Diagnostic Path',
+          subtitle: 'Trace bounded HTTP retries with Idempotency-Key, strict JWT/JWKS validation, and ss/lsof/strace debugging.',
+          nodes: [
+            {
+              id: 'n-client',
+              label: 'Bounded HTTP Client',
+              sublabel: 'Timeout + Idempotency-Key',
+              lane: 0,
+              badge: 'Client',
+              accent: 'blue',
+              detail:
+                'Sets explicit connect/read timeouts and attaches a stable Idempotency-Key across jittered retries on 429/5xx.',
+            },
+            {
+              id: 'n-jwks',
+              label: 'OAuth2 JWKS Gate',
+              sublabel: 'alg=["RS256"] + aud/iss/exp',
+              lane: 0,
+              badge: 'AuthN/AuthZ',
+              accent: 'purple',
+              detail:
+                'Verifies asymmetric RS256/EdDSA signature against cached JWKS public keys; rejects alg="none" or HS256 confusion attacks.',
+            },
+            {
+              id: 'n-api',
+              label: 'Idempotent API + DB',
+              sublabel: 'Dedup key + Testcontainers',
+              lane: 0,
+              badge: 'Service',
+              accent: 'green',
+              detail:
+                'Stores idempotency outcome atomically in Postgres; adapter verified via Testcontainers + pytest/Hypothesis.',
+            },
+            {
+              id: 'n-diag',
+              label: 'Live Linux Triage',
+              sublabel: 'ss / lsof / strace / tcpdump',
+              lane: 2,
+              badge: 'Diagnostics',
+              accent: 'orange',
+              detail:
+                'Inspects bound sockets (`ss -tulpn`), leaked FDs (`lsof`), failing syscalls (`strace`), and JSON logs (`jq`).',
+            },
+            {
+              id: 'n-bash',
+              label: 'Safe Bash Ops Wrapper',
+              sublabel: 'set -euo pipefail + trap',
+              lane: 1,
+              badge: 'Shell Guard',
+              accent: 'yellow',
+              detail:
+                'Prevents silent pipe failures and empty-variable expansion disasters inside CI/cron wrappers.',
+            },
+          ],
+          edges: [
+            { from: 'n-client', to: 'n-jwks', label: '1. Bearer JWT + Timeout', animated: true },
+            { from: 'n-jwks', to: 'n-api', label: '2. Verified Claims + Key', animated: true },
+            { from: 'n-api', to: 'n-client', label: '3. Cached Idempotent Resp', animated: true },
+            { from: 'n-client', to: 'n-diag', label: '4a. Timeout / RST Triage', dashed: true },
+            { from: 'n-bash', to: 'n-client', label: '4b. Hardened Cron Invoke', animated: true },
+            { from: 'n-bash', to: 'n-diag', label: '4c. Pipe Fail Caught', dashed: true },
+          ],
+          steps: [
+            {
+              title: 'Step 1: Timeout-Bounded Request + Idempotency-Key',
+              activeNodeIds: ['n-client', 'n-jwks'],
+              activeEdgeIndices: [0],
+              caption:
+                'Outbound HTTP sets explicit connect/read limits and stamps one stable `Idempotency-Key` before any retry loop.',
+            },
+            {
+              title: 'Step 2: Strict JWKS Signature & Claims Gate',
+              activeNodeIds: ['n-jwks', 'n-api'],
+              activeEdgeIndices: [1],
+              caption:
+                'Server enforces an explicit `algorithms=["RS256"]` allowlist plus `iss`, `aud`, and `exp` checks before touching state.',
+            },
+            {
+              title: 'Step 3: Safe Retry Deduplication & Adapter Fidelity',
+              activeNodeIds: ['n-api', 'n-client'],
+              activeEdgeIndices: [2],
+              caption:
+                'Network timeouts retrying the same `Idempotency-Key` return the recorded outcome without duplicating ledger rows.',
+            },
+            {
+              title: 'Step 4: Live Triage (`ss`, `lsof`, `strace`, `tcpdump`) & Safe Bash',
+              activeNodeIds: ['n-diag', 'n-bash'],
+              activeEdgeIndices: [3, 4, 5],
+              caption:
+                'When links stall, inspect live sockets/syscalls and wrap automation in `set -euo pipefail` so failures surface immediately.',
+            },
+          ],
+        },
+      ],
+      codeComparisons: [
+        {
+          title: 'Unbounded HTTP + Vulnerable JWT Verify vs Timeouts, Idempotency & Strict JWKS',
+          language: 'python',
+          badLabel: 'Infinite Timeout + Duplicate Retry + Unsafe JWT Decode',
+          badCode: `import jwt, requests
+
+# 1. Hangs worker forever if upstream drops packets; retries create duplicate charges!
+resp = requests.post("https://pay.internal/charges", json={"order_id": "o_9", "cents": 500})
+
+# 2. Accepts alg="none" or trusts unverified header algorithm!
+claims = jwt.decode(token, options={"verify_signature": False})`,
+          goodLabel: 'Bounded httpx Timeout + Idempotency-Key + Strict RS256 JWKS',
+          goodCode: `import httpx, jwt
+
+TIMEOUT = httpx.Timeout(connect=2.0, read=5.0, write=5.0, pool=2.0)
+
+def charge_idempotent(client: httpx.Client, order_id: str, cents: int) -> dict:
+    # Same Idempotency-Key across transient 502/503/429 retries prevents double charge
+    resp = client.post(
+        "https://pay.internal/charges",
+        headers={"Idempotency-Key": f"charge:{order_id}:v1"},
+        json={"order_id": order_id, "cents": cents},
+        timeout=TIMEOUT,
+    )
+    resp.raise_for_status()
+    return resp.json()
+
+def verify_bearer(token: str, jwks_client: jwt.PyJWKClient) -> dict:
+    signing_key = jwks_client.get_signing_key_from_jwt(token)
+    return jwt.decode(
+        token,
+        signing_key.key,
+        algorithms=["RS256"],           # Explicit allowlist blocks alg="none" & HS256 swap!
+        audience="beelzebub-api",
+        issuer="https://auth.internal",
+    )`,
+          explanation:
+            'Explicit `httpx.Timeout` bounds stalled sockets, a deterministic `Idempotency-Key` makes transient retries safe, and pinning `algorithms=["RS256"]` with `audience` + `issuer` shuts down JWT algorithm-confusion bypasses.',
+        },
+        {
+          title: 'Fragile Bash Script vs `set -euo pipefail` + Live Socket Diagnostics',
+          language: 'bash',
+          badLabel: 'Swallowed Pipe Failures + Unquoted Empty Variable Hazard',
+          badCode: `#!/usr/bin/env bash
+# Missing set -euo pipefail!
+python3 export.py | tee export.log     # Exit code 0 even if export.py crashed!
+rm -rf $BUILD_DIR/tmp                  # If BUILD_DIR unset -> rm -rf /tmp !!`,
+          goodLabel: 'Strict Bash Safety + Live Kernel/Network Diagnostics',
+          goodCode: `#!/usr/bin/env bash
+set -euo pipefail
+IFS=$'\\n\\t'
+trap 'echo "failed near line $LINENO" >&2' ERR
+
+: "\${BUILD_DIR:?BUILD_DIR must be set}"
+python3 export.py | jq -c '.event' > "\${BUILD_DIR}/events.jsonl"
+rm -rf "\${BUILD_DIR}/tmp"
+
+# Live Linux troubleshooting commands (never guess blindly):
+# ss -tulpn | grep 5432               # Check listening sockets & owning PIDs
+# lsof -nP -iTCP:5432                 # Active client connections to Postgres
+# strace -f -e trace=connect,openat -p <pid>   # Exact failing syscall + errno
+# sudo tcpdump -ni any port 5432 -c 20         # Confirm packets leave/arrive`,
+          explanation:
+            '`set -euo pipefail` turns silent unset variables and broken pipes into immediate non-zero exits, while `ss`, `lsof`, `strace`, `tcpdump`, and `jq` pinpoint network/FD failures directly from the OS.',
+        },
+      ],
+      internalsCallouts: [
+        {
+          title: 'JWT Algorithm-Confusion Attacks & Bash `pipefail` Mechanics',
+          summary:
+            'Why verifying JWT signatures without an explicit algorithm allowlist enables forged admin tokens, and why Bash pipelines lie by default.',
+          formula: 'JWT = base64url(header).base64url(claims).sig   |   Bash default pipeline exit = exit_of_LAST_cmd',
+          deepDive: [
+            'If a server reads `header.alg` straight from an untrusted token, an attacker can either set `"alg": "none"` (empty signature) or grab the server\'s public RSA cert and sign an `"alg": "HS256"` HMAC using the public key bytes as the symmetric secret!',
+            'Pinning `algorithms=["RS256"]` (plus `iss`, `aud`, `exp`) inside `jwt.decode` blocks both attacks completely.',
+            'In plain Bash without `set -o pipefail`, `failing_etl | gzip > out.gz` returns `0` (from `gzip`), tricking cron/CI into marking a broken run green.',
+          ],
+        },
+      ],
+      quiz: [
+        {
+          id: 'q-0-6-1',
+          question:
+            'Inspect this PyJWT authentication check. Why does an attacker with only the server public RSA certificate manage to forge an admin token?',
+          codeSnippet: `pub_pem = load_public_key_pem()
+unverified_hdr = jwt.get_unverified_header(token)
+claims = jwt.decode(token, pub_pem, algorithms=[unverified_hdr["alg"]])`,
+          options: [
+            {
+              id: 'a',
+              label: 'Trusting header `alg` permits HS256 key-confusion tokens signed with the public PEM.',
+              explanation:
+                'Correct! Never pass `unverified_hdr["alg"]` to `jwt.decode`; pin an explicit server-controlled allowlist like `algorithms=["RS256"]`.',
+            },
+            {
+              id: 'b',
+              label: 'PyJWT disables expiration (`exp`) timestamp checks whenever `load_public_key_pem()` returns raw PEM bytes.',
+              explanation: 'Incorrect: `exp` remains verified by default; trusting the attacker-controlled `alg` header causes the bypass.',
+            },
+            {
+              id: 'c',
+              label: 'Base64url decoding strips signature bytes unless `verify_aud=False` is configured alongside `RS256`.',
+              explanation: 'Incorrect: base64url preserves full signature bytes; audience verification is an independent claims check.',
+            },
+            {
+              id: 'd',
+              label: '`jwt.get_unverified_header` caches decoded claims globally across threads, leaking prior user sessions.',
+              explanation: 'Incorrect: `get_unverified_header` parses only the header JSON without global state caching.',
+            },
+          ],
+          correctOptionId: 'a',
+        },
+        {
+          id: 'q-0-6-2',
+          question:
+            'Why did a CI/cron step running `python3 pipeline.py | tee run.log` report exit status `0` (green) even though `pipeline.py` raised an unhandled exception and exited with `1`?',
+          codeSnippet: `#!/usr/bin/env bash
+python3 pipeline.py | tee run.log
+echo "Finished with status $?"`,
+          options: [
+            {
+              id: 'a',
+              label: 'Python suppresses exit code `1` whenever standard output connects to an interactive Linux TTY.',
+              explanation: 'Incorrect: Python exits `1` on unhandled exceptions; the shell pipeline masked it.',
+            },
+            {
+              id: 'b',
+              label: 'The `tee` command converts stderr exception traces into exit status `0` unless invoked as `tee -a`.',
+              explanation: 'Incorrect: `tee` exits `0` because writing stdin succeeded regardless of `-a`; `pipefail` is required.',
+            },
+            {
+              id: 'c',
+              label: 'Adding `#!/usr/bin/env bash` automatically turns on POSIX `errexit` only for the rightmost pipe stage.',
+              explanation: 'Incorrect: the shebang enables neither `-e` nor `-o pipefail`.',
+            },
+            {
+              id: 'd',
+              label: 'Without `set -o pipefail`, a pipe returns the last stage exit code (`tee` = `0`), masking upstream errors.',
+              explanation:
+                'Correct! Always start operational scripts with `set -euo pipefail` so any failing command in a pipe propagates non-zero.',
+            },
+          ],
+          correctOptionId: 'd',
+        },
+        {
+          id: 'q-0-6-3',
+          question:
+            'Your Python payment worker retries a `POST /charges` request twice after `httpx.ReadTimeout` occurs on a slow server response. Which practice prevents double-charging the customer?',
+          options: [
+            {
+              id: 'a',
+              label: 'Remove `timeout=` on `httpx.post` so the socket blocks indefinitely until the server writes a response.',
+              explanation: 'Incorrect: infinite timeouts freeze worker threads permanently on dead TCP connections.',
+            },
+            {
+              id: 'b',
+              label: 'Pass one stable `Idempotency-Key` across retries on transient `5xx`/`429`/timeouts.',
+              explanation:
+                'Correct! Keeping the same `Idempotency-Key` across retries lets the server replay the first recorded charge instead of billing twice.',
+            },
+            {
+              id: 'c',
+              label: 'Generate a fresh random `uuid4()` `Idempotency-Key` inside each retry attempt so load balancers route cleanly.',
+              explanation: 'Incorrect: regenerating a new key per attempt defeats deduplication and causes duplicate charges.',
+            },
+            {
+              id: 'd',
+              label: 'Also retry HTTP `400 Bad Request` and `422 Unprocessable Entity` responses with exponential backoff + jitter.',
+              explanation: 'Incorrect: `4xx` client validation errors (aside from `429`/`408`) are deterministic failures and must never retry.',
+            },
+          ],
+          correctOptionId: 'b',
+        },
+        {
+          id: 'q-0-6-4',
+          question:
+            'Why do production Python teams supplement SQLite unit mocks with Testcontainers PostgreSQL adapter tests and Hypothesis property tests?',
+          options: [
+            {
+              id: 'a',
+              label: 'Hypothesis automatically compiles Pydantic v2 validators into native Rust PyO3 binaries during `pytest`.',
+              explanation: 'Incorrect: Hypothesis generates randomized test inputs to verify domain invariants, without compiling Rust.',
+            },
+            {
+              id: 'b',
+              label: 'Testcontainers speeds up pure unit tests by running SQLite inside an isolated Linux cgroup container.',
+              explanation: 'Incorrect: Testcontainers spins up real Postgres/Redpanda engines to catch dialect and driver fidelity bugs.',
+            },
+            {
+              id: 'c',
+              label: 'SQLite masks Postgres driver/dialect bugs, while Hypothesis explores adversarial edge inputs automatically.',
+              explanation:
+                'Correct! Real driver containers close mock drift gaps while Hypothesis uncovers boundary inputs like `Decimal` precision edges.',
+            },
+            {
+              id: 'd',
+              label: '`@pytest.mark.parametrize` cannot run against async `httpx` endpoints unless real containers run inside every unit test.',
+              explanation: 'Incorrect: `@pytest.mark.parametrize` works cleanly with both fast unit fakes and container integration tests.',
+            },
+          ],
+          correctOptionId: 'c',
+        },
+        {
+          id: 'q-0-6-5',
+          question:
+            'A containerized API reports `PermissionError` or `ConnectionRefusedError` intermittently in staging. Which Linux diagnostic command inspects the exact failing syscall and `errno` on a running PID?',
+          options: [
+            {
+              id: 'a',
+              label: '`strace -f -e trace=network,file -p <pid>` (with `ss -tulpn` / `lsof` for sockets and open FDs)',
+              explanation:
+                'Correct! `strace` logs real syscalls (`connect`, `openat`) and exact `errno` values (`EACCES`, `ECONNREFUSED`, `ENOENT`) live.',
+            },
+            {
+              id: 'b',
+              label: '`jq -r .errno /proc/<pid>/cmdline` to dump recent HTTP response codes from the kernel socket queue.',
+              explanation: 'Incorrect: `/proc/<pid>/cmdline` holds only process argv strings, not JSON socket logs.',
+            },
+            {
+              id: 'c',
+              label: '`tcpdump -D` to inspect open Python file descriptors and deleted unclosed temporary Parquet files.',
+              explanation: 'Incorrect: `tcpdump -D` lists network interfaces; `lsof -p <pid>` inspects open/deleted file descriptors.',
+            },
+            {
+              id: 'd',
+              label: '`ss --kill-fd` to terminate hung syscalls without checking which port or service PID owns the socket.',
+              explanation: 'Incorrect: use `ss -tulpn` to inspect socket bindings and PIDs safely before acting.',
             },
           ],
           correctOptionId: 'a',
         },
       ],
-      unlocksFlashcardIds: ['fc-git-04', 'fc-git-05', 'fc-git-06'],
-      relatedDrillIds: ['git-force-push-recovery'],
-      relatedLabTrack: 'git-cloud',
+      unlocksFlashcardIds: ['fc-de-04', 'fc-de-07', 'fc-de-23', 'fc-gcp-14', 'fc-theory-15', 'fc-theory-16'],
+      relatedDrillIds: ['de-postgres-uuid-mock-drift', 'vm-systemd-memoryhigh-oomscore'],
+      relatedExercisePath: 'exercises/python',
+      relatedIncidentPaths: ['incidents/inc-01-oom-exit137'],
+      relatedDsaKatas: ['PrefixRouteTrie', 'SlidingWindowRateLimiter'],
+      roleCoreTracks: ['data-engineer', 'mlops', 'applied-genai', 'platform-sre'],
+      relatedLabTrack: 'de',
     },
   ],
 };
@@ -1566,7 +2372,10 @@ export const CAPSTONE_0: CapstoneDefinition = {
   estimatedHours: '3-5 hours',
   summary:
     'Build a strict, offline Hexagonal Python CLI validating CSV/JSONL financial events with frozen Pydantic v2 + Decimal money contracts, quarantine JSONL routing, mypy --strict, pytest, automated git bisect proof, and clean Git hygiene.',
-  asmodeusScaffoldCmd: 'asmodeus new cap-00-contract-validator --flavor python-hex --study-mode',
+  passingScore: 80,
+  verifierCmd: 'python3 capstones/tools/verify_capstone.py --capstone cap-00 --repo /tmp/beelzebub-cap-00 --json --out VERIFY_REPORT.json',
+  asmodeusScaffoldCmd:
+    'mkdir -p /tmp/beelzebub-cap-00 && cd /tmp/beelzebub-cap-00 && git init -b main && uv init --python 3.12 && uv add pydantic && uv add --dev pytest mypy',
   gitRequirements: [
     'Initialize `main` cleanly and develop all features/fixes on `feat/...` and `fix/...` branches merged with `--no-ff` (zero direct feature commits on `main`).',
     'Follow Conventional Commits (`feat:`, `fix:`, `test:`, `docs:`, `chore:`) on every non-merge commit.',

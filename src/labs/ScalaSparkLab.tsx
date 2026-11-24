@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { XMarkIcon } from '../components/UiIcons';
 import {
   PACELC_SYSTEMS,
   SCALA_PATTERNS,
@@ -16,7 +17,7 @@ import type {
   SparkPipelineStep,
 } from '../engines/sparkEngine';
 
-type ScalaSparkTab = 'spark' | 'scala' | 'theory';
+export type ScalaSparkTab = 'spark' | 'scala' | 'theory';
 
 const ALL_SPARK_OPS: SparkOpType[] = [
   'filter',
@@ -33,11 +34,19 @@ const ALL_SPARK_OPS: SparkOpType[] = [
 export function ScalaSparkLab({
   completedActivities,
   onCompleteActivity,
+  initialTab,
 }: {
   completedActivities: string[];
   onCompleteActivity: (id: string) => void;
+  initialTab?: ScalaSparkTab;
 }) {
-  const [activeTab, setActiveTab] = useState<ScalaSparkTab>('spark');
+  const [activeTab, setActiveTab] = useState<ScalaSparkTab>(initialTab ?? 'spark');
+
+  useEffect(() => {
+    if (initialTab) {
+      setActiveTab(initialTab);
+    }
+  }, [initialTab]);
 
   // Spark DAG Planner state
   const [inputRows, setInputRows] = useState<number>(2_000_000);
@@ -159,23 +168,35 @@ export function ScalaSparkLab({
               explore CAP/PACELC, Raft quorum, LSM vs B-Tree, and CDC delivery semantics.
             </p>
           </div>
-          <div className="tabs">
+          <div className="tabs" role="tablist" aria-label="Scala, Spark and Distributed Systems Labs">
             <button
+              id="scala-spark-tab-spark"
               type="button"
+              role="tab"
+              aria-selected={activeTab === 'spark'}
+              aria-controls="scala-spark-panel-spark"
               className={`tab-btn ${activeTab === 'spark' ? 'active' : ''}`}
               onClick={() => setActiveTab('spark')}
             >
               Spark DAG &amp; Shuffle
             </button>
             <button
+              id="scala-spark-tab-scala"
               type="button"
+              role="tab"
+              aria-selected={activeTab === 'scala'}
+              aria-controls="scala-spark-panel-scala"
               className={`tab-btn ${activeTab === 'scala' ? 'active' : ''}`}
               onClick={() => setActiveTab('scala')}
             >
               Scala Type Safety
             </button>
             <button
+              id="scala-spark-tab-theory"
               type="button"
+              role="tab"
+              aria-selected={activeTab === 'theory'}
+              aria-controls="scala-spark-panel-theory"
               className={`tab-btn ${activeTab === 'theory' ? 'active' : ''}`}
               onClick={() => setActiveTab('theory')}
             >
@@ -186,7 +207,12 @@ export function ScalaSparkLab({
       </div>
 
       {activeTab === 'spark' && (
-        <div className="stack">
+        <div
+          id="scala-spark-panel-spark"
+          role="tabpanel"
+          aria-labelledby="scala-spark-tab-spark"
+          className="stack"
+        >
           <div className="panel stack">
             <div className="panel-header">
               <div>
@@ -289,8 +315,10 @@ export function ScalaSparkLab({
                       className={`pill ${WIDE_SPARK_OPS.has(step.op) ? 'active' : ''}`}
                       onClick={() => removeSparkStep(step.id)}
                       title="Click to remove step"
+                      aria-label={`Remove step ${index + 1}: ${step.op}`}
                     >
-                      {index + 1}. {step.op} ✕
+                      <span>{index + 1}. {step.op}</span>
+                      <XMarkIcon size={12} />
                     </button>
                   ))
                 )}
@@ -331,50 +359,57 @@ export function ScalaSparkLab({
 
           <div className="panel">
             <h4 className="panel-title">Stage Boundary Breakdown</h4>
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Stage</th>
-                  <th>Dependency</th>
-                  <th>Ops</th>
-                  <th>In -&gt; Out Rows</th>
-                  <th>Shuffle</th>
-                  <th>Partitions</th>
-                  <th>Notes</th>
-                </tr>
-              </thead>
-              <tbody>
-                {sparkPlan.stages.map((stage) => (
-                  <tr key={stage.stageNumber}>
-                    <td>Stage {stage.stageNumber}</td>
-                    <td>
-                      <span
-                        className={`badge ${
-                          stage.dependency === 'wide' ? 'badge-warn' : 'badge-ok'
-                        }`}
-                      >
-                        {stage.dependency.toUpperCase()}
-                      </span>
-                    </td>
-                    <td>
-                      <code>{stage.ops.join(' -> ') || 'scan'}</code>
-                    </td>
-                    <td>
-                      {stage.inputRows.toLocaleString()} -&gt; {stage.outputRows.toLocaleString()}
-                    </td>
-                    <td>{(stage.shuffleBytes / (1024 * 1024)).toFixed(2)} MB</td>
-                    <td>{stage.partitionsAfter}</td>
-                    <td>{stage.notes.join(' ')}</td>
+            <div className="table-scroll">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Stage</th>
+                    <th>Dependency</th>
+                    <th>Ops</th>
+                    <th>In -&gt; Out Rows</th>
+                    <th>Shuffle</th>
+                    <th>Partitions</th>
+                    <th>Notes</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {sparkPlan.stages.map((stage) => (
+                    <tr key={stage.stageNumber}>
+                      <td>Stage {stage.stageNumber}</td>
+                      <td>
+                        <span
+                          className={`badge ${
+                            stage.dependency === 'wide' ? 'badge-warn' : 'badge-ok'
+                          }`}
+                        >
+                          {stage.dependency.toUpperCase()}
+                        </span>
+                      </td>
+                      <td>
+                        <code>{stage.ops.join(' -> ') || 'scan'}</code>
+                      </td>
+                      <td>
+                        {stage.inputRows.toLocaleString()} -&gt; {stage.outputRows.toLocaleString()}
+                      </td>
+                      <td>{(stage.shuffleBytes / (1024 * 1024)).toFixed(2)} MB</td>
+                      <td>{stage.partitionsAfter}</td>
+                      <td>{stage.notes.join(' ')}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       )}
 
       {activeTab === 'scala' && activePattern && (
-        <div className="stack">
+        <div
+          id="scala-spark-panel-scala"
+          role="tabpanel"
+          aria-labelledby="scala-spark-tab-scala"
+          className="stack"
+        >
           <div className="panel stack">
             <div className="panel-header">
               <div>
@@ -386,11 +421,12 @@ export function ScalaSparkLab({
               {renderCompletionBar('scala-types-lab', 'Scala Type Safety')}
             </div>
 
-            <div className="row-wrap">
+            <div className="row-wrap" role="group" aria-label="Scala Type Patterns">
               {SCALA_PATTERNS.map((pattern) => (
                 <button
                   key={pattern.id}
                   type="button"
+                  aria-pressed={pattern.id === activePattern.id}
                   className={`pill ${pattern.id === activePattern.id ? 'active' : ''}`}
                   onClick={() => setSelectedPatternId(pattern.id)}
                 >
@@ -431,7 +467,12 @@ export function ScalaSparkLab({
       )}
 
       {activeTab === 'theory' && (
-        <div className="stack">
+        <div
+          id="scala-spark-panel-theory"
+          role="tabpanel"
+          aria-labelledby="scala-spark-tab-theory"
+          className="stack"
+        >
           <div className="panel">
             <div className="panel-header">
               <div>
@@ -545,11 +586,12 @@ export function ScalaSparkLab({
                   Partition trade-off (P -&gt; A/C) AND healthy normal-path trade-off (E -&gt; L/C).
                 </p>
               </div>
-              <div className="row-wrap">
+              <div className="row-wrap" role="group" aria-label="CAP Classification Filter">
                 {(['ALL', 'CP', 'AP'] as const).map((mode) => (
                   <button
                     key={mode}
                     type="button"
+                    aria-pressed={capFilter === mode}
                     className={`pill ${capFilter === mode ? 'active' : ''}`}
                     onClick={() => setCapFilter(mode)}
                   >
@@ -559,40 +601,42 @@ export function ScalaSparkLab({
               </div>
             </div>
 
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>System</th>
-                  <th>CAP</th>
-                  <th>PACELC</th>
-                  <th>On Partition</th>
-                  <th>Normal Tradeoff</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredPacelc.map((item) => (
-                  <tr key={item.id}>
-                    <td>
-                      <strong>{item.system}</strong>
-                    </td>
-                    <td>
-                      <span
-                        className={`badge ${
-                          item.cap === 'CP' ? 'badge-accent' : 'badge-warn'
-                        }`}
-                      >
-                        {item.cap}
-                      </span>
-                    </td>
-                    <td>
-                      <code>{item.pacelc}</code>
-                    </td>
-                    <td>{item.onPartition}</td>
-                    <td>{item.normalTradeoff}</td>
+            <div className="table-scroll">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>System</th>
+                    <th>CAP</th>
+                    <th>PACELC</th>
+                    <th>On Partition</th>
+                    <th>Normal Tradeoff</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {filteredPacelc.map((item) => (
+                    <tr key={item.id}>
+                      <td>
+                        <strong>{item.system}</strong>
+                      </td>
+                      <td>
+                        <span
+                          className={`badge ${
+                            item.cap === 'CP' ? 'badge-accent' : 'badge-warn'
+                          }`}
+                        >
+                          {item.cap}
+                        </span>
+                      </td>
+                      <td>
+                        <code>{item.pacelc}</code>
+                      </td>
+                      <td>{item.onPartition}</td>
+                      <td>{item.normalTradeoff}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
 
           <div className="grid-2">
@@ -671,27 +715,29 @@ export function ScalaSparkLab({
 
             <div className="panel stack">
               <h4 className="panel-title">WAL &amp; Debezium CDC Causal Ordering</h4>
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>#</th>
-                    <th>Component</th>
-                    <th>Guarantee</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {WAL_CDC_STAGES.map((stage) => (
-                    <tr key={stage.step}>
-                      <td>{stage.step}</td>
-                      <td>
-                        <strong>{stage.component}</strong>
-                        <div style={{ opacity: 0.85 }}>{stage.action}</div>
-                      </td>
-                      <td>{stage.guarantee}</td>
+              <div className="table-scroll">
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>Component</th>
+                      <th>Guarantee</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {WAL_CDC_STAGES.map((stage) => (
+                      <tr key={stage.step}>
+                        <td>{stage.step}</td>
+                        <td>
+                          <strong>{stage.component}</strong>
+                          <div style={{ opacity: 0.85 }}>{stage.action}</div>
+                        </td>
+                        <td>{stage.guarantee}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
         </div>

@@ -1,0 +1,248 @@
+2026-11-23T23:30:00Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=0 processed=125 rss_mib=48.0 seen_events_len=120 latency_ms=11
+2026-11-23T23:30:04Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=1 processed=125 rss_mib=49.4 seen_events_len=355 latency_ms=12
+2026-11-23T23:30:08Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=2 processed=125 rss_mib=50.9 seen_events_len=590 latency_ms=13
+2026-11-23T23:30:12Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=3 processed=125 rss_mib=52.3 seen_events_len=825 latency_ms=14
+2026-11-23T23:30:16Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=4 processed=125 rss_mib=53.8 seen_events_len=1060 latency_ms=15
+2026-11-23T23:30:20Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=5 processed=125 rss_mib=55.2 seen_events_len=1295 latency_ms=16
+2026-11-23T23:30:24Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=0 processed=125 rss_mib=56.6 seen_events_len=1530 latency_ms=17
+2026-11-23T23:30:28Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=1 processed=125 rss_mib=58.1 seen_events_len=1765 latency_ms=11
+2026-11-23T23:30:32Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=2 processed=125 rss_mib=59.5 seen_events_len=2000 latency_ms=12
+2026-11-23T23:30:36Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=3 processed=125 rss_mib=61.0 seen_events_len=2235 latency_ms=13
+2026-11-23T23:30:40Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=4 processed=125 rss_mib=62.4 seen_events_len=2470 latency_ms=14
+2026-11-23T23:30:44Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=5 processed=125 rss_mib=63.8 seen_events_len=2705 latency_ms=15
+2026-11-23T23:30:48Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=0 processed=125 rss_mib=65.3 seen_events_len=2940 latency_ms=16
+2026-11-23T23:30:52Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=1 processed=125 rss_mib=66.7 seen_events_len=3175 latency_ms=17
+2026-11-23T23:30:56Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=2 processed=125 rss_mib=68.2 seen_events_len=3410 latency_ms=11
+2026-11-23T23:31:00Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=3 processed=125 rss_mib=69.6 seen_events_len=3645 latency_ms=12
+2026-11-23T23:31:04Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=4 processed=125 rss_mib=71.0 seen_events_len=3880 latency_ms=13
+2026-11-23T23:31:08Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=5 processed=125 rss_mib=72.5 seen_events_len=4115 latency_ms=14
+2026-11-23T23:31:12Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=0 processed=125 rss_mib=73.9 seen_events_len=4350 latency_ms=15
+2026-11-23T23:31:16Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=1 processed=125 rss_mib=75.4 seen_events_len=4585 latency_ms=16
+2026-11-23T23:31:20Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=2 processed=125 rss_mib=76.8 seen_events_len=4820 latency_ms=17
+2026-11-23T23:31:24Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=3 processed=125 rss_mib=78.2 seen_events_len=5055 latency_ms=11
+2026-11-23T23:31:28Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=4 processed=125 rss_mib=79.7 seen_events_len=5290 latency_ms=12
+2026-11-23T23:31:32Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=5 processed=125 rss_mib=81.1 seen_events_len=5525 latency_ms=13
+2026-11-23T23:31:36Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=0 processed=125 rss_mib=82.6 seen_events_len=5760 latency_ms=14
+2026-11-23T23:31:40Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=1 processed=125 rss_mib=84.0 seen_events_len=5995 latency_ms=15
+2026-11-23T23:31:44Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=2 processed=125 rss_mib=85.4 seen_events_len=6230 latency_ms=16
+2026-11-23T23:31:48Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=3 processed=125 rss_mib=86.9 seen_events_len=6465 latency_ms=17
+2026-11-23T23:31:52Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=4 processed=125 rss_mib=88.3 seen_events_len=6700 latency_ms=11
+2026-11-23T23:31:56Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=5 processed=125 rss_mib=89.8 seen_events_len=6935 latency_ms=12
+2026-11-23T23:32:00Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=0 processed=125 rss_mib=91.2 seen_events_len=7170 latency_ms=13
+2026-11-23T23:32:04Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=1 processed=125 rss_mib=92.6 seen_events_len=7405 latency_ms=14
+2026-11-23T23:32:08Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=2 processed=125 rss_mib=94.1 seen_events_len=7640 latency_ms=15
+2026-11-23T23:32:12Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=3 processed=125 rss_mib=95.5 seen_events_len=7875 latency_ms=16
+2026-11-23T23:32:16Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=4 processed=125 rss_mib=97.0 seen_events_len=8110 latency_ms=17
+2026-11-23T23:32:20Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=5 processed=125 rss_mib=98.4 seen_events_len=8345 latency_ms=11
+2026-11-23T23:32:24Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=0 processed=125 rss_mib=99.8 seen_events_len=8580 latency_ms=12
+2026-11-23T23:32:28Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=1 processed=125 rss_mib=101.3 seen_events_len=8815 latency_ms=13
+2026-11-23T23:32:32Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=2 processed=125 rss_mib=102.7 seen_events_len=9050 latency_ms=14
+2026-11-23T23:32:36Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=3 processed=125 rss_mib=104.2 seen_events_len=9285 latency_ms=15
+2026-11-23T23:32:40Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=4 processed=125 rss_mib=105.6 seen_events_len=9520 latency_ms=16
+2026-11-23T23:32:44Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=5 processed=125 rss_mib=107.0 seen_events_len=9755 latency_ms=17
+2026-11-23T23:32:48Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=0 processed=125 rss_mib=108.5 seen_events_len=9990 latency_ms=11
+2026-11-23T23:32:52Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=1 processed=125 rss_mib=109.9 seen_events_len=10225 latency_ms=12
+2026-11-23T23:32:56Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=2 processed=125 rss_mib=111.4 seen_events_len=10460 latency_ms=13
+2026-11-23T23:33:00Z WARN pod=event-worker-6f8b9c7d4-xk92p msg=memory_high_watermark rss_mib=114.2 limit_mib=128.0 seen_events_len=10695 gc_reclaimed_mib=0.2
+2026-11-23T23:33:04Z WARN pod=event-worker-6f8b9c7d4-xk92p msg=memory_high_watermark rss_mib=118.0 limit_mib=128.0 seen_events_len=11085 gc_reclaimed_mib=0.2
+2026-11-23T23:33:08Z WARN pod=event-worker-6f8b9c7d4-xk92p msg=memory_high_watermark rss_mib=121.6 limit_mib=128.0 seen_events_len=11475 gc_reclaimed_mib=0.2
+2026-11-23T23:33:12Z WARN pod=event-worker-6f8b9c7d4-xk92p msg=memory_high_watermark rss_mib=124.5 limit_mib=128.0 seen_events_len=11865 gc_reclaimed_mib=0.2
+2026-11-23T23:33:16Z WARN pod=event-worker-6f8b9c7d4-xk92p msg=memory_high_watermark rss_mib=126.4 limit_mib=128.0 seen_events_len=12255 gc_reclaimed_mib=0.2
+2026-11-23T23:33:20Z WARN pod=event-worker-6f8b9c7d4-xk92p msg=memory_high_watermark rss_mib=127.8 limit_mib=128.0 seen_events_len=12645 gc_reclaimed_mib=0.2
+2026-11-23T23:33:24Z ERROR pod=event-worker-6f8b9c7d4-xk92p msg=pod_terminated reason=OOMKilled exit_code=137 rss_mib=128.0 limit_mib=128.0 seen_events_len=13035 restarts=1
+2026-11-23T23:33:28Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=3 processed=125 rss_mib=48.2 seen_events_len=140 latency_ms=11
+2026-11-23T23:33:32Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=4 processed=125 rss_mib=49.6 seen_events_len=375 latency_ms=12
+2026-11-23T23:33:36Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=5 processed=125 rss_mib=51.1 seen_events_len=610 latency_ms=13
+2026-11-23T23:33:40Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=0 processed=125 rss_mib=52.5 seen_events_len=845 latency_ms=14
+2026-11-23T23:33:44Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=1 processed=125 rss_mib=54.0 seen_events_len=1080 latency_ms=15
+2026-11-23T23:33:48Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=2 processed=125 rss_mib=55.4 seen_events_len=1315 latency_ms=16
+2026-11-23T23:33:52Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=3 processed=125 rss_mib=56.8 seen_events_len=1550 latency_ms=17
+2026-11-23T23:33:56Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=4 processed=125 rss_mib=58.3 seen_events_len=1785 latency_ms=11
+2026-11-23T23:34:00Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=5 processed=125 rss_mib=59.7 seen_events_len=2020 latency_ms=12
+2026-11-23T23:34:04Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=0 processed=125 rss_mib=61.2 seen_events_len=2255 latency_ms=13
+2026-11-23T23:34:08Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=1 processed=125 rss_mib=62.6 seen_events_len=2490 latency_ms=14
+2026-11-23T23:34:12Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=2 processed=125 rss_mib=64.0 seen_events_len=2725 latency_ms=15
+2026-11-23T23:34:16Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=3 processed=125 rss_mib=65.5 seen_events_len=2960 latency_ms=16
+2026-11-23T23:34:20Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=4 processed=125 rss_mib=66.9 seen_events_len=3195 latency_ms=17
+2026-11-23T23:34:24Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=5 processed=125 rss_mib=68.4 seen_events_len=3430 latency_ms=11
+2026-11-23T23:34:28Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=0 processed=125 rss_mib=69.8 seen_events_len=3665 latency_ms=12
+2026-11-23T23:34:32Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=1 processed=125 rss_mib=71.2 seen_events_len=3900 latency_ms=13
+2026-11-23T23:34:36Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=2 processed=125 rss_mib=72.7 seen_events_len=4135 latency_ms=14
+2026-11-23T23:34:40Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=3 processed=125 rss_mib=74.1 seen_events_len=4370 latency_ms=15
+2026-11-23T23:34:44Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=4 processed=125 rss_mib=75.6 seen_events_len=4605 latency_ms=16
+2026-11-23T23:34:48Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=5 processed=125 rss_mib=77.0 seen_events_len=4840 latency_ms=17
+2026-11-23T23:34:52Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=0 processed=125 rss_mib=78.4 seen_events_len=5075 latency_ms=11
+2026-11-23T23:34:56Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=1 processed=125 rss_mib=79.9 seen_events_len=5310 latency_ms=12
+2026-11-23T23:35:00Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=2 processed=125 rss_mib=81.3 seen_events_len=5545 latency_ms=13
+2026-11-23T23:35:04Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=3 processed=125 rss_mib=82.8 seen_events_len=5780 latency_ms=14
+2026-11-23T23:35:08Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=4 processed=125 rss_mib=84.2 seen_events_len=6015 latency_ms=15
+2026-11-23T23:35:12Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=5 processed=125 rss_mib=85.6 seen_events_len=6250 latency_ms=16
+2026-11-23T23:35:16Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=0 processed=125 rss_mib=87.1 seen_events_len=6485 latency_ms=17
+2026-11-23T23:35:20Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=1 processed=125 rss_mib=88.5 seen_events_len=6720 latency_ms=11
+2026-11-23T23:35:24Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=2 processed=125 rss_mib=90.0 seen_events_len=6955 latency_ms=12
+2026-11-23T23:35:28Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=3 processed=125 rss_mib=91.4 seen_events_len=7190 latency_ms=13
+2026-11-23T23:35:32Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=4 processed=125 rss_mib=92.8 seen_events_len=7425 latency_ms=14
+2026-11-23T23:35:36Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=5 processed=125 rss_mib=94.3 seen_events_len=7660 latency_ms=15
+2026-11-23T23:35:40Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=0 processed=125 rss_mib=95.7 seen_events_len=7895 latency_ms=16
+2026-11-23T23:35:44Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=1 processed=125 rss_mib=97.2 seen_events_len=8130 latency_ms=17
+2026-11-23T23:35:48Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=2 processed=125 rss_mib=98.6 seen_events_len=8365 latency_ms=11
+2026-11-23T23:35:52Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=3 processed=125 rss_mib=100.0 seen_events_len=8600 latency_ms=12
+2026-11-23T23:35:56Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=4 processed=125 rss_mib=101.5 seen_events_len=8835 latency_ms=13
+2026-11-23T23:36:00Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=5 processed=125 rss_mib=102.9 seen_events_len=9070 latency_ms=14
+2026-11-23T23:36:04Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=0 processed=125 rss_mib=104.4 seen_events_len=9305 latency_ms=15
+2026-11-23T23:36:08Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=1 processed=125 rss_mib=105.8 seen_events_len=9540 latency_ms=16
+2026-11-23T23:36:12Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=2 processed=125 rss_mib=107.2 seen_events_len=9775 latency_ms=17
+2026-11-23T23:36:16Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=3 processed=125 rss_mib=108.7 seen_events_len=10010 latency_ms=11
+2026-11-23T23:36:20Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=4 processed=125 rss_mib=110.1 seen_events_len=10245 latency_ms=12
+2026-11-23T23:36:24Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=5 processed=125 rss_mib=111.6 seen_events_len=10480 latency_ms=13
+2026-11-23T23:36:28Z WARN pod=event-worker-6f8b9c7d4-xk92p msg=memory_high_watermark rss_mib=114.2 limit_mib=128.0 seen_events_len=10715 gc_reclaimed_mib=0.2
+2026-11-23T23:36:32Z WARN pod=event-worker-6f8b9c7d4-xk92p msg=memory_high_watermark rss_mib=118.0 limit_mib=128.0 seen_events_len=11105 gc_reclaimed_mib=0.2
+2026-11-23T23:36:36Z WARN pod=event-worker-6f8b9c7d4-xk92p msg=memory_high_watermark rss_mib=121.6 limit_mib=128.0 seen_events_len=11495 gc_reclaimed_mib=0.2
+2026-11-23T23:36:40Z WARN pod=event-worker-6f8b9c7d4-xk92p msg=memory_high_watermark rss_mib=124.5 limit_mib=128.0 seen_events_len=11885 gc_reclaimed_mib=0.2
+2026-11-23T23:36:44Z WARN pod=event-worker-6f8b9c7d4-xk92p msg=memory_high_watermark rss_mib=126.4 limit_mib=128.0 seen_events_len=12275 gc_reclaimed_mib=0.2
+2026-11-23T23:36:48Z WARN pod=event-worker-6f8b9c7d4-xk92p msg=memory_high_watermark rss_mib=127.8 limit_mib=128.0 seen_events_len=12665 gc_reclaimed_mib=0.2
+2026-11-23T23:36:52Z ERROR pod=event-worker-6f8b9c7d4-xk92p msg=pod_terminated reason=OOMKilled exit_code=137 rss_mib=128.0 limit_mib=128.0 seen_events_len=13055 restarts=2
+2026-11-23T23:36:56Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=0 processed=125 rss_mib=48.2 seen_events_len=140 latency_ms=11
+2026-11-23T23:37:00Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=1 processed=125 rss_mib=49.6 seen_events_len=375 latency_ms=12
+2026-11-23T23:37:04Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=2 processed=125 rss_mib=51.1 seen_events_len=610 latency_ms=13
+2026-11-23T23:37:08Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=3 processed=125 rss_mib=52.5 seen_events_len=845 latency_ms=14
+2026-11-23T23:37:12Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=4 processed=125 rss_mib=54.0 seen_events_len=1080 latency_ms=15
+2026-11-23T23:37:16Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=5 processed=125 rss_mib=55.4 seen_events_len=1315 latency_ms=16
+2026-11-23T23:37:20Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=0 processed=125 rss_mib=56.8 seen_events_len=1550 latency_ms=17
+2026-11-23T23:37:24Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=1 processed=125 rss_mib=58.3 seen_events_len=1785 latency_ms=11
+2026-11-23T23:37:28Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=2 processed=125 rss_mib=59.7 seen_events_len=2020 latency_ms=12
+2026-11-23T23:37:32Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=3 processed=125 rss_mib=61.2 seen_events_len=2255 latency_ms=13
+2026-11-23T23:37:36Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=4 processed=125 rss_mib=62.6 seen_events_len=2490 latency_ms=14
+2026-11-23T23:37:40Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=5 processed=125 rss_mib=64.0 seen_events_len=2725 latency_ms=15
+2026-11-23T23:37:44Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=0 processed=125 rss_mib=65.5 seen_events_len=2960 latency_ms=16
+2026-11-23T23:37:48Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=1 processed=125 rss_mib=66.9 seen_events_len=3195 latency_ms=17
+2026-11-23T23:37:52Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=2 processed=125 rss_mib=68.4 seen_events_len=3430 latency_ms=11
+2026-11-23T23:37:56Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=3 processed=125 rss_mib=69.8 seen_events_len=3665 latency_ms=12
+2026-11-23T23:38:00Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=4 processed=125 rss_mib=71.2 seen_events_len=3900 latency_ms=13
+2026-11-23T23:38:04Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=5 processed=125 rss_mib=72.7 seen_events_len=4135 latency_ms=14
+2026-11-23T23:38:08Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=0 processed=125 rss_mib=74.1 seen_events_len=4370 latency_ms=15
+2026-11-23T23:38:12Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=1 processed=125 rss_mib=75.6 seen_events_len=4605 latency_ms=16
+2026-11-23T23:38:16Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=2 processed=125 rss_mib=77.0 seen_events_len=4840 latency_ms=17
+2026-11-23T23:38:20Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=3 processed=125 rss_mib=78.4 seen_events_len=5075 latency_ms=11
+2026-11-23T23:38:24Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=4 processed=125 rss_mib=79.9 seen_events_len=5310 latency_ms=12
+2026-11-23T23:38:28Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=5 processed=125 rss_mib=81.3 seen_events_len=5545 latency_ms=13
+2026-11-23T23:38:32Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=0 processed=125 rss_mib=82.8 seen_events_len=5780 latency_ms=14
+2026-11-23T23:38:36Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=1 processed=125 rss_mib=84.2 seen_events_len=6015 latency_ms=15
+2026-11-23T23:38:40Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=2 processed=125 rss_mib=85.6 seen_events_len=6250 latency_ms=16
+2026-11-23T23:38:44Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=3 processed=125 rss_mib=87.1 seen_events_len=6485 latency_ms=17
+2026-11-23T23:38:48Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=4 processed=125 rss_mib=88.5 seen_events_len=6720 latency_ms=11
+2026-11-23T23:38:52Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=5 processed=125 rss_mib=90.0 seen_events_len=6955 latency_ms=12
+2026-11-23T23:38:56Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=0 processed=125 rss_mib=91.4 seen_events_len=7190 latency_ms=13
+2026-11-23T23:39:00Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=1 processed=125 rss_mib=92.8 seen_events_len=7425 latency_ms=14
+2026-11-23T23:39:04Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=2 processed=125 rss_mib=94.3 seen_events_len=7660 latency_ms=15
+2026-11-23T23:39:08Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=3 processed=125 rss_mib=95.7 seen_events_len=7895 latency_ms=16
+2026-11-23T23:39:12Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=4 processed=125 rss_mib=97.2 seen_events_len=8130 latency_ms=17
+2026-11-23T23:39:16Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=5 processed=125 rss_mib=98.6 seen_events_len=8365 latency_ms=11
+2026-11-23T23:39:20Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=0 processed=125 rss_mib=100.0 seen_events_len=8600 latency_ms=12
+2026-11-23T23:39:24Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=1 processed=125 rss_mib=101.5 seen_events_len=8835 latency_ms=13
+2026-11-23T23:39:28Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=2 processed=125 rss_mib=102.9 seen_events_len=9070 latency_ms=14
+2026-11-23T23:39:32Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=3 processed=125 rss_mib=104.4 seen_events_len=9305 latency_ms=15
+2026-11-23T23:39:36Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=4 processed=125 rss_mib=105.8 seen_events_len=9540 latency_ms=16
+2026-11-23T23:39:40Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=5 processed=125 rss_mib=107.2 seen_events_len=9775 latency_ms=17
+2026-11-23T23:39:44Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=0 processed=125 rss_mib=108.7 seen_events_len=10010 latency_ms=11
+2026-11-23T23:39:48Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=1 processed=125 rss_mib=110.1 seen_events_len=10245 latency_ms=12
+2026-11-23T23:39:52Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=2 processed=125 rss_mib=111.6 seen_events_len=10480 latency_ms=13
+2026-11-23T23:39:56Z WARN pod=event-worker-6f8b9c7d4-xk92p msg=memory_high_watermark rss_mib=114.2 limit_mib=128.0 seen_events_len=10715 gc_reclaimed_mib=0.2
+2026-11-23T23:40:00Z WARN pod=event-worker-6f8b9c7d4-xk92p msg=memory_high_watermark rss_mib=118.0 limit_mib=128.0 seen_events_len=11105 gc_reclaimed_mib=0.2
+2026-11-23T23:40:04Z WARN pod=event-worker-6f8b9c7d4-xk92p msg=memory_high_watermark rss_mib=121.6 limit_mib=128.0 seen_events_len=11495 gc_reclaimed_mib=0.2
+2026-11-23T23:40:08Z WARN pod=event-worker-6f8b9c7d4-xk92p msg=memory_high_watermark rss_mib=124.5 limit_mib=128.0 seen_events_len=11885 gc_reclaimed_mib=0.2
+2026-11-23T23:40:12Z WARN pod=event-worker-6f8b9c7d4-xk92p msg=memory_high_watermark rss_mib=126.4 limit_mib=128.0 seen_events_len=12275 gc_reclaimed_mib=0.2
+2026-11-23T23:40:16Z WARN pod=event-worker-6f8b9c7d4-xk92p msg=memory_high_watermark rss_mib=127.8 limit_mib=128.0 seen_events_len=12665 gc_reclaimed_mib=0.2
+2026-11-23T23:40:20Z ERROR pod=event-worker-6f8b9c7d4-xk92p msg=pod_terminated reason=OOMKilled exit_code=137 rss_mib=128.0 limit_mib=128.0 seen_events_len=13055 restarts=3
+2026-11-23T23:40:24Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=3 processed=125 rss_mib=48.2 seen_events_len=140 latency_ms=11
+2026-11-23T23:40:28Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=4 processed=125 rss_mib=49.6 seen_events_len=375 latency_ms=12
+2026-11-23T23:40:32Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=5 processed=125 rss_mib=51.1 seen_events_len=610 latency_ms=13
+2026-11-23T23:40:36Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=0 processed=125 rss_mib=52.5 seen_events_len=845 latency_ms=14
+2026-11-23T23:40:40Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=1 processed=125 rss_mib=54.0 seen_events_len=1080 latency_ms=15
+2026-11-23T23:40:44Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=2 processed=125 rss_mib=55.4 seen_events_len=1315 latency_ms=16
+2026-11-23T23:40:48Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=3 processed=125 rss_mib=56.8 seen_events_len=1550 latency_ms=17
+2026-11-23T23:40:52Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=4 processed=125 rss_mib=58.3 seen_events_len=1785 latency_ms=11
+2026-11-23T23:40:56Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=5 processed=125 rss_mib=59.7 seen_events_len=2020 latency_ms=12
+2026-11-23T23:41:00Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=0 processed=125 rss_mib=61.2 seen_events_len=2255 latency_ms=13
+2026-11-23T23:41:04Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=1 processed=125 rss_mib=62.6 seen_events_len=2490 latency_ms=14
+2026-11-23T23:41:08Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=2 processed=125 rss_mib=64.0 seen_events_len=2725 latency_ms=15
+2026-11-23T23:41:12Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=3 processed=125 rss_mib=65.5 seen_events_len=2960 latency_ms=16
+2026-11-23T23:41:16Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=4 processed=125 rss_mib=66.9 seen_events_len=3195 latency_ms=17
+2026-11-23T23:41:20Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=5 processed=125 rss_mib=68.4 seen_events_len=3430 latency_ms=11
+2026-11-23T23:41:24Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=0 processed=125 rss_mib=69.8 seen_events_len=3665 latency_ms=12
+2026-11-23T23:41:28Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=1 processed=125 rss_mib=71.2 seen_events_len=3900 latency_ms=13
+2026-11-23T23:41:32Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=2 processed=125 rss_mib=72.7 seen_events_len=4135 latency_ms=14
+2026-11-23T23:41:36Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=3 processed=125 rss_mib=74.1 seen_events_len=4370 latency_ms=15
+2026-11-23T23:41:40Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=4 processed=125 rss_mib=75.6 seen_events_len=4605 latency_ms=16
+2026-11-23T23:41:44Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=5 processed=125 rss_mib=77.0 seen_events_len=4840 latency_ms=17
+2026-11-23T23:41:48Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=0 processed=125 rss_mib=78.4 seen_events_len=5075 latency_ms=11
+2026-11-23T23:41:52Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=1 processed=125 rss_mib=79.9 seen_events_len=5310 latency_ms=12
+2026-11-23T23:41:56Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=2 processed=125 rss_mib=81.3 seen_events_len=5545 latency_ms=13
+2026-11-23T23:42:00Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=3 processed=125 rss_mib=82.8 seen_events_len=5780 latency_ms=14
+2026-11-23T23:42:04Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=4 processed=125 rss_mib=84.2 seen_events_len=6015 latency_ms=15
+2026-11-23T23:42:08Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=5 processed=125 rss_mib=85.6 seen_events_len=6250 latency_ms=16
+2026-11-23T23:42:12Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=0 processed=125 rss_mib=87.1 seen_events_len=6485 latency_ms=17
+2026-11-23T23:42:16Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=1 processed=125 rss_mib=88.5 seen_events_len=6720 latency_ms=11
+2026-11-23T23:42:20Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=2 processed=125 rss_mib=90.0 seen_events_len=6955 latency_ms=12
+2026-11-23T23:42:24Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=3 processed=125 rss_mib=91.4 seen_events_len=7190 latency_ms=13
+2026-11-23T23:42:28Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=4 processed=125 rss_mib=92.8 seen_events_len=7425 latency_ms=14
+2026-11-23T23:42:32Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=5 processed=125 rss_mib=94.3 seen_events_len=7660 latency_ms=15
+2026-11-23T23:42:36Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=0 processed=125 rss_mib=95.7 seen_events_len=7895 latency_ms=16
+2026-11-23T23:42:40Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=1 processed=125 rss_mib=97.2 seen_events_len=8130 latency_ms=17
+2026-11-23T23:42:44Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=2 processed=125 rss_mib=98.6 seen_events_len=8365 latency_ms=11
+2026-11-23T23:42:48Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=3 processed=125 rss_mib=100.0 seen_events_len=8600 latency_ms=12
+2026-11-23T23:42:52Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=4 processed=125 rss_mib=101.5 seen_events_len=8835 latency_ms=13
+2026-11-23T23:42:56Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=5 processed=125 rss_mib=102.9 seen_events_len=9070 latency_ms=14
+2026-11-23T23:43:00Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=0 processed=125 rss_mib=104.4 seen_events_len=9305 latency_ms=15
+2026-11-23T23:43:04Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=1 processed=125 rss_mib=105.8 seen_events_len=9540 latency_ms=16
+2026-11-23T23:43:08Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=2 processed=125 rss_mib=107.2 seen_events_len=9775 latency_ms=17
+2026-11-23T23:43:12Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=3 processed=125 rss_mib=108.7 seen_events_len=10010 latency_ms=11
+2026-11-23T23:43:16Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=4 processed=125 rss_mib=110.1 seen_events_len=10245 latency_ms=12
+2026-11-23T23:43:20Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=5 processed=125 rss_mib=111.6 seen_events_len=10480 latency_ms=13
+2026-11-23T23:43:24Z WARN pod=event-worker-6f8b9c7d4-xk92p msg=memory_high_watermark rss_mib=114.2 limit_mib=128.0 seen_events_len=10715 gc_reclaimed_mib=0.2
+2026-11-23T23:43:28Z WARN pod=event-worker-6f8b9c7d4-xk92p msg=memory_high_watermark rss_mib=118.0 limit_mib=128.0 seen_events_len=11105 gc_reclaimed_mib=0.2
+2026-11-23T23:43:32Z WARN pod=event-worker-6f8b9c7d4-xk92p msg=memory_high_watermark rss_mib=121.6 limit_mib=128.0 seen_events_len=11495 gc_reclaimed_mib=0.2
+2026-11-23T23:43:36Z WARN pod=event-worker-6f8b9c7d4-xk92p msg=memory_high_watermark rss_mib=124.5 limit_mib=128.0 seen_events_len=11885 gc_reclaimed_mib=0.2
+2026-11-23T23:43:40Z WARN pod=event-worker-6f8b9c7d4-xk92p msg=memory_high_watermark rss_mib=126.4 limit_mib=128.0 seen_events_len=12275 gc_reclaimed_mib=0.2
+2026-11-23T23:43:44Z WARN pod=event-worker-6f8b9c7d4-xk92p msg=memory_high_watermark rss_mib=127.8 limit_mib=128.0 seen_events_len=12665 gc_reclaimed_mib=0.2
+2026-11-23T23:43:48Z ERROR pod=event-worker-6f8b9c7d4-xk92p msg=pod_terminated reason=OOMKilled exit_code=137 rss_mib=128.0 limit_mib=128.0 seen_events_len=13055 restarts=4
+2026-11-23T23:43:52Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=0 processed=125 rss_mib=48.2 seen_events_len=140 latency_ms=11
+2026-11-23T23:43:56Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=1 processed=125 rss_mib=49.6 seen_events_len=375 latency_ms=12
+2026-11-23T23:44:00Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=2 processed=125 rss_mib=51.1 seen_events_len=610 latency_ms=13
+2026-11-23T23:44:04Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=3 processed=125 rss_mib=52.5 seen_events_len=845 latency_ms=14
+2026-11-23T23:44:08Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=4 processed=125 rss_mib=54.0 seen_events_len=1080 latency_ms=15
+2026-11-23T23:44:12Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=5 processed=125 rss_mib=55.4 seen_events_len=1315 latency_ms=16
+2026-11-23T23:44:16Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=0 processed=125 rss_mib=56.8 seen_events_len=1550 latency_ms=17
+2026-11-23T23:44:20Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=1 processed=125 rss_mib=58.3 seen_events_len=1785 latency_ms=11
+2026-11-23T23:44:24Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=2 processed=125 rss_mib=59.7 seen_events_len=2020 latency_ms=12
+2026-11-23T23:44:28Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=3 processed=125 rss_mib=61.2 seen_events_len=2255 latency_ms=13
+2026-11-23T23:44:32Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=4 processed=125 rss_mib=62.6 seen_events_len=2490 latency_ms=14
+2026-11-23T23:44:36Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=5 processed=125 rss_mib=64.0 seen_events_len=2725 latency_ms=15
+2026-11-23T23:44:40Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=0 processed=125 rss_mib=65.5 seen_events_len=2960 latency_ms=16
+2026-11-23T23:44:44Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=1 processed=125 rss_mib=66.9 seen_events_len=3195 latency_ms=17
+2026-11-23T23:44:48Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=2 processed=125 rss_mib=68.4 seen_events_len=3430 latency_ms=11
+2026-11-23T23:44:52Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=3 processed=125 rss_mib=69.8 seen_events_len=3665 latency_ms=12
+2026-11-23T23:44:56Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=4 processed=125 rss_mib=71.2 seen_events_len=3900 latency_ms=13
+2026-11-23T23:45:00Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=5 processed=125 rss_mib=72.7 seen_events_len=4135 latency_ms=14
+2026-11-23T23:45:04Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=0 processed=125 rss_mib=74.1 seen_events_len=4370 latency_ms=15
+2026-11-23T23:45:08Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=1 processed=125 rss_mib=75.6 seen_events_len=4605 latency_ms=16
+2026-11-23T23:45:12Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=2 processed=125 rss_mib=77.0 seen_events_len=4840 latency_ms=17
+2026-11-23T23:45:16Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=3 processed=125 rss_mib=78.4 seen_events_len=5075 latency_ms=11
+2026-11-23T23:45:20Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=4 processed=125 rss_mib=79.9 seen_events_len=5310 latency_ms=12
+2026-11-23T23:45:24Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=5 processed=125 rss_mib=81.3 seen_events_len=5545 latency_ms=13
+2026-11-23T23:45:28Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=0 processed=125 rss_mib=82.8 seen_events_len=5780 latency_ms=14
+2026-11-23T23:45:32Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=1 processed=125 rss_mib=84.2 seen_events_len=6015 latency_ms=15
+2026-11-23T23:45:36Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=2 processed=125 rss_mib=85.6 seen_events_len=6250 latency_ms=16
+2026-11-23T23:45:40Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=3 processed=125 rss_mib=87.1 seen_events_len=6485 latency_ms=17
+2026-11-23T23:45:44Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=4 processed=125 rss_mib=88.5 seen_events_len=6720 latency_ms=11
+2026-11-23T23:45:48Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=5 processed=125 rss_mib=90.0 seen_events_len=6955 latency_ms=12
+2026-11-23T23:45:52Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=0 processed=125 rss_mib=91.4 seen_events_len=7190 latency_ms=13
+2026-11-23T23:45:56Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=1 processed=125 rss_mib=92.8 seen_events_len=7425 latency_ms=14
+2026-11-23T23:46:00Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=2 processed=125 rss_mib=94.3 seen_events_len=7660 latency_ms=15
+2026-11-23T23:46:04Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=3 processed=125 rss_mib=95.7 seen_events_len=7895 latency_ms=16
+2026-11-23T23:46:08Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=4 processed=125 rss_mib=97.2 seen_events_len=8130 latency_ms=17
+2026-11-23T23:46:12Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=5 processed=125 rss_mib=98.6 seen_events_len=8365 latency_ms=11
+2026-11-23T23:46:16Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=0 processed=125 rss_mib=100.0 seen_events_len=8600 latency_ms=12
+2026-11-23T23:46:20Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=1 processed=125 rss_mib=101.5 seen_events_len=8835 latency_ms=13
+2026-11-23T23:46:24Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=2 processed=125 rss_mib=102.9 seen_events_len=9070 latency_ms=14
+2026-11-23T23:46:28Z INFO pod=event-worker-6f8b9c7d4-xk92p msg=ingest_batch partition=3 processed=125 rss_mib=104.4 seen_events_len=9305 latency_ms=15

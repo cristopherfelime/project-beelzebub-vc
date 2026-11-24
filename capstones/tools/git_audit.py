@@ -7,6 +7,7 @@ Uses Python 3.12 standard library only and shells out exclusively to `git`.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import subprocess
@@ -63,21 +64,112 @@ SECRET_CONTENT_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
             r"""\s*[:=]\s*["']([A-Za-z0-9_./+=-]{12,})["']"""
         ),
     ),
+    (
+        "db-uri-credentials",
+        re.compile(
+            r"""(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis)://[^:\s/"']+:([^@\s/"']+)@"""
+        ),
+    ),
+    (
+        "generic-password-assignment",
+        re.compile(
+            r"""(?i)\b(?:password|passwd|db_pass|db_password|client_secret)\b"""
+            r"""\s*[:=]\s*["']([^"'\s]{8,})["']"""
+        ),
+    ),
+    (
+        "jwt-token",
+        re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b"),
+    ),
+    (
+        "gcp-service-account-json",
+        re.compile(r'"type"\s*:\s*"service_account"'),
+    ),
+    (
+        "unquoted-secret-assignment",
+        re.compile(
+            r"""(?i)\b(?:api_key|secret_key|access_token|auth_token|private_key|db_password|client_secret)\b"""
+            r"""\s*[:=]\s*([^\s"'#$,;(){}\[\]]{12,})"""
+        ),
+    ),
+    (
+        "unquoted-password-assignment",
+        re.compile(
+            r"""(?i)\b(?:password|passwd|db_pass)\b"""
+            r"""\s*[:=]\s*([^\s"'#$,;(){}\[\]]{8,})"""
+        ),
+    ),
 ]
 
-PLACEHOLDER_WORDS = (
+PLACEHOLDER_CHECK_RULES = {
+    "hardcoded-secret-assignment",
+    "generic-password-assignment",
+    "db-uri-credentials",
+    "unquoted-secret-assignment",
+    "unquoted-password-assignment",
+}
+
+EXACT_PLACEHOLDERS = {
     "example",
+    "sample",
     "placeholder",
     "changeme",
-    "your_",
+    "change_me",
     "replace_me",
     "dummy",
-    "sample",
-    "xxxxxx",
     "test_only",
+}
+
+PLACEHOLDER_PREFIXES = (
+    "example_",
+    "example-",
+    "your_",
+    "your-",
+    "placeholder",
+    "changeme",
+    "change_me",
+    "replace_me",
+    "replace-me",
+    "dummy",
+    "test_only",
+    "test-only",
+    "xxxxxx",
+    "sample_key",
+    "sample_token",
+    "sample_secret",
+    "sample_pass",
+    "<your",
 )
 
 MAX_SCAN_FILE_BYTES = 512 * 1024
+
+
+def _is_safe_placeholder(value: str) -> bool:
+    """Only exempt short explicit template placeholders; never skip >=24-char or high-complexity secrets."""
+    stripped = value.strip()
+    if re.fullmatch(
+        r"(?i)(?:self|cls|var|vars|env|secrets|config|settings|args|ctx|os\.environ)\.[A-Za-z0-9_.]+",
+        stripped,
+    ):
+        return True
+    if len(stripped) >= 24:
+        return False
+    lowered = stripped.lower()
+    matches_template = lowered in EXACT_PLACEHOLDERS or lowered.startswith(PLACEHOLDER_PREFIXES)
+    if not matches_template:
+        return False
+    if len(stripped) >= 16:
+        char_classes = sum(
+            [
+                any(ch.islower() for ch in stripped),
+                any(ch.isupper() for ch in stripped),
+                any(ch.isdigit() for ch in stripped),
+                any(not ch.isalnum() and ch not in {"_", "-"} for ch in stripped),
+            ]
+        )
+        if char_classes >= 3:
+            return False
+    return True
 
 
 def _run_git(
@@ -148,6 +240,19 @@ def _get_head_info(repo_path: Path, is_bare: bool) -> dict[str, Any]:
     }
 
 
+def _commit_has_non_empty_diff(repo_path: Path, sha: str, is_merge: bool) -> bool:
+    """Verify a candidate revert commit modifies at least one file (reject --allow-empty fakes)."""
+    if is_merge:
+        return False
+    diff_res = _run_git(
+        repo_path,
+        ["diff-tree", "--no-commit-id", "--name-only", "-r", "--root", sha],
+    )
+    if diff_res.returncode != 0:
+        return False
+    return any(line.strip() for line in diff_res.stdout.splitlines())
+
+
 def _parse_commits(repo_path: Path, has_head: bool, branches: list[str]) -> dict[str, Any]:
     if not has_head and not branches:
         return {
@@ -155,6 +260,8 @@ def _parse_commits(repo_path: Path, has_head: bool, branches: list[str]) -> dict
             "non_merge_commits": 0,
             "merge_commits": 0,
             "revert_commits": 0,
+            "real_revert_commits": 0,
+            "main_real_revert_commits": 0,
             "conventional_commit_count": 0,
             "conventional_commit_rate": 0.0,
             "non_conventional_commits": [],
@@ -164,6 +271,19 @@ def _parse_commits(repo_path: Path, has_head: bool, branches: list[str]) -> dict
             "direct_main_commits": 0,
             "direct_main_commit_subjects": [],
         }
+
+    main_ref = (
+        "refs/heads/main"
+        if "main" in branches
+        else ("refs/heads/master" if "master" in branches else None)
+    )
+    main_reachable_shas: set[str] | None = None
+    if main_ref:
+        reach_res = _run_git(repo_path, ["rev-list", main_ref])
+        if reach_res.returncode == 0:
+            main_reachable_shas = {
+                line.strip() for line in reach_res.stdout.splitlines() if line.strip()
+            }
 
     log_targets: list[str] = ["--branches"]
     if has_head:
@@ -179,6 +299,8 @@ def _parse_commits(repo_path: Path, has_head: bool, branches: list[str]) -> dict
     non_merge_commits = 0
     merge_commits = 0
     revert_commits = 0
+    real_revert_commits = 0
+    main_real_revert_commits = 0
     conventional_commit_count = 0
     non_conventional_commits: list[str] = []
     authors_map: dict[str, dict[str, Any]] = {}
@@ -210,6 +332,10 @@ def _parse_commits(repo_path: Path, has_head: bool, branches: list[str]) -> dict
 
         if REVERT_COMMIT_RE.match(subject):
             revert_commits += 1
+            if _commit_has_non_empty_diff(repo_path, sha, is_merge):
+                real_revert_commits += 1
+                if main_reachable_shas is None or sha in main_reachable_shas:
+                    main_real_revert_commits += 1
 
         author_key = f"{author_name} <{author_email}>"
         if author_key not in authors_map:
@@ -226,11 +352,6 @@ def _parse_commits(repo_path: Path, has_head: bool, branches: list[str]) -> dict
         else 1.0 if total_commits > 0 else 0.0
     )
 
-    main_ref = (
-        "refs/heads/main"
-        if "main" in branches
-        else ("refs/heads/master" if "master" in branches else None)
-    )
     direct_main_commits = 0
     direct_main_subjects: list[str] = []
 
@@ -259,6 +380,8 @@ def _parse_commits(repo_path: Path, has_head: bool, branches: list[str]) -> dict
         "non_merge_commits": non_merge_commits,
         "merge_commits": merge_commits,
         "revert_commits": revert_commits,
+        "real_revert_commits": real_revert_commits,
+        "main_real_revert_commits": main_real_revert_commits,
         "conventional_commit_count": conventional_commit_count,
         "conventional_commit_rate": conventional_rate,
         "non_conventional_commits": non_conventional_commits[:15],
@@ -322,9 +445,11 @@ def _classify_path_violations(
     lower_name = basename.lower()
     parts_lower = {part.lower() for part in pure_path.parts}
 
-    if (lower_name == ".env" or lower_name.startswith(".env.")) and (
-        lower_name not in SAFE_ENV_FILENAMES
-    ):
+    is_env_file = (
+        lower_name in {".env", ".envrc"}
+        or lower_name.startswith((".env.", ".envrc."))
+    ) and lower_name not in SAFE_ENV_FILENAMES
+    if is_env_file:
         env_set.add(rel_path)
 
     if parts_lower & ARTIFACT_PATH_SEGMENTS or pure_path.suffix.lower() in ARTIFACT_EXTENSIONS:
@@ -349,9 +474,8 @@ def _scan_blob_bytes(
             match = pattern.search(line)
             if not match:
                 continue
-            if rule_name == "hardcoded-secret-assignment" and match.groups():
-                captured_lower = match.group(1).lower()
-                if any(word in captured_lower for word in PLACEHOLDER_WORDS):
+            if rule_name in PLACEHOLDER_CHECK_RULES and match.groups():
+                if _is_safe_placeholder(match.group(1)):
                     continue
             dedupe_key = (rel_path, rule_name, line_no)
             if dedupe_key not in seen_findings:
@@ -481,6 +605,7 @@ def audit_repository(
     require_tag: bool = False,
     require_revert: bool = False,
     max_direct_main: int | None = None,
+    min_conventional_rate: float = 0.80,
 ) -> dict[str, Any]:
     resolved = repo_path.resolve()
     valid, is_bare, err = _detect_git_repo(resolved)
@@ -499,35 +624,66 @@ def audit_repository(
     working_tree = _get_working_tree_status(resolved, is_bare)
     hygiene = _inspect_tracked_files(resolved, bool(head["has_commits"]), is_bare)
 
+    conv_ok = (min_conventional_rate <= 0.0) or (
+        history["conventional_commit_rate"] >= min_conventional_rate
+    )
     policy_checks: list[dict[str, Any]] = [
         {
             "name": "hygiene-clean",
             "passed": bool(hygiene["clean"]),
             "detail": (
-                "No committed .env, build artifacts, or secret patterns detected."
+                "No committed .env/.envrc, build artifacts, or secret patterns detected."
                 if hygiene["clean"]
-                else "Flagged committed .env, artifact paths, key files, or secret patterns."
+                else "Flagged committed .env/.envrc, artifact paths, key files, or secret patterns."
             ),
-        }
+        },
+        {
+            "name": "conventional-commits",
+            "passed": conv_ok,
+            "detail": (
+                f"Conventional commit rate: {history['conventional_commit_rate'] * 100:.1f}% "
+                f"(minimum required: {min_conventional_rate * 100:.1f}%)."
+            ),
+        },
     ]
 
+    if working_tree["checked"]:
+        policy_checks.append(
+            {
+                "name": "working-tree-clean",
+                "passed": bool(working_tree["clean"]),
+                "detail": (
+                    "Working tree is clean."
+                    if working_tree["clean"]
+                    else f"Working tree has {len(working_tree['dirty_files'])} dirty/untracked path(s)."
+                ),
+            }
+        )
+
     if require_tag:
-        tag_ok = tags["tag_count"] > 0
+        tag_ok = tags["annotated_tag_count"] >= 1
         policy_checks.append(
             {
                 "name": "require-tag",
                 "passed": tag_ok,
-                "detail": f"Found {tags['tag_count']} tag(s).",
+                "detail": (
+                    f"Found {tags['annotated_tag_count']} annotated tag(s) "
+                    f"({tags['tag_count']} total tag(s))."
+                ),
             }
         )
 
     if require_revert:
-        revert_ok = history["revert_commits"] > 0
+        revert_ok = history["main_real_revert_commits"] > 0
         policy_checks.append(
             {
                 "name": "require-revert",
                 "passed": revert_ok,
-                "detail": f"Found {history['revert_commits']} revert commit(s).",
+                "detail": (
+                    f"Found {history['main_real_revert_commits']} main-reachable real revert commit(s) "
+                    f"with non-empty diff ({history['real_revert_commits']} across all branches, "
+                    f"{history['revert_commits']} subject match(es))."
+                ),
             }
         )
 
@@ -545,6 +701,20 @@ def audit_repository(
         )
 
     audit_passed = all(check["passed"] for check in policy_checks)
+    digest_payload = {
+        "head_sha": head["sha"],
+        "audit_passed": audit_passed,
+        "conventional_commit_rate": history["conventional_commit_rate"],
+        "real_revert_commits": history["real_revert_commits"],
+        "main_real_revert_commits": history["main_real_revert_commits"],
+        "direct_main_commits": history["direct_main_commits"],
+        "hygiene_clean": hygiene["clean"],
+        "working_tree_clean": working_tree["clean"],
+        "annotated_tag_count": tags["annotated_tag_count"],
+    }
+    audit_digest = hashlib.sha256(
+        json.dumps(digest_payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
 
     return {
         "valid_repo": True,
@@ -557,6 +727,7 @@ def audit_repository(
         "hygiene": hygiene,
         "policy_checks": policy_checks,
         "audit_passed": audit_passed,
+        "audit_digest": audit_digest,
     }
 
 
@@ -585,7 +756,7 @@ def _format_human_report(report: dict[str, Any]) -> str:
         f"  Total commits          : {history['total_commits']}",
         f"  Non-merge commits      : {history['non_merge_commits']}",
         f"  Merge commits          : {history['merge_commits']}",
-        f"  Revert commits         : {history['revert_commits']}",
+        f"  Revert commits         : {history['revert_commits']} (real diff={history['real_revert_commits']})",
         f"  Conventional commits   : {history['conventional_commit_count']} "
         f"({history['conventional_commit_rate'] * 100:.1f}%)",
         f"  Distinct authors       : {history['author_count']} "
@@ -615,6 +786,7 @@ def _format_human_report(report: dict[str, Any]) -> str:
 
     lines.append("")
     lines.append(f"Audit Result: {'PASS' if report['audit_passed'] else 'FAIL'}")
+    lines.append(f"Audit Digest: {report['audit_digest']}")
     for check in report["policy_checks"]:
         status = "PASS" if check["passed"] else "FAIL"
         lines.append(f"  [{status}] {check['name']}: {check['detail']}")
@@ -645,6 +817,12 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Maximum allowed non-root single-parent commits on refs/heads/main",
     )
     parser.add_argument(
+        "--min-conventional-rate",
+        type=float,
+        default=0.80,
+        help="Minimum required Conventional Commit rate in [0.0, 1.0] (default: 0.80; 0.0 disables)",
+    )
+    parser.add_argument(
         "--strict-exit",
         action="store_true",
         help="Exit with code 2 when audit_passed is false",
@@ -661,6 +839,7 @@ def main(argv: list[str] | None = None) -> int:
         require_tag=args.require_tag,
         require_revert=args.require_revert,
         max_direct_main=args.max_direct_main,
+        min_conventional_rate=args.min_conventional_rate,
     )
 
     if args.json:

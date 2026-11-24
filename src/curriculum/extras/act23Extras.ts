@@ -152,6 +152,46 @@ export const ACT_23_EXTRAS: ExtraContentPack = {
       pitfall:
         'Ignoring the derived `gctx` inside worker `select` blocks or forgetting `g.SetLimit(n)` when fanning out over thousands of items.',
     },
+    {
+      id: 'fc-de-21',
+      tag: 'de',
+      prompt: 'In DuckDB `ASOF LEFT JOIN`, why must feature TTL staleness checks NOT go in the `WHERE` clause?',
+      hint: 'Filtering nullable right-hand columns in `WHERE` turns `LEFT JOIN` into `INNER JOIN`.',
+      answer:
+        'Putting `WHERE f.feature_ts >= e.event_ts - INTERVAL \'24 hours\'` drops unmatched cold-start rows (and even adding `OR f.feature_ts IS NULL` still drops returning users whose latest feature is stale `>24h`). Enforce TTL inside `SELECT CASE WHEN e.event_ts - f.feature_ts <= INTERVAL \'24 hours\' THEN f.val END` so every left event row is preserved.',
+      pitfall:
+        'Silently training churn/fraud models without cold-start users because the TTL `WHERE` clause pruned every user lacking prior feature history.',
+    },
+    {
+      id: 'fc-de-22',
+      tag: 'de',
+      prompt: 'How do you monitor and bound Postgres logical replication slots used by Debezium CDC?',
+      hint: 'Inspect `pg_replication_slots`, LSN lag, and `max_slot_wal_keep_size`.',
+      answer:
+        'Query `SELECT slot_name, active, pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn) FROM pg_replication_slots` for inactive slots (`active = false`) pinning WAL, and configure `max_slot_wal_keep_size` so dead slots invalidate before filling primary disk 100%.',
+      pitfall:
+        'Decommissioning a staging Debezium connector without running `pg_drop_replication_slot(...)`, leaving WAL segments pinned until Postgres crashes.',
+    },
+    {
+      id: 'fc-de-26',
+      tag: 'de',
+      prompt: 'Which three PostgreSQL DDL practices keep schema migrations zero-downtime under heavy OLTP traffic?',
+      hint: 'Bound lock waits, avoid blocking table rewrites on indexes, and validate constraints in two phases.',
+      answer:
+        '1) Always `SET lock_timeout = \'2s\'` before DDL so waiting `ACCESS EXCLUSIVE` locks abort instead of piling behind long reads. 2) Build indexes with `CREATE INDEX CONCURRENTLY` (no write lock). 3) Add constraints with `NOT VALID` first, then run `ALTER TABLE ... VALIDATE CONSTRAINT` (`SHARE UPDATE EXCLUSIVE`, non-blocking for reads/writes).',
+      pitfall:
+        'Running plain `ALTER TABLE ... ADD CONSTRAINT CHECK (...)` or `CREATE INDEX` without `lock_timeout`; even a brief waiting DDL blocks EVERY queued `SELECT`/`INSERT` behind an active analytics query.',
+    },
+    {
+      id: 'fc-de-27',
+      tag: 'de',
+      prompt: 'Compare PgBouncer `transaction` vs `session` pooling, and name the main client trap in `transaction` mode.',
+      hint: 'When connections return to the pool and what happens to session-level `SET` or prepared statements.',
+      answer:
+        'In `session` mode, a server backend stays pinned until the client disconnects (offering little multiplexing). In `transaction` mode, PgBouncer returns the Postgres backend immediately after `COMMIT`/`ROLLBACK`, multiplexing thousands of app connections onto ~25 backend sockets. Avoid session-wide `SET`, `LISTEN`, temp tables, or unconfigured named prepared statements.',
+      pitfall:
+        'Enabling `pool_mode = transaction` while psycopg/SQLAlchemy leaves client prepared statements enabled without PgBouncer >= 1.21 `max_prepared_statements`, causing `prepared statement "..." does not exist` errors.',
+    },
   ],
   drills: [
     {
@@ -160,7 +200,7 @@ export const ACT_23_EXTRAS: ExtraContentPack = {
       severity: 'critical',
       title: 'G3: Blind `git checkout --ours` During Rebase Silently Deletes Teammate Guard',
       symptom:
-        'Developer runs `git pull --rebase origin main` after a teammate merged a `schema_version` partition-key fix, hits a conflict in `src/schema.py`, runs `git checkout --ours src/schema.py`, and pushes—reintroducing production out-of-order overwrites.',
+        'Developer runs `git pull --rebase origin main` after a teammate merged a `schema_version` partition-key fix, hits a conflict in `src/schema.py`, runs `git checkout --ours src/schema.py`, and pushes--reintroducing production out-of-order overwrites.',
       artifactTitle: 'terminal_rebase_log.txt',
       artifactCode: `$ git pull --rebase origin main
 CONFLICT (content): Merge conflict in src/schema.py
@@ -169,34 +209,35 @@ $ git checkout --ours src/schema.py
 $ git add src/schema.py && git rebase --continue
 $ git push --force-with-lease origin feat/aggregator-metrics`,
       question:
-        'Why did `git checkout --ours` wipe out the teammate commit on `main`, and what went wrong conceptually during `git rebase`?',
+        'Why did `git checkout --ours` wipe out part of the work, and what went wrong conceptually during `git rebase`?',
       options: [
         {
           id: 'a',
-          label: 'During `git rebase`, `HEAD` (`--ours`) is the upstream `main` commit being replayed onto—Wait no, `--ours` keeps `main` and drops the feature!',
+          label: 'Passing `--force-with-lease` re-applies stale remote ref blobs whenever a rebase resolves file conflicts.',
           explanation:
-            'Be careful with rebase polarity: during `git rebase`, `HEAD` is actually the target base (`origin/main`) while `--theirs` is your replayed commit—either way, `--ours` or `--theirs` discards half the work! Here `--theirs` vs `--ours` blind selection drops one side completely instead of performing a true 3-way merge.',
+            '`--force-with-lease` safely guards against unseen remote pushes; the deleted code was dropped earlier during `--ours` conflict resolution.',
         },
         {
           id: 'b',
-          label: 'Blindly choosing `--ours` or `--theirs` on a shared file overwrites one author hunk entirely; in rebase `--ours` is the upstream base and `--theirs` is your commit, so blind flags discard critical code either way.',
+          label: 'Git rebase cannot perform 3-way line merges on Python files unless `rerere.enabled` is configured.',
           explanation:
-            'Correct! Rebase flips `--ours` (upstream base being replayed onto) and `--theirs` (your commit being replayed), and choosing EITHER flag wholesale drops the other engineer change. You must inspect both hunks (`HEAD` and incoming), preserve both edits, and run the test suite before `--continue`.',
+            'Git handles 3-way conflict merges identically for all text files; `rerere` merely caches repeated conflict resolutions.',
         },
         {
           id: 'c',
-          label: '`--force-with-lease` corrupts the index during a rebase.',
+          label: 'During rebase, `--ours` is upstream `main` and `--theirs` is your commit, so blind flags drop code.',
           explanation:
-            'Incorrect: `--force-with-lease` safely checks remote branch tracking before pushing; the damage happened during conflict resolution.',
+            'Rebase flips `--ours` and `--theirs` relative to merge, and picking either flag wholesale discards the other author\'s changes instead of merging both.',
         },
         {
           id: 'd',
-          label: 'Git rebase cannot resolve conflicts in Python files without a merge commit.',
+          label: 'Running `git pull --rebase` discards local index state before writing conflict markers to `src/schema.py`.',
           explanation:
-            'Incorrect: Git resolves 3-way conflicts identically across all text files once both edits are manually reconciled and staged.',
+            'Conflict markers accurately record both sides (`HEAD` and the replayed commit); blindly choosing `--ours` threw one side away.',
         },
       ],
-      correctOptionId: 'b',
+      correctOptionId: 'c',
+      diagnosticKeywords: ['ours', 'theirs', 'rebase', 'conflict', '3-way'],
       rootCause:
         'Resolving a 3-way rebase conflict with a wholesale `--ours`/`--theirs` flag instead of manually combining both upstream (`origin/main`) and feature-branch changes.',
       preventionRule:
@@ -225,30 +266,31 @@ $ git push --force-with-lease origin feat/aggregator-metrics`,
       options: [
         {
           id: 'a',
-          label: 'Processing (45s) exceeds `ack_deadline_seconds=10` without lease extension, AND the Pub/Sub service agent lacks publisher/subscriber IAM roles to forward to `orders_dlq`.',
+          label: 'Pub/Sub Pull batches cap payloads at 10 KB when dead-letter policies are enabled on a subscription.',
           explanation:
-            'Correct! At t=10s Pub/Sub assumes the worker crashed and redelivers the batch (exhausting attempts); meanwhile without `roles/pubsub.publisher` on the DLT and `roles/pubsub.subscriber` on the subscription for the GCP Pub/Sub service agent, dead-letter forwarding silently fails.',
+            'Pub/Sub supports up to 10 MB per message regardless of dead-letter policy configuration.',
         },
         {
           id: 'b',
-          label: 'Pub/Sub Pull subscriptions cap messages at 10 bytes when dead-letter policies are attached.',
+          label: 'Setting `max_delivery_attempts = 5` prevents workers from acking valid batches that exceed 10 seconds.',
           explanation:
-            'Incorrect: Pub/Sub message size limit is 10 MB regardless of dead-letter policies.',
+            '`max_delivery_attempts` only triggers forwarding to the DLT after repeated failed deliveries; lease expiry caused redeliveries.',
         },
         {
           id: 'c',
-          label: 'Setting `max_delivery_attempts = 5` disables acknowledgment for valid messages.',
+          label: 'Cloud Pub/Sub requires a Dataflow pipeline to copy nacked messages into a Dead-Letter Topic.',
           explanation:
-            'Incorrect: `max_delivery_attempts` only governs when failing/nacked messages route to the DLT.',
+            'Managed Pub/Sub natively forwards expired/nacked messages directly to the configured Dead-Letter Topic once IAM bindings are granted.',
         },
         {
           id: 'd',
-          label: 'Cloud Pub/Sub requires Cloud Dataflow to send messages to a Dead-Letter Topic.',
+          label: '45s work exceeds `ack_deadline_seconds=10`, and the Pub/Sub service agent lacks DLT IAM permissions.',
           explanation:
-            'Incorrect: native Pub/Sub subscriptions forward to dead-letter topics directly once service-agent IAM bindings are granted.',
+            'At t=10s Pub/Sub assumes worker failure and redelivers; meanwhile missing publisher/subscriber IAM roles on the service agent silently drop DLT routing.',
         },
       ],
-      correctOptionId: 'a',
+      correctOptionId: 'd',
+      diagnosticKeywords: ['ack', 'deadline', 'lease', 'dead-letter', 'iam'],
       rootCause:
         'Batch processing outlived the 10-second ack deadline without lease renewal (`modify_ack_deadline`), and the GCP-managed Pub/Sub service agent lacked IAM permissions on the DLT/subscription.',
       preventionRule:
@@ -260,7 +302,7 @@ $ git push --force-with-lease origin feat/aggregator-metrics`,
       severity: 'important',
       title: 'Async Read-Replica Lag Causes Duplicate Checkout After Successful Primary Commit',
       symptom:
-        'User clicks "Confirm Plan", API commits `status = PAID` on Postgres Primary, redirects immediately to `/status`, which queries an async read replica lagging 850ms behind WAL replay—showing `PENDING` and letting the user double-submit.',
+        'User clicks "Confirm Plan", API commits `status = PAID` on Postgres Primary, redirects immediately to `/status`, which queries an async read replica lagging 850ms behind WAL replay--showing `PENDING` and letting the user double-submit.',
       artifactTitle: 'checkout_service.py',
       artifactCode: `def confirm_plan(user_id: str, plan_id: str) -> dict:
     primary_db.execute(
@@ -281,30 +323,31 @@ def get_plan_status(user_id: str) -> dict:
       options: [
         {
           id: 'a',
-          label: 'PostgreSQL commits transactions lazily in background cron jobs.',
+          label: 'Async WAL lag (850ms) meant the replica had not yet replayed the commit, breaking read-your-own-writes.',
           explanation:
-            'Incorrect: once `primary_db.commit()` returns, the WAL record is flushed and visible on the primary immediately.',
+            'Async read replicas scale read throughput by replaying WAL slightly behind primary; routing immediate post-write checks there reads stale `PENDING` rows.',
         },
         {
           id: 'b',
-          label: 'Async replication streams WAL to read replicas after primary commit; under 850ms replication lag, the replica has not yet replayed the new WAL LSN (Read-Your-Own-Writes violation).',
+          label: 'PostgreSQL flushes `COMMIT` durability logs lazily on 1-second checkpoints before updating primary pages.',
           explanation:
-            'Correct! Read replicas trade freshness for horizontal read scaling. Immediately routing a writer back to a lagging replica breaks read-your-own-writes consistency.',
+            'Once `primary_db.commit()` returns, WAL is already fsynced and immediately visible to new snapshots on the primary.',
         },
         {
           id: 'c',
-          label: 'Read replicas ignore `WHERE` clauses during WAL replay.',
+          label: 'Read replicas bypass MVCC row versioning for indexed `WHERE` queries until `ANALYZE` runs.',
           explanation:
-            'Incorrect: replicas execute consistent MVCC snapshots as of their replayed WAL position.',
+            'Replicas enforce full MVCC transaction visibility consistent with their latest replayed WAL LSN regardless of `ANALYZE`.',
         },
         {
           id: 'd',
-          label: 'MVCC prevents `SELECT` from seeing committed `UPDATE` rows on any Postgres node.',
+          label: 'Parameterized `UPDATE` statements require `REPEATABLE READ` isolation to become visible cross-pool.',
           explanation:
-            'Incorrect: new transactions on the primary immediately see committed changes.',
+            'Default `READ COMMITTED` sees committed changes right away on the primary; cross-node replication lag caused the stale read.',
         },
       ],
-      correctOptionId: 'b',
+      correctOptionId: 'a',
+      diagnosticKeywords: ['replica', 'lag', 'wal', 'read-your-own-writes', 'primary'],
       rootCause:
         'Unconditional read-replica routing violated Read-Your-Own-Writes consistency while the async replica lagged 850ms behind the primary WAL.',
       preventionRule:
@@ -316,7 +359,7 @@ def get_plan_status(user_id: str) -> dict:
       severity: 'critical',
       title: 'Unbounded Hot Partition Key Causes SSTable Compaction Storms & Node OOM',
       symptom:
-        'An event-ledger cluster handles 10,000 small merchants cleanly, then one mega-merchant hits 200M events—pushing a single partition past 18 GB, triggering tombstone/compaction GC pauses and read timeouts.',
+        'An event-ledger cluster handles 10,000 small merchants cleanly, then one mega-merchant hits 200M events--pushing a single partition past 18 GB, triggering tombstone/compaction GC pauses and read timeouts.',
       artifactTitle: 'ledger_schema.cql',
       artifactCode: `CREATE TABLE merchant_events (
     merchant_id text,
@@ -329,34 +372,203 @@ def get_plan_status(user_id: str) -> dict:
       options: [
         {
           id: 'a',
-          label: 'Using `merchant_id` alone as the partition key pins EVERY historical event for that merchant onto the same replica nodes forever, creating an unbounded multi-GB hot partition.',
+          label: '`CLUSTERING ORDER BY (event_ts DESC)` forces sequential cluster-wide table scans across every replica.',
           explanation:
-            'Correct! In wide-column / hash-sharded stores (Cassandra, Bigtable, DynamoDB), a single partition key cannot span multiple shards; high-volume tenants require a composite time-bucket or salt suffix such as `((merchant_id, day_bucket), event_ts, event_id)`.',
+            'Clustering order simply reverses SSTable sort order inside each partition without scanning other partitions.',
         },
         {
           id: 'b',
-          label: '`CLUSTERING ORDER BY (event_ts DESC)` forces full table scans on every insert.',
+          label: 'Keying solely by `merchant_id` pins 200M rows onto one replica set, creating an 18 GB hot partition.',
           explanation:
-            'Incorrect: clustering order sets on-disk SSTable sort order inside each partition, not a table scan.',
+            'Consistent hashing assigns each partition key token to a single replica set; large tenants need a composite time-bucket or salt in the partition key.',
         },
         {
           id: 'c',
-          label: 'UUID columns cannot participate in clustering keys.',
+          label: 'Including `uuid` in clustering keys forces Cassandra to decompress all payloads during read lookups.',
           explanation:
-            'Incorrect: adding `event_id` as a clustering tie-breaker is standard and valid.',
+            'Adding `event_id` as a clustering tie-breaker is standard practice to guarantee uniqueness when timestamps collide.',
         },
         {
           id: 'd',
-          label: 'Adding more nodes automatically splits a single partition key across machines.',
+          label: 'Adding nodes shrinks partitions automatically only after `nodetool repair` splits large SSTable keys.',
           explanation:
-            'Incorrect: consistent hashing assigns each distinct partition key token to a single primary replica set—adding nodes cannot split an undivided partition key.',
+            'Adding nodes rebalances distinct partition tokens, never splitting an undivided single partition key onto multiple shards.',
         },
       ],
-      correctOptionId: 'a',
+      correctOptionId: 'b',
+      diagnosticKeywords: ['partition', 'unbounded', 'hot', 'bucket', 'compaction'],
       rootCause:
         'Unbounded partition key (`merchant_id` without a time bucket or shard salt) concentrated 100% of one mega-merchant writes and multi-GB history onto one partition token.',
       preventionRule:
         'Keep partitions bounded (< 100 MB target) by incorporating a deterministic time bucket and/or shard salt into the partition key: `PRIMARY KEY ((merchant_id, yyyymm_bucket, shard_id), event_ts, event_id)`.',
+    },
+    {
+      id: 'de-debezium-wal-disk-full',
+      track: 'de',
+      severity: 'critical',
+      title: 'D5: Inactive Postgres Replication Slot Pins WAL Until Primary Disk Hits 100%',
+      symptom:
+        'A staging Debezium connector stopped running two weeks ago; tonight the primary Postgres database crashes with `PANIC: could not write to file "pg_wal/...": No space left on device`.',
+      artifactTitle: 'pg_stat_activity_wal_audit.sql',
+      artifactCode: `SELECT slot_name, plugin, active,
+       pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn)) AS retained_wal
+FROM pg_replication_slots;
+
+--   slot_name          | plugin   | active | retained_wal
+-- ---------------------+----------+--------+--------------
+--  debezium_orders_stg | pgoutput | f      | 142 GB       <-- NEVER DROPPED!
+--  debezium_prod       | pgoutput | t      | 48 MB
+
+$ df -h /var/lib/postgresql/data
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/nvme0n1p1  160G  160G    0B 100% /var/lib/postgresql/data
+
+# /var/log/postgresql/postgresql.log:
+PANIC:  could not write to file "pg_wal/xlogtemp.4412": No space left on device`,
+      question:
+        'Why did PostgreSQL retain 142 GB of `pg_wal` segments and exhaust the primary volume?',
+      options: [
+        {
+          id: 'a',
+          label: 'PostgreSQL autovacuum stops recycling old `pg_wal` segments whenever `pgoutput` publications exist.',
+          explanation:
+            'Publications themselves do not retain WAL; an unconsumed replication slot (`active = f`) forces WAL retention.',
+        },
+        {
+          id: 'b',
+          label: 'Inactive slot `debezium_orders_stg` pinned `restart_lsn`, blocking WAL cleanup until disk hit 100%.',
+          explanation:
+            'Postgres refuses to recycle WAL segments newer than any slot\'s `restart_lsn`; orphaned inactive slots hold WAL indefinitely unless bounded or dropped.',
+        },
+        {
+          id: 'c',
+          label: 'Long-running `SELECT` queries on `debezium_prod` prevented checkpoints from flushing dirty shared buffers.',
+          explanation:
+            'The active prod slot retained only 48 MB; inactive `debezium_orders_stg` (`active = f`) held 142 GB of unconsumed WAL.',
+        },
+        {
+          id: 'd',
+          label: 'The `pg_wal_lsn_diff` monitor view locks WAL segments in memory during periodic health check queries.',
+          explanation:
+            '`pg_wal_lsn_diff` is a read-only arithmetic helper on two LSN values and never retains WAL segments.',
+        },
+      ],
+      correctOptionId: 'b',
+      diagnosticKeywords: ['replication slot', 'wal', 'inactive', 'disk', 'debezium'],
+      rootCause:
+        'An abandoned logical replication slot (`debezium_orders_stg`, `active = f`) pinned `restart_lsn` two weeks back, preventing PostgreSQL from recycling 142 GB of `pg_wal` files.',
+      preventionRule:
+        'Alert on `active = false` or high `pg_wal_lsn_diff` in `pg_replication_slots`, drop unused slots with `SELECT pg_drop_replication_slot(\'...\')`, and set `max_slot_wal_keep_size` as a hard circuit breaker.',
+    },
+    {
+      id: 'mlops-asof-where-ttl-drop',
+      track: 'mlops',
+      severity: 'important',
+      title: 'M3: DuckDB `ASOF LEFT JOIN` TTL Check in `WHERE` Silently Drops Cold-Start Users',
+      symptom:
+        'Offline training set suddenly drops 38% of new/first-time user accounts, causing production fraud false positives on new signups while offline metrics look clean.',
+      artifactTitle: 'build_pit_features.sql',
+      artifactCode: `-- Intended: Left-join latest user velocity feature within 24h TTL,
+-- preserving cold-start users as NULL so the model learns cold-start priors.
+SELECT
+    e.tx_id,
+    e.user_id,
+    e.event_ts,
+    f.tx_count_24h,
+    e.is_fraud
+FROM tx_events AS e
+ASOF LEFT JOIN user_features AS f
+  ON e.user_id = f.user_id
+ AND e.event_ts >= f.feature_ts
+WHERE f.feature_ts >= e.event_ts - INTERVAL '24 hours';
+
+-- Validation count audit:
+-- tx_events rows:       500,000
+-- joined training rows: 310,000  (190,000 cold-start rows vanished!)`,
+      question:
+        'Why did 190,000 cold-start users vanish despite using `ASOF LEFT JOIN`?',
+      options: [
+        {
+          id: 'a',
+          label: 'DuckDB `ASOF LEFT JOIN` defaults to `INNER JOIN` semantics unless `f.user_id IS NULL` appears in `ON`.',
+          explanation:
+            '`ASOF LEFT JOIN` preserves unmatched left rows with `NULL` right columns; the `WHERE` predicate filtered them out afterwards.',
+        },
+        {
+          id: 'b',
+          label: 'The `e.event_ts >= f.feature_ts` inequality forces DuckDB to drop rows lacking an exact timestamp match.',
+          explanation:
+            'Inequality matching on `event_ts >= feature_ts` is standard `ASOF` nearest-prior-match syntax and keeps unmatched left rows.',
+        },
+        {
+          id: 'c',
+          label: 'Filtering `f.feature_ts` in `WHERE` rejects `NULL` unmatched rows, turning `LEFT JOIN` into `INNER JOIN`.',
+          explanation:
+            'Since `NULL >= timestamp` evaluates to `UNKNOWN`, putting the 24h TTL filter in `WHERE` silently dropped every cold-start user.',
+        },
+        {
+          id: 'd',
+          label: 'Subtracting `INTERVAL \'24 hours\'` from `event_ts` overflows DuckDB nanosecond timestamps on old users.',
+          explanation:
+            'Timestamp interval arithmetic executes accurately; the `WHERE` filter simply excluded all rows where `f.feature_ts` was `NULL`.',
+        },
+      ],
+      correctOptionId: 'c',
+      diagnosticKeywords: ['asof', 'left join', 'where', 'ttl', 'cold-start'],
+      rootCause:
+        'Applying a feature TTL filter on right-table column `f.feature_ts` inside `WHERE` eliminated all unmatched `NULL` cold-start rows, degenerating `ASOF LEFT JOIN` into an inner join.',
+      preventionRule:
+        'Enforce feature TTLs strictly via `SELECT CASE WHEN e.event_ts - f.feature_ts <= INTERVAL \'24 hours\' THEN f.val END` (never in `WHERE`, which drops stale-TTL returning users even with `OR f.feature_ts IS NULL`), and assert `COUNT(*) == COUNT(tx_events)` in CI.',
+    },
+    {
+      id: 'de-pg-migration-access-exclusive-lock',
+      track: 'de',
+      severity: 'critical',
+      title: 'D7: Blocking DDL Lock Queue Freezes OLTP Postgres Behind One Slow Analytics SELECT',
+      symptom:
+        'A routine deployment runs `ALTER TABLE orders ADD CONSTRAINT chk_pos CHECK (amount_cents > 0);` and within 12 seconds all checkout API pods time out with `PgBouncer pooler connection timeout` while CPU sits at 8%.',
+      artifactTitle: 'migrations/019_add_check.sql + pg_stat_activity.txt',
+      artifactCode: `-- Migration executed during deploy WITHOUT lock_timeout or NOT VALID:
+ALTER TABLE orders ADD CONSTRAINT chk_pos CHECK (amount_cents > 0);
+
+-- pg_stat_activity snapshot at outage t+10s:
+-- pid 4102 | active (4m12s) | SELECT SUM(amount_cents) FROM orders ...  [holds ACCESS SHARE]
+-- pid 4889 | waiting        | ALTER TABLE orders ADD CONSTRAINT ...    [requests ACCESS EXCLUSIVE]
+-- pid 4901..5120 | waiting  | INSERT INTO orders ... / SELECT ...      [blocked behind pid 4889!]`,
+      question:
+        'Why did one background `SELECT` and one `ALTER TABLE` stall all 220 OLTP checkout connections?',
+      options: [
+        {
+          id: 'a',
+          label: 'Running CREATE INDEX without CONCURRENTLY drops active PgBouncer transaction pool sockets across clients.',
+          explanation:
+            'PgBouncer sockets remain open; queries block inside PostgreSQL lock queues until the app pool times out.',
+        },
+        {
+          id: 'b',
+          label: 'PostgreSQL CHECK constraints force synchronous WAL replay pauses on async replicas before primary locks.',
+          explanation:
+            'Primary DDL locking is local to primary lock queues; the outage occurred because `ACCESS EXCLUSIVE` blocked primary queries.',
+        },
+        {
+          id: 'c',
+          label: 'PgBouncer transaction pooling forbids ALTER TABLE DDL unless every backend uses prepared statements.',
+          explanation:
+            'Migration runners normally connect directly or via session mode, and prepared statements are unrelated to DDL lock queues.',
+        },
+        {
+          id: 'd',
+          label: 'Waiting ACCESS EXCLUSIVE DDL queued behind a long SELECT, blocking all subsequent OLTP traffic.',
+          explanation:
+            'PostgreSQL lock queues respect FIFO ordering: while `ALTER TABLE` waits for `ACCESS EXCLUSIVE` behind pid 4102, every later `SELECT`/`INSERT` queues behind `ALTER TABLE`.',
+        },
+      ],
+      correctOptionId: 'd',
+      diagnosticKeywords: ['lock_timeout', 'access exclusive', 'concurrently', 'not valid', 'expand-contract'],
+      rootCause:
+        'Unbounded `ALTER TABLE ADD CONSTRAINT` requested `ACCESS EXCLUSIVE` without `SET lock_timeout` or `NOT VALID`, queuing behind an active reporting `SELECT` and stalling every subsequent OLTP query in the lock queue.',
+      preventionRule:
+        'Always `SET lock_timeout = \'2s\'` with retry backoff before DDL, use Expand-Contract across rolling app deploys, add constraints in two steps (`NOT VALID` then `VALIDATE CONSTRAINT`), build indexes with `CREATE INDEX CONCURRENTLY`, and isolate analytics from OLTP.',
     },
   ],
 };

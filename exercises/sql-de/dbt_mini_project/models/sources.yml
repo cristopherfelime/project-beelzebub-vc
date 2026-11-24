@@ -1,0 +1,10 @@
+version: 2
+
+sources:
+  - name: raw_payments
+    schema: raw
+    tables:
+      - name: orders_cdc
+        description: "Append-only CDC stream of merchant orders with out-of-order versions."
+      - name: merchants
+        description: "Merchant master attributes captured for SCD Type 2 snapshots."

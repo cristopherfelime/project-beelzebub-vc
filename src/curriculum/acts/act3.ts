@@ -41,7 +41,7 @@ export const ACT_3: ActDefinition = {
           ],
           bullets: [
             'Python `multiprocessing` escapes the GIL only by spawning separate OS processes and serializing/copying data over pipes or shared memory.',
-            'Python excels as the ergonomic orchestration and modeling control layer—not the inner tight row-parsing or SIMD kernel loop.',
+            'Python excels as the ergonomic orchestration and modeling control layer--not the inner tight row-parsing or SIMD kernel loop.',
           ],
           takeaway:
             'Keep Python at the orchestration and API boundary; push CPU-heavy parsing, tokenization, and columnar transforms into native contiguous memory.',
@@ -49,7 +49,7 @@ export const ACT_3: ActDefinition = {
         {
           heading: '2. Why Data/AI Kernels Pick Rust (Polars, DataFusion, Pydantic-core, Tokenizers)',
           paragraphs: [
-            'Modern data and AI tooling—Polars, Apache Arrow DataFusion, `pydantic-core`, HuggingFace `tokenizers`, `safetensors`, and `ruff`—increasingly standardizes on Rust.',
+            'Modern data and AI tooling--Polars, Apache Arrow DataFusion, `pydantic-core`, HuggingFace `tokenizers`, `safetensors`, and `ruff`--increasingly standardizes on Rust.',
             'Rust compiles to native machine code via LLVM with zero garbage collector (no Stop-The-World tail-latency pauses), deterministic RAII `Drop` resource cleanup, fearless data-race-free multithreading enforced at compile time (`Send`/`Sync`), and seamless FFI integration into Python via PyO3 and the Apache Arrow C Data Interface.',
           ],
           bullets: [
@@ -119,7 +119,7 @@ export const ACT_3: ActDefinition = {
               badge: 'ZERO GC + GIL FREE',
               accent: 'orange',
               detail:
-                'Releases Python GIL (`py.allow_threads`), executes parallel Rayon/LLVM SIMD kernels, and drops buffers deterministically.',
+                'Releases Python GIL (`py.detach`), executes parallel Rayon/LLVM SIMD kernels, and drops buffers deterministically.',
             },
             {
               id: 'storage',
@@ -193,7 +193,7 @@ def sum_valid_cents(df: pl.LazyFrame) -> int:
     )
     return int(out.item())`,
           explanation:
-            'Polars plans lazily and delegates execution to compiled Rust SIMD kernels over Arrow arrays with the GIL released—delivering 10x-50x speedup and far lower RAM than boxed Python dicts.',
+            'Polars plans lazily and delegates execution to compiled Rust SIMD kernels over Arrow arrays with the GIL released--delivering 10x-50x speedup and far lower RAM than boxed Python dicts.',
         },
       ],
       internalsCallouts: [
@@ -204,7 +204,7 @@ def sum_valid_cents(df: pl.LazyFrame) -> int:
           deepDive: [
             'Go GC skips scanning slices of non-pointer scalars (`[]int64`, `[]byte`), making buffer-heavy Go code fast when pointers are avoided.',
             'Rust guarantees zero runtime GC scanning even on complex nested structs (`Vec<Record>`), freeing memory deterministically at scope exit.',
-            'CFFI/PyO3 calls only pay off when batch work amortizes the microsecond FFI boundary crossing—never call Rust per single scalar row inside a Python `for` loop.',
+            'CFFI/PyO3 calls only pay off when batch work amortizes the microsecond FFI boundary crossing--never call Rust per single scalar row inside a Python `for` loop.',
           ],
         },
       ],
@@ -215,27 +215,27 @@ def sum_valid_cents(df: pl.LazyFrame) -> int:
           options: [
             {
               id: 'a',
-              label: 'The CPython GIL allows only one thread to execute Python bytecode at a time.',
-              explanation:
-                'Correct! CPython threads interleave on one core for CPU-bound Python bytecode unless a native C/Rust extension explicitly releases the GIL.',
+              label: 'Python threads receive separate copies of every input list via pickle IPC before running on cores.',
+              explanation: 'Incorrect: multiprocessing serializes inputs across pipes, whereas threads share address space.',
             },
             {
               id: 'b',
-              label: 'Linux limits Python processes to 1 thread.',
-              explanation: 'Incorrect: Linux spawns real pthreads; the GIL inside CPython serializes bytecode execution.',
+              label: 'Linux pins every Python process to a single physical core unless numactl overrides CPU affinity.',
+              explanation: 'Incorrect: Linux spawns real kernel threads across cores, though CPython serializes bytecode execution.',
             },
             {
               id: 'c',
-              label: 'JSON strings cannot cross CPU caches.',
-              explanation: 'Incorrect: CPU caches share memory natively; the GIL is the bottleneck.',
+              label: 'Python threads do not share process memory, forcing explicit mutex copies across L3 caches.',
+              explanation: 'Incorrect: threads share process heap memory, which is why CPython reference counts need serialization.',
             },
             {
               id: 'd',
-              label: 'Python threads do not share process memory.',
-              explanation: 'Incorrect: threads share address space, which is why the GIL protects reference counts.',
+              label: 'The CPython GIL permits only one thread at a time to execute Python bytecode.',
+              explanation:
+                'Correct! CPU-bound Python bytecode loops contend on the GIL unless delegated to native C/Rust extensions that detach it.',
             },
           ],
-          correctOptionId: 'a',
+          correctOptionId: 'd',
         },
         {
           id: 'q-3-1-2',
@@ -243,77 +243,142 @@ def sum_valid_cents(df: pl.LazyFrame) -> int:
           options: [
             {
               id: 'a',
-              label: 'Zero garbage collector pauses, deterministic RAII cleanup, and frictionless PyO3 / Arrow C FFI without embedding a secondary GC runtime.',
-              explanation:
-                'Correct! Embedding a Go GC runtime inside a Python/C process creates complex FFI pinning and GC overhead, whereas Rust drops deterministically with C-like ABI.',
+              label: 'Rust compiles strictly faster than Go during iterative development and supports dynamic monkey-patching.',
+              explanation: 'Incorrect: Go compiles much faster than Rust, and Rust is statically typed with no monkey-patching.',
             },
             {
               id: 'b',
-              label: 'Rust compiles strictly faster than Go.',
-              explanation: 'Incorrect: Go typically compiles significantly faster than Rust.',
+              label: 'Zero GC pauses, deterministic Drop cleanup, and clean C/PyO3/Arrow FFI without embedding a Go runtime.',
+              explanation:
+                'Correct! Embedding a Go GC runtime inside a Python process complicates pinning and tail latency, whereas Rust uses a C-compatible ABI with zero GC.',
             },
             {
               id: 'c',
-              label: 'Go lacks support for arrays or structs.',
-              explanation: 'Incorrect: Go has contiguous arrays, slices, and structs.',
+              label: 'Go lacks contiguous slice memory layouts and forces every struct field onto a boxed heap allocation.',
+              explanation: 'Incorrect: Go supports contiguous value slices like `[]int64` and inline value structs.',
             },
             {
               id: 'd',
-              label: 'Rust runs inside the JVM.',
-              explanation: 'Incorrect: Rust compiles directly to native machine code via LLVM.',
+              label: 'Rust executes inside the JVM JIT compiler so it shares bytecode frames directly with CPython.',
+              explanation: 'Incorrect: Rust compiles directly to native machine code via LLVM without any JVM.',
+            },
+          ],
+          correctOptionId: 'b',
+        },
+        {
+          id: 'q-3-1-3',
+          question: 'Inspect the two implementations below. Why does the second approach deliver 10x-50x speedup over the first on 10M records?',
+          codeSnippet: `# Approach A (Python loop)
+total = sum(int(r["amount_cents"]) for r in rows if r["status"] == "PAID")
+
+# Approach B (Polars LazyFrame)
+total = df.filter(pl.col("status") == "PAID").select(pl.col("amount_cents").sum()).collect().item()`,
+          options: [
+            {
+              id: 'a',
+              label: 'Polars converts Python dictionaries into pickle payloads and executes across 16 forked subprocesses automatically.',
+              explanation: 'Incorrect: Polars avoids Python objects and multiprocessing pickling completely.',
+            },
+            {
+              id: 'b',
+              label: 'Python generator expressions disable CPU branch prediction while Polars runs SQL over uncompressed CSV strings.',
+              explanation: 'Incorrect: Polars operates on typed binary Arrow buffers rather than raw CSV text.',
+            },
+            {
+              id: 'c',
+              label: 'Polars runs multi-threaded Rust SIMD over contiguous Arrow buffers outside the GIL instead of chasing boxed PyObjects.',
+              explanation:
+                'Correct! Contiguous columnar memory plus unlocked multi-core Rust SIMD removes both GIL contention and per-row heap pointer chasing.',
+            },
+            {
+              id: 'd',
+              label: 'Polars evaluates `sum()` eagerly on GPU CUDA tensor cores without transferring buffers to host RAM.',
+              explanation: 'Incorrect: standard Polars runs vectorized SIMD on host CPU cores unless explicitly configured for GPU engines.',
+            },
+          ],
+          correctOptionId: 'c',
+        },
+        {
+          id: 'q-3-1-4',
+          question: 'Consider the memory footprint of 10M `int64` elements across Python, Go, and Rust. Why does Go `[]int64` avoid heavy GC scan overhead compared to `[]*int64`?',
+          codeSnippet: `Python list[int]: ~360+ MB (8B pointers + 28B PyLong heap objects)
+Go     []int64:   ~80 MB   (contiguous scalar slice)
+Rust   Vec<i64>:  ~80 MB   (contiguous scalar buffer, deterministic Drop)`,
+          options: [
+            {
+              id: 'a',
+              label: 'Go GC marks scalar slices as pointer-free (`noscan`), skipping per-element tracing during mark phases.',
+              explanation:
+                'Correct! Contiguous scalar slices `[]int64` or `[]byte` contain zero heap pointers, letting Go GC skip scanning millions of elements.',
+            },
+            {
+              id: 'b',
+              label: 'Go automatically disables garbage collection globally whenever any slice exceeds 10 MB.',
+              explanation: 'Incorrect: GC remains active, though pointer-free spans require O(1) mark effort.',
+            },
+            {
+              id: 'c',
+              label: 'Go allocates `[]int64` strictly on the calling goroutine stack regardless of slice length.',
+              explanation: 'Incorrect: large slices allocate their backing array on the heap.',
+            },
+            {
+              id: 'd',
+              label: 'Go converts 64-bit integers into 32-bit floats during slice append operations.',
+              explanation: 'Incorrect: `[]int64` always stores exact 64-bit signed integers.',
             },
           ],
           correctOptionId: 'a',
         },
         {
-          id: 'q-3-1-3',
-          question: 'Which class of infrastructure problems best plays to Go strengths?',
+          id: 'q-3-1-5',
+          question: 'When integrating a Rust PyO3 library into a high-QPS Python service, which anti-pattern ruins performance even though Rust is fast?',
           options: [
             {
               id: 'a',
-              label: 'Kubernetes controllers, network proxies, telemetry collectors, and static cloud CLI binaries.',
-              explanation:
-                'Correct! Fast builds, single static binaries, lightweight goroutines, and context cancellation make Go ideal for cloud control planes.',
+              label: 'Passing zero-copy Arrow RecordBatches across the FFI boundary and releasing the GIL before heavy compute.',
+              explanation: 'Incorrect: batching Arrow descriptors across FFI while detaching the GIL is the optimal pattern.',
             },
             {
               id: 'b',
-              label: 'In-process zero-copy CPython DataFrame UDF kernels.',
-              explanation: 'Incorrect: Rust/PyO3 + Arrow excels for in-process CPython extensions.',
+              label: 'Keeping Go proxies in front of Python services for TLS termination, rate limiting, and K8s readiness routing.',
+              explanation: 'Incorrect: pairing Go control planes with Python/Rust data planes plays to each language strength.',
             },
             {
               id: 'c',
-              label: 'Hard real-time microsecond audio DSP interrupts forbidding any GC.',
-              explanation: 'Incorrect: hard real-time zero-GC workloads favor Rust/C++.',
+              label: 'Calling a Rust FFI helper per single scalar row inside a 10M-iteration Python `for` loop.',
+              explanation:
+                'Correct! Crossing FFI and converting single scalars 10M times keeps Python loop + GIL overhead dominant; pass whole batches instead.',
             },
             {
               id: 'd',
-              label: 'Writing dynamic SQL queries without static typing.',
-              explanation: 'Incorrect: Go is statically typed.',
+              label: 'Compiling Rust extensions with `--release` optimizations so LLVM vectorizes inner loops.',
+              explanation: 'Incorrect: `--release` builds are mandatory for benchmarking and production speed.',
             },
           ],
-          correctOptionId: 'a',
+          correctOptionId: 'c',
         },
       ],
       unlocksFlashcardIds: ['fc-go-10', 'fc-rust-10'],
       relatedDrillIds: ['go-unbuffered-deadlock', 'rust-use-after-move-loop'],
       relatedExercisePath: 'exercises/rust',
+      roleCoreTracks: ['platform-sre'],
       relatedLabTrack: 'rust-go',
     },
     {
       id: 'ch-3-2',
       actId: 'act-3',
       number: '3.2',
-      title: 'Go Cloud-Native Engineering — Interfaces, Explicit Errors & Context Cancellation',
+      title: 'Go Cloud-Native Engineering -- Interfaces, Explicit Errors, HTTP Timeouts & pprof',
       subtitle:
-        'Implicit structural interfaces, %w error chains with errors.Is/As, typed-nil interface traps, table-driven tests & graceful shutdown',
-      estimatedMinutes: 30,
+        'Implicit structural interfaces, %w error chains with errors.Is/As, typed-nil interface traps, http.Server timeouts, graceful shutdown & pprof',
+      estimatedMinutes: 35,
       professions: ['systems', 'de'],
       painFirst: {
-        headline: 'API Server Ignores SIGTERM Drops 1,200 In-Flight Writes & `if err != nil` Trips on a Nil Pointer',
+        headline: 'Slowloris Clients Pin Open Sockets Forever, Rolling Deploys Drop Writes & Public pprof Leaks Heap Profiles',
         scenario:
-          'A Go ingestion microservice crashes during Kubernetes rolling deploys because `http.Server` exits abruptly without calling `Shutdown(ctx)`. Meanwhile a helper returns a typed `var customErr *DbError = nil` as `error`—making `if err != nil` evaluate TRUE and masking a real `%v`-broken error check.',
+          'A Go ingestion microservice crashes during Kubernetes rolling deploys because `http.Server` omits `ReadHeaderTimeout`/`IdleTimeout` and exits abruptly without `Shutdown(ctx)`. Meanwhile a helper returns a typed `var customErr *DbError = nil` as `error` (triggering `err != nil`), and someone mounted `net/http/pprof` onto the public `DefaultServeMux`.',
         failureCost:
-          'Rolling K8s deploys trigger 502 errors and partial database writes, error telemetry loses root causes, and unexpected non-nil typed interfaces trigger production panics.',
+          'Rolling K8s deploys trigger 502 errors and partial DB writes, Slowloris clients exhaust socket FDs, `%v` breaks structured error alerts, and public `pprof` exposes internal symbols and heap snapshots.',
       },
       sections: [
         {
@@ -332,28 +397,28 @@ def sum_valid_cents(df: pl.LazyFrame) -> int:
         {
           heading: '2. Explicit Error Chains (`%w`), `errors.Is` / `errors.As` & Typed-Nil Trap',
           paragraphs: [
-            'Go treats errors as ordinary values rather than thrown exceptions. Wrap errors with `fmt.Errorf("flush batch %d: %w", id, err)` using `%w` (NOT `%v`, which flattens to plain text and breaks unwrapping!). Callers inspect sentinel values via `errors.Is(err, ErrRateLimited)` and extract structured errors via `errors.As(err, &pgErr)`.',
-            'Watch out for two classic traps: (1) Returning a typed `nil` pointer (`var e *MyErr = nil; return e`) into an `error` interface creates a `(type=*MyErr, val=nil)` fat pointer—so `err != nil` evaluates TRUE! Always `return nil` explicitly. (2) Calling `append()` on a sub-slice with spare capacity mutates the parent slice backing array unless capped with full slice syntax `a[0:2:2]`.',
+            'Go treats errors as ordinary values rather than thrown exceptions. Wrap errors with `fmt.Errorf("flush batch %d: %w", id, err)` using `%w` (NOT `%v`, which flattens to plain text and breaks unwrapping!). Callers inspect sentinel values via `errors.Is(err, ErrRateLimited)` and extract structured driver errors via `var pgErr *PgError; if errors.As(err, &pgErr) { ... }`.',
+            'Watch out for two classic traps: (1) Returning a typed `nil` pointer (`var e *MyErr = nil; return e`) into an `error` interface creates a `(type=*MyErr, val=nil)` fat pointer--so `err != nil` evaluates TRUE! Always `return nil` explicitly. (2) Calling `append()` on a sub-slice with spare capacity mutates the parent slice backing array unless capped with full slice syntax `a[0:2:2]`.',
           ],
           bullets: [
-            'Deferred cleanup (`defer f.Close()`) evaluates arguments immediately and executes LIFO when the enclosing function returns—extract loop-body I/O into helper functions so `defer` does not hoard open file descriptors across 10,000 iterations.',
+            'Deferred cleanup (`defer f.Close()`) evaluates arguments immediately and executes LIFO when the enclosing function returns--extract loop-body I/O into helper functions so `defer` does not hoard open file descriptors across 10,000 iterations.',
             'Write table-driven tests using `[]struct{ name string; ... }` + `t.Run(tc.name, ...)` so edge cases scale cleanly.',
           ],
           takeaway:
             'Wrap errors with `%w`, match with `errors.Is`/`errors.As`, always return untyped `nil` on success, and cap sub-slices with `s[lo:hi:hi]`.',
         },
         {
-          heading: '3. Propagating `context.Context` & Graceful `net/http` Shutdown',
+          heading: '3. Production `net/http.Server` Timeouts, Graceful Shutdown & `pprof` Profiling',
           paragraphs: [
-            'Every I/O boundary in Go accepts `ctx context.Context` as its first parameter (`func(ctx context.Context, ...)`). Derive request deadlines via `ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second); defer cancel()` so canceled client HTTP requests immediately tear down downstream SQL queries and RPCs.',
-            'On process exit (`signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)`), call `srv.Shutdown(shutdownCtx)` with a bounded timeout instead of `os.Exit(1)` so active requests finish draining before the Kubernetes pod terminates.',
+            'Never ship bare `http.ListenAndServe(":8080", nil)` in production: Go default `http.Server` sets ZERO timeouts (allowing Slowloris attackers or stuck clients to hold connections forever) and uses the global `http.DefaultServeMux`, where blank-importing `_ "net/http/pprof"` silently exposes CPU/heap profiles on the public port!',
+            'Always construct an explicit `http.Server` with `Handler: mux`, `ReadHeaderTimeout: 5 * time.Second`, `ReadTimeout`, `WriteTimeout`, and `IdleTimeout: 60 * time.Second`. Bind `signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)` to call `srv.Shutdown(shutdownCtx)` for zero-drop rolling deploys, and mount `pprof` handlers ONLY on an isolated loopback admin mux (`127.0.0.1:6060`) inspected via `go tool pprof`.',
           ],
           bullets: [
             'Always `defer cancel()` right after `context.WithTimeout` / `WithCancel` to release internal timer goroutines immediately.',
-            'Never store `context.Context` inside long-lived structs; pass it explicitly down call stacks.',
+            'Inspect live CPU, heap allocations, and parked goroutine stacks during load tests with `go tool pprof -http=:9090 http://127.0.0.1:6060/debug/pprof/heap` (or `/goroutine?debug=2`).',
           ],
           takeaway:
-            'Propagate `ctx` into every DB/HTTP/channel call and wrap `net/http` with `signal.NotifyContext` + `srv.Shutdown(ctx)` for zero-drop K8s rolling deploys.',
+            'Configure explicit `http.Server` timeouts + `srv.Shutdown(ctx)`, propagate `ctx` everywhere, and isolate `pprof` onto a loopback admin listener.',
         },
       ],
       visuals: [
@@ -362,17 +427,17 @@ def sum_valid_cents(df: pl.LazyFrame) -> int:
           id: 'vis-3-2-go-ctx-errors',
           title: 'Go Context Cancellation, Consumer Interface & %w Error Wrapping Flow',
           subtitle:
-            'Trace how SIGTERM/HTTP deadlines cancel downstream adapters cleanly while %w errors preserve sentinel matching',
+            'Trace how bounded http.Server timeouts + SIGTERM cancel downstream adapters cleanly while %w preserves errors.Is/As',
           nodes: [
             {
               id: 'http-req',
               label: 'HTTP Server + Signal',
-              sublabel: 'WithTimeout + SIGTERM',
+              sublabel: 'ReadHeaderTimeout + SIGTERM',
               lane: 1,
               badge: 'CTX ROOT',
               accent: 'blue',
               detail:
-                'Derives bounded request context and listens for OS termination signals to invoke srv.Shutdown(shutdownCtx).',
+                'Enforces ReadHeaderTimeout/IdleTimeout, derives bounded request ctx, and listens for SIGTERM to invoke srv.Shutdown(shutdownCtx).',
             },
             {
               id: 'iface',
@@ -402,7 +467,7 @@ def sum_valid_cents(df: pl.LazyFrame) -> int:
               badge: 'UNWRAP CHAIN',
               accent: 'red',
               detail:
-                'Wraps root error with context using fmt.Errorf("...: %w", err) so handlers still match context.DeadlineExceeded or ErrConflict.',
+                'Wraps root error with context using fmt.Errorf("...: %w", err) so handlers still match context.DeadlineExceeded or *PgError via errors.As.',
             },
             {
               id: 'shutdown',
@@ -424,11 +489,11 @@ def sum_valid_cents(df: pl.LazyFrame) -> int:
           ],
           steps: [
             {
-              title: 'Step 1: Request Context Enters Consumer Interface',
+              title: 'Step 1: Timeout-Bounded Request Enters Consumer Interface',
               activeNodeIds: ['http-req', 'iface'],
               activeEdgeIndices: [0],
               caption:
-                'HTTP handler creates `WithTimeout` ctx (defer cancel()) and calls a small consumer-owned interface.',
+                'Explicit `http.Server` enforces header/idle deadlines, derives `WithTimeout` ctx (`defer cancel()`), and calls a consumer-owned interface.',
             },
             {
               title: 'Step 2: Adapter Executes Context-Aware Work',
@@ -438,11 +503,11 @@ def sum_valid_cents(df: pl.LazyFrame) -> int:
                 'Concrete storage adapter watches `<-ctx.Done()` so dropped client connections stop DB work immediately.',
             },
             {
-              title: 'Step 3: Failures Preserve Unwrap Chain via %w',
+              title: 'Step 3: Failures Preserve Unwrap Chain via %w + errors.As',
               activeNodeIds: ['adapter', 'err-wrap'],
               activeEdgeIndices: [2],
               caption:
-                'Calling layers add context using `%w`, allowing top-level middleware to distinguish timeouts (`errors.Is`) from bad input.',
+                'Calling layers add context using `%w`, allowing top-level middleware to extract `*PgError` (`errors.As`) or `ErrConflict` (`errors.Is`).',
             },
             {
               title: 'Step 4: Rolling Deploy Triggers Graceful srv.Shutdown',
@@ -456,9 +521,9 @@ def sum_valid_cents(df: pl.LazyFrame) -> int:
       ],
       codeComparisons: [
         {
-          title: 'Typed-Nil Error Trap & `%v` Loss vs Clean `%w` + Graceful HTTP Shutdown',
+          title: 'Typed-Nil Trap & Unbounded ListenAndServe vs `%w`/`errors.As` + Hardened `http.Server`',
           language: 'go',
-          badLabel: 'Typed-nil bug + %v breaks errors.Is + abrupt Exit drops HTTP writes',
+          badLabel: 'Typed-nil + %v + zero HTTP timeouts + abrupt Exit',
           badCode: `func writeRow(ctx context.Context, id string) error {
     var dbErr *DbError = nil
     if id == "" {
@@ -467,20 +532,33 @@ def sum_valid_cents(df: pl.LazyFrame) -> int:
     return dbErr // BUG: non-nil interface wrapping (*DbError)(nil)!
 }
 
-// In main():
-log.Fatal(srv.ListenAndServe()) // Ignores SIGTERM graceful drain!`,
-          goodLabel: 'Explicit nil return, %w wrapping & signal.NotifyContext shutdown',
+// Zero ReadHeaderTimeout / IdleTimeout + ignores SIGTERM!
+log.Fatal(http.ListenAndServe(":8080", mux))`,
+          goodLabel: 'Untyped nil, %w + errors.As, Server timeouts & graceful Shutdown(ctx)',
           goodCode: `func writeRow(ctx context.Context, id string) error {
     if id == "" {
-        return fmt.Errorf("validate row: %w", ErrInvalid) // Preserves unwrap chain
+        return fmt.Errorf("validate row: %w", ErrInvalid)
     }
-    if err := ctx.Err(); err != nil {
-        return fmt.Errorf("writeRow aborted: %w", err)
+    if err := persist(ctx, id); err != nil {
+        return fmt.Errorf("persist %s: %w", id, err)
     }
-    return nil // Untyped nil -> err == nil is guaranteed true
+    return nil // Untyped nil -> err == nil guaranteed
 }
 
-func serve(ctx context.Context, srv *http.Server) error {
+func isRetryablePg(err error) bool {
+    var pgErr *PgError
+    return errors.As(err, &pgErr) && pgErr.Code == "40001"
+}
+
+func serve(ctx context.Context, handler http.Handler) error {
+    srv := &http.Server{
+        Addr:              ":8080",
+        Handler:           handler,
+        ReadHeaderTimeout: 5 * time.Second,
+        ReadTimeout:       15 * time.Second,
+        WriteTimeout:      30 * time.Second,
+        IdleTimeout:       60 * time.Second,
+    }
     errCh := make(chan error, 1)
     go func() { errCh <- srv.ListenAndServe() }()
     select {
@@ -493,7 +571,40 @@ func serve(ctx context.Context, srv *http.Server) error {
     }
 }`,
           explanation:
-            'Returning explicit `nil`, wrapping with `%w`, and selecting on `<-ctx.Done()` to call `srv.Shutdown` prevents typed-nil panics, preserves typed error matching, and drains live traffic gracefully.',
+            'Explicit `nil`, `%w` + `errors.As`, `http.Server` header/read/write/idle timeouts, and `srv.Shutdown(shutCtx)` prevent Slowloris socket leaks, typed-nil bugs, and 502 deploy drops.',
+        },
+        {
+          title: 'Public `DefaultServeMux` pprof Exposure vs Isolated Localhost Admin Profiling',
+          language: 'go',
+          badLabel: 'Mounts pprof onto public DefaultServeMux on :8080',
+          badCode: `import _ "net/http/pprof" // Registers /debug/pprof on http.DefaultServeMux!
+
+func main() {
+    http.HandleFunc("/ingest", handleIngest)
+    log.Fatal(http.ListenAndServe(":8080", nil)) // Exposed publicly!
+}`,
+          goodLabel: 'Dedicated ServeMux + 127.0.0.1:6060 admin server + go tool pprof',
+          goodCode: `import "net/http/pprof"
+
+func startAdminPprof() *http.Server {
+    adminMux := http.NewServeMux()
+    adminMux.HandleFunc("/debug/pprof/", pprof.Index)
+    adminMux.HandleFunc("/debug/pprof/profile", pprof.Profile)
+    adminMux.HandleFunc("/debug/pprof/symbol", pprof.Symbol)
+    adminMux.HandleFunc("/debug/pprof/trace", pprof.Trace)
+    srv := &http.Server{
+        Addr:              "127.0.0.1:6060", // Loopback-only!
+        Handler:           adminMux,
+        ReadHeaderTimeout: 5 * time.Second,
+    }
+    go func() { _ = srv.ListenAndServe() }()
+    return srv
+}
+// Capture 15s CPU or live heap profile locally:
+// go tool pprof -http=:9090 "http://127.0.0.1:6060/debug/pprof/profile?seconds=15"
+// curl -s "http://127.0.0.1:6060/debug/pprof/goroutine?debug=2"`,
+          explanation:
+            'Using an explicit `http.NewServeMux()` for public traffic and binding `pprof` handlers solely on `127.0.0.1:6060` with `ReadHeaderTimeout` gives full CPU, alloc/heap, and goroutine stack visibility without leaking profiling endpoints publicly.',
         },
       ],
       internalsCallouts: [
@@ -510,107 +621,190 @@ func serve(ctx context.Context, srv *http.Server) error {
       quiz: [
         {
           id: 'q-3-2-1',
-          question: 'Why does returning `var myErr *StorageErr = nil; return myErr` from a `func() error` evaluate `err != nil` as true?',
+          question: 'Why does returning `var myErr *StorageErr = nil; return myErr` from a `func() error` cause `if err != nil` to evaluate true?',
           options: [
             {
               id: 'a',
-              label: 'A Go interface is nil ONLY when both its dynamic type AND dynamic value are nil; here the dynamic type is `*StorageErr`.',
-              explanation:
-                'Correct! The `(type, value)` interface pair holds `(*StorageErr, nil)`, which is not a nil interface.',
+              label: 'Go runtime initializes nil typed pointers to sentinel address `0x1` until dereferenced explicitly.',
+              explanation: 'Incorrect: nil pointers hold address zero; the interface type descriptor makes the value non-nil.',
             },
             {
               id: 'b',
-              label: 'Go pointers default to address 0x1 when nil.',
-              explanation: 'Incorrect: nil pointers are zero; the non-nil type descriptor causes the trap.',
+              label: 'An interface equals nil only when both dynamic type and value are nil; here dynamic type is `*StorageErr`.',
+              explanation:
+                'Correct! The `(type, value)` interface pair holds `(*StorageErr, nil)`, so `err != nil` is true; always `return nil` explicitly.',
             },
             {
               id: 'c',
-              label: 'Pointers cannot implement interfaces.',
-              explanation: 'Incorrect: pointer receivers routinely implement `error`.',
+              label: 'Pointer receivers cannot implement Go `error` interfaces unless wrapped with `fmt.Errorf("%w", ...)`.',
+              explanation: 'Incorrect: pointer receivers commonly implement `error` directly.',
             },
             {
               id: 'd',
-              label: 'Go garbage collector allocates a new error automatically.',
-              explanation: 'Incorrect: no allocation of StorageErr occurred.',
+              label: 'Go compiler heap-allocates a fresh zero-value `StorageErr{}` whenever a nil pointer crosses a return boundary.',
+              explanation: 'Incorrect: no struct allocation happens when converting a nil pointer to an interface.',
             },
           ],
-          correctOptionId: 'a',
+          correctOptionId: 'b',
         },
         {
           id: 'q-3-2-2',
-          question: 'What happens if you wrap an error with `fmt.Errorf("save: %v", ErrTimeout)` instead of `%w`?',
+          question:
+            'Look at this error-handling snippet. Why does `isSerializationConflict(err)` always return `false` even when Postgres raised SQLSTATE `40001`?',
+          codeSnippet: `func saveLedger(ctx context.Context) error {
+    if err := insertRow(ctx); err != nil {
+        return fmt.Errorf("saveLedger failed: %v", err)
+    }
+    return nil
+}
+
+func isSerializationConflict(err error) bool {
+    var pgErr *PgError
+    return errors.As(err, &pgErr) && pgErr.Code == "40001"
+}`,
           options: [
             {
               id: 'a',
-              label: '`errors.Is(err, ErrTimeout)` returns false because `%v` converts the error to text without implementing `Unwrap()`.',
-              explanation:
-                'Correct! Only `%w` attaches the inner error to the unwrap chain inspected by `errors.Is` and `errors.As`.',
+              label: '`errors.As` only inspects custom interfaces and ignores pointer targets like `&pgErr`.',
+              explanation: 'Incorrect: passing `&pgErr` (pointer to `*PgError`) is the exact required form for `errors.As`.',
             },
             {
               id: 'b',
-              label: 'It triggers a compile error in Go 1.22+.',
-              explanation: 'Incorrect: `%v` compiles silently, which makes the bug subtle.',
+              label: 'Go 1.22+ refuses to pass `ctx` cancellation errors into `fmt.Errorf` without `%+v`.',
+              explanation: 'Incorrect: `%+v` is non-standard third-party formatting; `%w` is the standard unwrap verb.',
             },
             {
               id: 'c',
-              label: 'It automatically panics at runtime.',
-              explanation: 'Incorrect: `%v` simply formats a string.',
+              label: '`%v` converts `err` into a flat plain string without `Unwrap()`, breaking `errors.As` / `errors.Is`; use `%w`.',
+              explanation:
+                'Correct! Only `%w` preserves the wrapped error chain so `errors.As` and `errors.Is` can inspect inner structured errors.',
             },
             {
               id: 'd',
-              label: 'It exposes secrets over HTTP headers.',
-              explanation: 'Incorrect: it breaks structured error unwrapping.',
+              label: 'Returning `nil` on the happy path clears the `errors.As` type cache across goroutines.',
+              explanation: 'Incorrect: returning `nil` has no interaction with unrelated failed error returns.',
+            },
+          ],
+          correctOptionId: 'c',
+        },
+        {
+          id: 'q-3-2-3',
+          question:
+            'Why is running `http.ListenAndServe(":8080", nil)` alongside `_ "net/http/pprof"` dangerous for a production Go microservice?',
+          codeSnippet: `import (
+    "net/http"
+    _ "net/http/pprof"
+)
+func main() {
+    http.HandleFunc("/v1/events", ingestHandler)
+    http.ListenAndServe(":8080", nil)
+}`,
+          options: [
+            {
+              id: 'a',
+              label: 'It exposes `/debug/pprof` on the public port via `DefaultServeMux` and leaves server timeouts unset (Slowloris risk).',
+              explanation:
+                'Correct! Always pass an explicit `ServeMux` with `ReadHeaderTimeout`/`IdleTimeout` and mount `pprof` solely on a loopback/admin listener.',
+            },
+            {
+              id: 'b',
+              label: '`pprof` disables Go M:N goroutine preemption whenever an HTTP handler runs on `:8080`.',
+              explanation: 'Incorrect: `pprof` samples runtime stacks without disabling goroutine scheduling.',
+            },
+            {
+              id: 'c',
+              label: '`http.ListenAndServe` automatically calls `srv.Shutdown` after 30 seconds if `Handler` is `nil`.',
+              explanation: 'Incorrect: `ListenAndServe` runs forever without timeouts or automatic graceful shutdown.',
+            },
+            {
+              id: 'd',
+              label: 'Passing `nil` as handler causes `net/http` to reject all `POST` requests with HTTP 405.',
+              explanation: 'Incorrect: `nil` delegates to `http.DefaultServeMux`, which serves `/v1/events` and `/debug/pprof/`.',
             },
           ],
           correctOptionId: 'a',
         },
         {
-          id: 'q-3-2-3',
-          question: 'What happens if you run `defer file.Close()` inside a `for` loop opening 5,000 files in one function?',
+          id: 'q-3-2-4',
+          question: 'What happens if you place `defer file.Close()` inside a `for` loop opening 5,000 files within one Go function?',
           options: [
             {
               id: 'a',
-              label: 'Files stay open until the enclosing function returns, risking `too many open files` (EMFILE) errors.',
-              explanation:
-                'Correct! `defer` runs at function return, not block exit. Extract loop body work into a helper function.',
+              label: 'Go closes each file automatically at the end of every loop block iteration before opening the next.',
+              explanation: 'Incorrect: `defer` is strictly function-scoped, not block-scoped.',
             },
             {
               id: 'b',
-              label: 'Files close at the end of every loop iteration.',
-              explanation: 'Incorrect: `defer` is function-scoped, not block-scoped.',
+              label: 'The Go compiler rejects `defer` statements inside loop bodies at build time to stop descriptor leaks.',
+              explanation: 'Incorrect: `defer` inside loops compiles cleanly without warnings.',
             },
             {
               id: 'c',
-              label: 'Go closes files immediately before `defer` runs.',
-              explanation: 'Incorrect: only arguments to the deferred call evaluate immediately.',
+              label: 'Go executes `file.Close()` immediately upon reaching `defer` and passes the error silently to `recover()`.',
+              explanation: 'Incorrect: only arguments to a deferred call evaluate immediately; execution waits until function return.',
             },
             {
               id: 'd',
-              label: 'The compiler rejects `defer` inside loops.',
-              explanation: 'Incorrect: Go permits `defer` inside loops.',
+              label: 'All 5,000 file descriptors remain open until the enclosing function returns, risking `EMFILE` exhaustion.',
+              explanation:
+                'Correct! Extract per-file processing into a helper function so `defer file.Close()` runs on every iteration.',
             },
           ],
-          correctOptionId: 'a',
+          correctOptionId: 'd',
+        },
+        {
+          id: 'q-3-2-5',
+          question:
+            'Look at this sub-slice operation in Go. Why does appending to `batch` unexpectedly overwrite `raw[2]` in the caller slice?',
+          codeSnippet: `raw := []int{10, 20, 30, 40}
+batch := raw[0:2]
+batch = append(batch, 99)`,
+          options: [
+            {
+              id: 'a',
+              label: 'Go slices copy values lazily only when passed over buffered channels.',
+              explanation: 'Incorrect: channels do not trigger copy-on-write on shared backing arrays.',
+            },
+            {
+              id: 'b',
+              label: '`raw[0:2]` inherits `cap=4` from `raw`, so `append` writes `99` into `raw[2]`; cap capacity with `raw[0:2:2]`.',
+              explanation:
+                'Correct! Full slice expression `raw[0:2:2]` sets `len=2, cap=2`, forcing `append` to allocate a fresh backing array.',
+            },
+            {
+              id: 'c',
+              label: 'Appending to any slice shorter than 4 elements mutates element 2 as a stack optimization.',
+              explanation: 'Incorrect: capacity bounds, not a magic 4-element rule, govern backing array reuse.',
+            },
+            {
+              id: 'd',
+              label: 'Slices with integer elements allocate in read-only spans unless initialized via `make([]int, 0, 2)`.',
+              explanation: 'Incorrect: slice literals are writable; shared capacity caused the overwrite.',
+            },
+          ],
+          correctOptionId: 'b',
         },
       ],
       unlocksFlashcardIds: ['fc-go-04', 'fc-go-05', 'fc-go-06', 'fc-go-09'],
       relatedDrillIds: ['go-missing-ctx-done-leak'],
       relatedExercisePath: 'exercises/go',
+      relatedDsaKatas: ['WeightedRouter', 'SlidingWindowRateLimiter'],
+      roleCoreTracks: ['platform-sre'],
       relatedLabTrack: 'rust-go',
     },
     {
       id: 'ch-3-3',
       actId: 'act-3',
       number: '3.3',
-      title: 'Go Concurrency — GMP Scheduler, Buffered Channels, Worker Pools & `-race`',
+      title: 'Go Concurrency -- GMP Scheduler, Buffered Channels, Worker Pools & `-race`',
       subtitle:
-        'Work-stealing M:N scheduling, unbuffered deadlocks, ctx.Done leak prevention, errgroup fan-out & race detection',
+        'Work-stealing M:N scheduling, unbuffered deadlocks, ctx.Done leak prevention, errgroup.SetLimit & race detection',
       estimatedMinutes: 35,
       professions: ['systems', 'de'],
       painFirst: {
-        headline: 'All Goroutines Are Asleep Deadlock at Startup — Followed by 14,000 Leaked Workers in Prod',
+        headline: 'All Goroutines Are Asleep Deadlock at Startup -- Followed by 14,000 Leaked Workers in Prod',
         scenario:
-          'A team writes `jobs := make(chan Task); jobs <- t; go worker(jobs)`, panicking immediately in dev. After fixing ordering, they omit `<-ctx.Done()` inside a fan-out `select`—so every client timeout parks abandoned goroutines in memory forever until OOM, while an unprotected map write corrupts results intermittently.',
+          'A team writes `jobs := make(chan Task); jobs <- t; go worker(jobs)`, panicking immediately in dev. After fixing ordering, they omit `<-ctx.Done()` inside a fan-out `select`--so every client timeout parks abandoned goroutines in memory forever until OOM, while an unprotected map write corrupts results intermittently.',
         failureCost:
           'Unbounded goroutines exhaust pod RSS over hours, unsynchronized shared maps crash with fatal concurrent map write panics, and unbuffered channel ordering bugs halt batch tools.',
       },
@@ -622,8 +816,8 @@ func serve(ctx context.Context, srv *http.Server) error {
             'Each `G` starts with a dynamically growable ~2 KB stack. Whenever a `G` blocks on network I/O (`netpoller`) or a channel, the Go runtime parks only that `G` in user space and schedules another `G` from `P`s local run queue (or steals work from peer `P`s) without an expensive OS thread context switch. Blocking cgo/syscalls temporarily park `M` and hand `P` to another OS thread so CPU cores remain utilized.',
           ],
           bullets: [
-            'Cheap goroutines do NOT mean spawn 500,000 unconstrained goroutines at once—unbounded spawning exhausts memory and downstream connection pools.',
-            'Always bound concurrency with a fixed worker pool or `errgroup.SetLimit(N)`.',
+            'Cheap goroutines do NOT mean spawn 500,000 unconstrained goroutines at once--unbounded spawning exhausts memory and downstream connection pools.',
+            'Always bound concurrency with a fixed worker pool or `errgroup.WithContext` + `g.SetLimit(N)`.',
           ],
           takeaway:
             'Go GMP lets thousands of I/O tasks share `GOMAXPROCS` cores cleanly, provided you bound active pool concurrency.',
@@ -632,14 +826,14 @@ func serve(ctx context.Context, srv *http.Server) error {
           heading: '2. Channel Semantics, Producer-Only Close & Preventing Deadlocks/Leaks',
           paragraphs: [
             'An unbuffered channel (`make(chan T)`) performs a **synchronous rendezvous**: sender and receiver block until both meet simultaneously. Sending onto an unbuffered channel before starting a receiver goroutine immediately triggers `fatal error: all goroutines are asleep - deadlock!`. Buffered channels (`make(chan T, N)`) decouple bursty producers up to `N` slots, applying natural backpressure once full.',
-            'Follow three strict channel laws: (1) **Only senders close channels**, never receivers (sending on a closed channel PANICS; reading from a closed channel returns zero-value with `ok=false`); (2) Wrap **every** blocking channel send/receive inside `select { case ch <- val: case <-ctx.Done(): return ctx.Err() }` so canceled contexts never leave goroutines parked forever; (3) Call `wg.Add(1)` BEFORE `go func()`, never inside the spawned goroutine.',
+            'Follow three strict channel laws: (1) **Only senders close channels**, never receivers (sending on a closed channel PANICS; reading from a closed channel returns zero-value with `ok=false`); (2) Wrap **every** blocking channel send/receive inside `select { case ch <- val: case <-ctx.Done(): return ctx.Err() }` so canceled contexts never leave goroutines parked forever; (3) Track **every** spawned goroutine (including producer goroutines and fan-in closer goroutines) via `errgroup.Wait()` or `sync.WaitGroup` so zero goroutines outlive the function on early return.',
           ],
           bullets: [
-            'To close a shared fan-in `results` channel safely with multiple workers, wait on `wg.Wait()` in a coordinator goroutine and close `results` once after all workers exit.',
-            'Prefer `errgroup.WithContext(ctx)` when any worker error should cancel sibling workers automatically via the derived `gctx`.',
+            'For indexed batch transformation (`[]Input` -> `[]Output`), `errgroup.WithContext(ctx)` + `g.SetLimit(workers)` writing to distinct `results[idx]` slots avoids channel-close races and shared map locks altogether.',
+            'For unbounded streaming pipelines, track both producer and worker goroutines inside `errgroup`/`WaitGroup` and drain `results` cleanly.',
           ],
           takeaway:
-            'Only producers close channels, `wg.Add` precedes `go func()`, and every blocking channel op pairs with `<-ctx.Done()` in `select`.',
+            'Only producers close channels, `wg.Add` precedes `go func()`, and `errgroup.Wait()` ensures zero goroutines leak when contexts cancel.',
         },
         {
           heading: '3. Bounded Worker Pools, `errgroup` & Mandatory `go test -race ./...`',
@@ -652,7 +846,7 @@ func serve(ctx context.Context, srv *http.Server) error {
             'Pair `runtime.NumGoroutine()` assertions in cancellation unit tests to prove zero goroutine leaks after `cancel()`.',
           ],
           takeaway:
-            'Build bounded fan-out/fan-in pools with `errgroup`/`WaitGroup` + `<-ctx.Done()` and gate every commit on `go test -race ./...`.',
+            'Build bounded fan-out/fan-in pools with `errgroup.SetLimit` or tracked `WaitGroup` pipelines and gate every commit on `go test -race ./...`.',
         },
       ],
       visuals: [
@@ -670,17 +864,17 @@ func serve(ctx context.Context, srv *http.Server) error {
           id: 'vis-3-3-gmp-worker-pool',
           title: 'Go Bounded Worker Pool, errgroup Cancellation & Fan-In Closing Flow',
           subtitle:
-            'Trace jobs -> fixed N GMP workers -> results close after WaitGroup barrier with ctx.Done escape',
+            'Trace jobs -> fixed N GMP workers -> WaitGroup-tracked drain with zero untracked goroutines',
           nodes: [
             {
               id: 'producer',
-              label: 'Producer + gctx',
+              label: 'Tracked Producer + gctx',
               sublabel: 'errgroup.WithContext',
               lane: 1,
               badge: 'ONLY CLOSER',
               accent: 'blue',
               detail:
-                'Feeds jobs into bounded channel with select { case jobs <- j: case <-gctx.Done(): }; solely responsible for close(jobs).',
+                'Feeds jobs inside tracked goroutine with select { case jobs <- j: case <-gctx.Done(): }; solely responsible for close(jobs).',
             },
             {
               id: 'jobs-ch',
@@ -694,8 +888,8 @@ func serve(ctx context.Context, srv *http.Server) error {
             },
             {
               id: 'workers',
-              label: 'N GMP Workers',
-              sublabel: 'wg.Add(N) before go',
+              label: 'N GMP Workers / SetLimit',
+              sublabel: 'g.SetLimit(N) or wg.Add(N)',
               lane: 1,
               badge: 'BOUNDED POOL',
               accent: 'orange',
@@ -710,63 +904,63 @@ func serve(ctx context.Context, srv *http.Server) error {
               badge: 'LEAK GUARD',
               accent: 'red',
               detail:
-                'Every blocking send/receive selects on <-gctx.Done() so canceled workers exit cleanly instead of parking forever.',
+                'Every blocking send/receive selects on <-gctx.Done() so canceled workers and producers exit before Wait() returns.',
             },
             {
               id: 'fanin',
-              label: 'Fan-In Close & -race',
-              sublabel: 'wg.Wait() -> close(out)',
+              label: 'Fan-In Drain & -race',
+              sublabel: 'g.Wait() -> race-free out',
               lane: 0,
               badge: 'RACE CLEAN',
               accent: 'green',
               detail:
-                'Coordinator waits for all workers via wg.Wait() before closing results channel; verified with `go test -race ./...`.',
+                'Drains results completely and waits for producer + all workers via g.Wait(); verified with `go test -race ./...`.',
             },
           ],
           edges: [
             { from: 'producer', to: 'jobs-ch', label: 'Send + close(jobs)', animated: true },
             { from: 'jobs-ch', to: 'workers', label: 'Range / consume', animated: true },
-            { from: 'workers', to: 'fanin', label: 'Send result -> wg.Done', animated: true },
+            { from: 'workers', to: 'fanin', label: 'Indexed slot / drained ch', animated: true },
             { from: 'workers', to: 'cancel', label: 'Error / Timeout exit', dashed: true },
             { from: 'producer', to: 'cancel', label: 'Stop feeding on cancel', dashed: true },
           ],
           steps: [
             {
-              title: 'Step 1: Coordinator Spawns N Workers Before Feeding Jobs',
+              title: 'Step 1: Bounded Workers Consume From Tracked Producer',
               activeNodeIds: ['producer', 'jobs-ch', 'workers'],
               activeEdgeIndices: [0, 1],
               caption:
-                'Workers start reading `jobs` before producer writes, eliminating unbuffered startup deadlocks; bounded buffer caps memory.',
+                'Workers drain `jobs` concurrently while bounded buffer applies natural backpressure; `errgroup` tracks every spawned goroutine.',
             },
             {
-              title: 'Step 2: Workers Process on GMP Threads & Fan In Safely',
+              title: 'Step 2: Workers Write Disjoint Slots or Drained Channel',
               activeNodeIds: ['workers', 'fanin'],
               activeEdgeIndices: [2],
               caption:
-                'Each worker writes isolated results or synchronizes properly; `go test -race` verifies zero concurrent map/slice races.',
+                'Pre-allocated `results[idx]` slots or single-collector map assembly keep `go test -race` completely spotless.',
             },
             {
               title: 'Step 3: Cancellation Unblocks Senders via <-gctx.Done()',
               activeNodeIds: ['producer', 'workers', 'cancel'],
               activeEdgeIndices: [3, 4],
               caption:
-                'On client cancel or first worker error, `gctx.Done()` closes so blocked producers/workers unwind without leaking goroutines.',
+                'On client cancel or worker error, `gctx.Done()` closes so blocked producers and workers exit cleanly without leaking goroutines.',
             },
             {
-              title: 'Step 4: Only Coordinator Closes Results After wg.Wait()',
+              title: 'Step 4: All Tracked Goroutines Complete Before Function Returns',
               activeNodeIds: ['workers', 'fanin'],
               activeEdgeIndices: [2],
               caption:
-                'Workers finish (`defer wg.Done()`), `wg.Wait()` unblocks, and a single owner closes `results` cleanly.',
+                'Coordinator waits for `g.Wait()` after draining/collecting outputs, guaranteeing `runtime.NumGoroutine()` returns to baseline.',
             },
           ],
         },
       ],
       codeComparisons: [
         {
-          title: 'Unbuffered Deadlock + Leaked Senders vs Bounded Worker Pool With `errgroup`',
+          title: 'Unbuffered Deadlock + Leaked Map Race vs `errgroup.SetLimit` Zero-Leak Batch',
           language: 'go',
-          badLabel: 'Deadlocks on main goroutine / leaks workers on ctx.Done / map race',
+          badLabel: 'Deadlocks on main goroutine / leaks workers / shared map race',
           badCode: `func processAll(ctx context.Context, items []string) map[string]int {
     ch := make(chan string) // Unbuffered!
     out := map[string]int{} // Unsynchronized map race!
@@ -778,54 +972,109 @@ func serve(ctx context.Context, srv *http.Server) error {
     }
     return out
 }`,
-          goodLabel: 'Fixed N worker pool, bounded jobs channel, <-gctx.Done() & race-free collect',
+          goodLabel: 'errgroup.WithContext + SetLimit(workers) + disjoint slice slots',
           goodCode: `func processAll(ctx context.Context, items []string, workers int) (map[string]int, error) {
-    g, gctx := errgroup.WithContext(ctx)
-    jobs := make(chan string, workers*2)
-    results := make(chan struct{ k string; n int }, workers*2)
+    type entry struct { k string; n int }
+    slots := make([]entry, len(items)) // Pre-allocated disjoint slots -> zero races!
 
-    var wg sync.WaitGroup
-    for i := 0; i < workers; i++ {
-        wg.Add(1) // BEFORE go func()!
+    g, gctx := errgroup.WithContext(ctx)
+    g.SetLimit(workers) // Caps concurrent goroutines cleanly without manual channel wiring
+
+    for i, item := range items {
+        i, item := i, item
+        if err := gctx.Err(); err != nil {
+            break
+        }
         g.Go(func() error {
-            defer wg.Done()
-            for {
-                select {
-                case <-gctx.Done():
-                    return gctx.Err()
-                case s, ok := <-jobs:
-                    if !ok {
-                        return nil
-                    }
-                    select {
-                    case results <- struct{ k string; n int }{s, len(s)}:
-                    case <-gctx.Done():
-                        return gctx.Err()
-                    }
-                }
+            n, err := computeWithCtx(gctx, item)
+            if err != nil {
+                return fmt.Errorf("item %s: %w", item, err)
             }
+            slots[i] = entry{k: item, n: n} // Each goroutine writes ONLY slots[i]
+            return nil
         })
     }
-    go func() { wg.Wait(); close(results) }()
-    go func() {
-        defer close(jobs) // Only producer closes jobs
-        for _, it := range items {
-            select {
-            case jobs <- it:
-            case <-gctx.Done():
-                return
-            }
-        }
-    }()
-
-    out := make(map[string]int, len(items))
-    for r := range results {
-        out[r.k] = r.n // Single consumer owns map writes -> race-free!
+    if err := g.Wait(); err != nil {
+        return nil, err // Zero untracked goroutines remain alive after Wait()!
     }
-    return out, g.Wait()
+    out := make(map[string]int, len(items))
+    for _, s := range slots {
+        out[s.k] = s.n
+    }
+    return out, nil
 }`,
           explanation:
-            'A single producer feeds and closes `jobs`, fixed `workers` drain `jobs` and respect `<-gctx.Done()` on both reads and writes, `wg.Wait()` coordinates closing `results`, and a single collector owns `out` so `go test -race` stays spotless.',
+            'For slice fan-out, `errgroup.WithContext(ctx)` + `g.SetLimit(workers)` writing to pre-allocated `slots[i]` eliminates untracked background goroutines, channel-close races, and mutex/map contention.',
+        },
+        {
+          title: 'Untracked Streaming Channels vs Fully Tracked Producer + Worker Pipeline',
+          language: 'go',
+          badLabel: 'Untracked producer & closer goroutines can outlive function on error',
+          badCode: `// Anti-pattern: spawning fire-and-forget go func() around jobs/results without Wait()
+go func() {
+    defer close(jobs)
+    for item := range stream { jobs <- item } // Leaks if workers exit early without <-ctx.Done()!
+}()`,
+          goodLabel: 'Tracked producer + worker WaitGroup with <-gctx.Done() & full Wait()',
+          goodCode: `func streamProcess(ctx context.Context, src <-chan string, workers int) ([]int, error) {
+    g, gctx := errgroup.WithContext(ctx)
+    jobs := make(chan string, workers*2)
+    results := make(chan int, workers*2)
+
+    // 1. Tracked producer: sole closer of jobs
+    g.Go(func() error {
+        defer close(jobs)
+        for {
+            select {
+            case <-gctx.Done():
+                return gctx.Err()
+            case item, ok := <-src:
+                if !ok {
+                    return nil
+                }
+                select {
+                case jobs <- item:
+                case <-gctx.Done():
+                    return gctx.Err()
+                }
+            }
+        }
+    })
+
+    // 2. Tracked worker pool + tracked coordinator closing results
+    var workerWg sync.WaitGroup
+    for w := 0; w < workers; w++ {
+        workerWg.Add(1)
+        g.Go(func() error {
+            defer workerWg.Done()
+            for item := range jobs {
+                val, err := transform(gctx, item)
+                if err != nil {
+                    return err
+                }
+                select {
+                case results <- val:
+                case <-gctx.Done():
+                    return gctx.Err()
+                }
+            }
+            return nil
+        })
+    }
+    var closerWg sync.WaitGroup
+    closerWg.Add(1)
+    go func() { defer closerWg.Done(); workerWg.Wait(); close(results) }()
+
+    var out []int
+    for r := range results {
+        out = append(out, r)
+    }
+    err := g.Wait()
+    closerWg.Wait() // Guarantees ZERO goroutines survive return!
+    return out, err
+}`,
+          explanation:
+            'When streaming unknown-length inputs over channels, track BOTH the producer and workers inside `errgroup`, guard every channel op with `<-gctx.Done()`, wait for `closerWg.Wait()` + `g.Wait()`, and prove zero leaks via `runtime.NumGoroutine()`.',
         },
       ],
       internalsCallouts: [
@@ -834,7 +1083,7 @@ func serve(ctx context.Context, srv *http.Server) error {
           summary: 'ThreadSanitizer dynamic happens-before analysis on Go memory accesses.',
           formula: 'go test -race -count=1 ./...\nDetects: Write/Write or Read/Write without synchronization edge (chan send->recv, Mutex Unlock->Lock, wg.Done->Wait)',
           deepDive: [
-            '`-race` adds ~2-5x CPU and ~5-10x RAM overhead during test execution—ideal for CI, never compiled into latency-critical prod binaries.',
+            '`-race` adds ~2-5x CPU and ~5-10x RAM overhead during test execution--ideal for CI, never compiled into latency-critical prod binaries.',
             'Remember: passing a pointer over a channel only stays race-free if the sender stops touching the pointed memory after sending!',
           ],
         },
@@ -842,87 +1091,164 @@ func serve(ctx context.Context, srv *http.Server) error {
       quiz: [
         {
           id: 'q-3-3-1',
-          question: 'What happens if two competing worker goroutines both try to call `close(results)` when finished?',
+          question: 'What happens at runtime if two competing worker goroutines both try to call `close(results)` when they finish?',
           options: [
             {
               id: 'a',
-              label: 'The second `close(results)` triggers an immediate runtime panic (`close of closed channel`).',
-              explanation:
-                'Correct! Only one coordinator or sole sender should close a channel—use `wg.Wait()` before `close(results)`.',
+              label: 'Go ignores redundant `close()` calls silently unless `-race` instrumentation is enabled during tests.',
+              explanation: 'Incorrect: closing an already closed channel panics immediately in normal production builds too.',
             },
             {
               id: 'b',
-              label: 'Go ignores duplicate closes quietly.',
-              explanation: 'Incorrect: closing an already closed channel always panics.',
+              label: 'The second `close(results)` converts the buffered channel into an unbuffered synchronous channel.',
+              explanation: 'Incorrect: channel capacity is fixed at `make(chan T, cap)` and never changes.',
             },
             {
               id: 'c',
-              label: 'It converts the channel to buffered mode.',
-              explanation: 'Incorrect: channel capacity never changes after `make`.',
+              label: 'The second `close(results)` triggers an immediate runtime panic (`close of closed channel`).',
+              explanation:
+                'Correct! Only the single sender or a single coordinator after `workerWg.Wait()` should ever close a channel.',
             },
             {
               id: 'd',
-              label: 'Only `-race` mode reports an error.',
-              explanation: 'Incorrect: normal runtime panics immediately.',
+              label: 'Any unread elements buffered in `results` are wiped automatically before `range results` sees them.',
+              explanation: 'Incorrect: valid closes preserve buffered items for receivers, whereas a duplicate close panics.',
             },
           ],
-          correctOptionId: 'a',
+          correctOptionId: 'c',
         },
         {
           id: 'q-3-3-2',
-          question: 'Why must a goroutine writing to a `results` channel use `select { case results <- res: case <-ctx.Done(): }`?',
+          question:
+            'Inspect this Go worker code. Why does canceling `ctx` on client timeout leak goroutines in memory even after `stream` returns?',
+          codeSnippet: `go func() {
+    for _, job := range jobs {
+        res, err := doWork(ctx, job)
+        if err != nil {
+            return
+        }
+        results <- res
+    }
+}()`,
           options: [
             {
               id: 'a',
-              label: 'If the caller returned early on timeout and stopped reading `results`, an unguarded send parks the worker goroutine in memory forever (leak).',
+              label: 'If the caller stopped draining `results`, `results <- res` parks forever without `select` on `<-ctx.Done()`.',
               explanation:
-                'Correct! Go does NOT garbage-collect goroutines blocked on channels; `<-ctx.Done()` provides an immediate exit path.',
+                'Correct! Go never garbage-collects goroutines blocked on channel sends; wrap channel ops in `select { case results <- res: case <-ctx.Done(): return }`.',
             },
             {
               id: 'b',
-              label: 'Go syntax forbids sending to channels without `select`.',
-              explanation: 'Incorrect: bare `ch <- v` compiles, which is why leaks sneak into code.',
+              label: 'Go forbids channel send operations inside `for ... range` loops unless the slice length exceeds `GOMAXPROCS`.',
+              explanation: 'Incorrect: bare channel sends inside loops compile cleanly, which is why goroutine leaks slip into production.',
             },
             {
               id: 'c',
-              label: 'Channels drop values randomly unless wrapped in `select`.',
-              explanation: 'Incorrect: channels deliver FIFO reliably.',
+              label: 'Buffered channels drop values randomly whenever `doWork` runs across multiple P logical processors.',
+              explanation: 'Incorrect: Go channels guarantee FIFO delivery without silent drops.',
             },
             {
               id: 'd',
-              label: '`select` eliminates the need for `sync.WaitGroup`.',
-              explanation: 'Incorrect: you still need WaitGroup/errgroup to know when all workers stopped.',
+              label: 'The Go GMP scheduler converts canceled contexts into `SIGKILL` signals unless `sync.WaitGroup` owns the slice.',
+              explanation: 'Incorrect: `context.Cancel` simply closes `ctx.Done()` cooperatively without signals.',
             },
           ],
           correctOptionId: 'a',
         },
         {
           id: 'q-3-3-3',
-          question: 'Why is calling `wg.Add(1)` INSIDE `go func() { wg.Add(1); defer wg.Done() ... }()` a classic concurrency race?',
+          question:
+            'Why does calling `wg.Add(1)` INSIDE `go func() { wg.Add(1); defer wg.Done() ... }()` cause intermittent test failures and `-race` errors?',
+          codeSnippet: `var wg sync.WaitGroup
+for _, item := range items {
+    go func(it string) {
+        wg.Add(1)
+        defer wg.Done()
+        handle(it)
+    }(item)
+}
+wg.Wait()`,
           options: [
             {
               id: 'a',
-              label: '`wg.Wait()` on the parent goroutine can run and return zero before the new goroutine even starts executing `wg.Add(1)`.',
-              explanation:
-                'Correct! Always call `wg.Add(1)` in the spawning goroutine immediately before `go func()`.',
+              label: '`sync.WaitGroup` locks out anonymous closures unless declared as named top-level package functions.',
+              explanation: 'Incorrect: `WaitGroup` uses atomic counters and has no knowledge of caller closures.',
             },
             {
               id: 'b',
-              label: '`sync.WaitGroup` rejects calls from inside closures.',
-              explanation: 'Incorrect: WaitGroup does not know which goroutine called Add; scheduling order is the race.',
+              label: '`defer wg.Done()` increments the counter instead of decrementing it when the worker exits.',
+              explanation: 'Incorrect: `wg.Done()` decrements the WaitGroup counter by 1.',
             },
             {
               id: 'c',
-              label: '`wg.Done()` increments the counter instead of decrementing.',
-              explanation: 'Incorrect: Done decrements by 1.',
+              label: 'WaitGroups require `runtime.GOMAXPROCS(1)` when spawned inside tight loops over slices.',
+              explanation: 'Incorrect: `WaitGroup` is safe across arbitrary `GOMAXPROCS` cores when `Add` precedes `go`.',
             },
             {
               id: 'd',
-              label: 'WaitGroups require `GOMAXPROCS=1`.',
-              explanation: 'Incorrect: WaitGroups use atomic counters safe across all P/M threads.',
+              label: '`wg.Wait()` can return zero before the child goroutine even starts running `wg.Add(1)`.',
+              explanation:
+                'Correct! Always invoke `wg.Add(1)` synchronously in the parent goroutine immediately before `go func()`.',
             },
           ],
-          correctOptionId: 'a',
+          correctOptionId: 'd',
+        },
+        {
+          id: 'q-3-3-4',
+          question:
+            'When building a bounded fan-out transformation over a known slice `items []string` in Go, why is `errgroup.WithContext` + `g.SetLimit(N)` writing into `slots[i]` preferred over manual shared maps?',
+          options: [
+            {
+              id: 'a',
+              label: 'Writing into `slots[i]` allows `go test -race` to disable atomic memory instrumentation automatically.',
+              explanation: 'Incorrect: `-race` still instruments every access and verifies disjoint slots are genuinely race-free.',
+            },
+            {
+              id: 'b',
+              label: 'Each worker owns `slots[i]` (zero races), `SetLimit` bounds concurrency, and `g.Wait()` drains all workers.',
+              explanation:
+                'Correct! Disjoint slot writes eliminate mutex/map races while `errgroup` bounds concurrency and tracks worker shutdown.',
+            },
+            {
+              id: 'c',
+              label: 'Pre-allocated Go slices `[]entry` automatically share lock-free hash buckets across all goroutines for arbitrary string keys.',
+              explanation: 'Incorrect: slices are indexed by integer `i`, not hashed by string keys; disjoint index `i` prevents races.',
+            },
+            {
+              id: 'd',
+              label: '`g.SetLimit(N)` forces Go GMP scheduler to spawn exactly `N` dedicated OS kernel threads pinned 1:1 to each goroutine.',
+              explanation: 'Incorrect: `SetLimit` bounds concurrent goroutines while GMP continues multiplexing them over `GOMAXPROCS` threads.',
+            },
+          ],
+          correctOptionId: 'b',
+        },
+        {
+          id: 'q-3-3-5',
+          question: 'Why do production Go teams run `go test -race -count=1 ./...` in CI even when standard `go test ./...` passes?',
+          options: [
+            {
+              id: 'a',
+              label: 'Normal `go test` caches stale test binaries across commits unless `-race` bypasses the Go test runner.',
+              explanation: 'Incorrect: `-count=1` disables test result caching, whereas `-race` enables ThreadSanitizer data-race detection.',
+            },
+            {
+              id: 'b',
+              label: '`-race` strips unused `pprof` symbols from release binaries while reducing container RSS by half.',
+              explanation: 'Incorrect: `-race` adds 2-5x CPU and 5-10x RAM instrumentation overhead for tests and should not ship in release binaries.',
+            },
+            {
+              id: 'c',
+              label: '`-race` checks happens-before accesses dynamically to catch concurrent map/pointer races normal runs miss.',
+              explanation:
+                'Correct! Data races depend on OS scheduling interleavings and often hide during uninstrumented test runs.',
+            },
+            {
+              id: 'd',
+              label: '`-race` automatically injects `<-ctx.Done()` branches into unguarded channel sends during compilation.',
+              explanation: 'Incorrect: `-race` detects memory races dynamically and never rewrites channel `select` logic.',
+            },
+          ],
+          correctOptionId: 'c',
         },
       ],
       unlocksFlashcardIds: [
@@ -935,63 +1261,65 @@ func serve(ctx context.Context, srv *http.Server) error {
       ],
       relatedDrillIds: ['go-unbuffered-deadlock', 'go-missing-ctx-done-leak'],
       relatedExercisePath: 'exercises/go',
+      relatedDsaKatas: ['CircularRingBuffer', 'detect_deadlock_wait_graph'],
+      roleCoreTracks: ['platform-sre'],
       relatedLabTrack: 'rust-go',
     },
     {
       id: 'ch-3-4',
       actId: 'act-3',
       number: '3.4',
-      title: 'Rust Ownership, Borrowing, Lifetimes & Explicit Error Modeling',
+      title: 'Rust Ownership, Borrowing, Traits, Serde Zero-Copy & Explicit Errors',
       subtitle:
-        'Stack vs heap moves, E0382/E0499/E0502 borrow rules, Non-Lexical Lifetimes (NLL), Option/Result + thiserror & zero-cost iterators',
+        'Stack vs heap moves, std::thread::scope, NLL borrow rules, impl vs dyn Trait, thiserror, #[serde(borrow)] & zero-cost iterators',
       estimatedMinutes: 35,
       professions: ['systems', 'de', 'mlops'],
       painFirst: {
-        headline: 'Fighting `E0382` UseAfterMove & `E0502` MutWhileShared Without Reflexive `.clone()` Everywhere',
+        headline: 'Fighting `E0382` UseAfterMove & `E0502` MutWhileShared Without Reflexive `.clone()` or Heap Copies',
         scenario:
-          'A developer porting a Python log aggregator to Rust gets hit by `error[E0382]: use of moved value: prefix` inside a loop and `E0502: cannot borrow as mutable because it is also borrowed as immutable`. Panicking, they scatter `.clone()` and `.unwrap()` across every line—destroying zero-copy performance and crashing on the first bad input row.',
+          'A developer porting a Python log aggregator to Rust gets hit by `error[E0382]: use of moved value: prefix` inside a loop and `E0502: cannot borrow as mutable because it is also borrowed as immutable`. Panicking, they scatter `.to_vec()`, `.clone()`, and `.unwrap()` everywhere--destroying zero-copy performance and crashing on the first bad input row.',
         failureCost:
-          'Excessive `.clone()` erases Rust memory advantage, `.unwrap()` turns malformed input into worker panics, and fighting the borrow checker without mental models slows delivery.',
+          'Excessive `.clone()` and owned `String` allocations erase Rust memory advantage, `.unwrap()` turns malformed input into worker panics, and dynamic dispatch overhead creeps into hot loops.',
       },
       sections: [
         {
-          heading: '1. Stack vs Heap Ownership Moves (`Copy` vs `Drop`) & `E0382`',
+          heading: '1. Stack vs Heap Moves (`Copy` vs `Drop`), `E0382` & `std::thread::scope`',
           paragraphs: [
             'Every value in Rust has one owner, and when that owner leaves scope, `Drop` frees its resources deterministically. Stack-only scalar types (`i32`, `f64`, `bool`, shared `&T`) implement `Copy`, so assignment makes a cheap bitwise copy leaving the original binding valid.',
-            'Heap-owning types (`String`, `Vec<T>`, `File`) implement `Drop` and CANNOT implement `Copy` (otherwise two variables would double-free the same heap pointer). Assigning or capturing a `String` inside a `move ||` closure transfers ownership (`Move`), causing **`error[E0382]: use of moved value`** on any later read or loop iteration. Fix cleanly by borrowing `&str` / `&[T]` where single-threaded reads suffice, or wrapping shared immutable config in `Arc<str>` (cloning only an atomic reference count pointer, not the heap string).',
+            'Heap-owning types (`String`, `Vec<T>`, `File`) implement `Drop` and CANNOT implement `Copy` (otherwise two variables would double-free the same heap pointer). Assigning or capturing a `String` inside an unconstrained `std::thread::spawn(move || ...)` transfers ownership (`Move`), triggering **`error[E0382]: use of moved value`**. Instead of cloning vectors via `.to_vec()` or wrapping read-only batch slices in `Arc`, use **`std::thread::scope`** whenever worker threads finish before returning--scoped threads guarantee joins before stack frames exit, so threads borrow `&[String]` and `&str` directly with zero allocations!',
           ],
           bullets: [
-            'Accept `&str` and `&[T]` in function arguments instead of `&String` or `&Vec<T>`—zero-copy slices work for literals, Strings, and sub-slices alike.',
-            'Inside loops spawning tasks, bind `let prefix = Arc::clone(&sink_prefix);` outside `move ||`.',
+            'Accept `&str` and `&[T]` in function arguments instead of `&String` or `&Vec<T>`--zero-copy slices work for literals, Strings, and sub-slices alike.',
+            'Reserve `Arc<T>` for detached background/Tokio tasks outliving the spawning stack frame; prefer `std::thread::scope` for bounded fork-join CPU batches.',
           ],
           takeaway:
-            'Understand Move semantics as single-owner heap pointer stewardship; borrow `&str`/`&[T]` for reads and `Arc<T>` for cheap shared ownership across threads.',
+            'Borrow `&str`/`&[T]` for reads, use `std::thread::scope` to share stack borrows across threads without `.to_vec()` clones, and reserve `Arc<T>` for detached lifetimes.',
         },
         {
           heading: '2. Aliasing XOR Mutability (`E0499` / `E0502`) & Non-Lexical Lifetimes (NLL)',
           paragraphs: [
             'Rust enforces one golden invariant at compile time to eliminate data races and iterator invalidation: at any point, a value may have **either** any number of shared immutable borrows (`&T`) **or** exactly one exclusive mutable borrow (`&mut T`), never both simultaneously.',
-            'Holding two active `&mut` borrows triggers **`E0499`**; requesting `&mut` while an earlier `&` borrow is still live triggers **`E0502`** (for example, holding `let first = &vec[0]` across `vec.push(x)`, which could reallocate `vec`s heap buffer and dangle `first`!). Fortunately, **Non-Lexical Lifetimes (NLL)** end a borrow immediately at its **last actual use**, not at the closing curly brace `}`. Explicit lifetime annotations like `fn pick<\'a>(x: &\'a str, y: &\'a str) -> &\'a str` do NOT extend lifetimes—they merely tell the compiler the returned slice cannot outlive the shorter input.',
+            'Holding two active `&mut` borrows triggers **`E0499`**; requesting `&mut` while an earlier `&` borrow is still live triggers **`E0502`** (for example, holding `let first = &vec[0]` across `vec.push(x)`, which could reallocate `vec`s heap buffer and dangle `first`!). Fortunately, **Non-Lexical Lifetimes (NLL)** end a borrow immediately at its **last actual use**, not at the closing curly brace `}`. Explicit lifetime annotations like `fn pick<\'a>(x: &\'a str, y: &\'a str) -> &\'a str` do NOT extend lifetimes--they merely tell the compiler the returned slice cannot outlive the shorter input.',
           ],
           bullets: [
-            'NLL only ends borrows early—`Drop` destructors (like `MutexGuard` locks or `File` handles) still run at closing `}` unless placed in an inner `{ ... }` block or `drop(guard)`.',
+            'NLL only ends borrows early--`Drop` destructors (like `MutexGuard` locks or `File` handles) still run at closing `}` unless placed in an inner `{ ... }` block or `drop(guard)`.',
             'Never try to return `&local_string` from a function; transfer owned `String` instead.',
           ],
           takeaway:
             'Aliasing XOR Mutability protects against dangling pointers and iterator invalidation at zero runtime cost; NLL ends borrows as soon as you stop reading them.',
         },
         {
-          heading: '3. Typed Domain Errors (`Result`, `?`, `thiserror`) & Zero-Cost Iterators',
+          heading: '3. Traits (`impl Trait` vs `dyn Trait`), `thiserror` & `#[serde(borrow)]` Zero-Copy',
           paragraphs: [
-            'Rust has no `null` and no hidden exceptions. Absence uses `Option<T>` (`Some`/`None`), and fallible work uses `Result<T, E>` (`Ok`/`Err`) propagated ergonomically with `?` (which calls `From::from` automatically to convert lower errors into your domain error enum).',
-            'Use `thiserror` in libraries/engines to define structured domain error enums (`#[derive(Debug, thiserror::Error)]`) without boilerplate, reserve `.unwrap()` strictly for tests or invariants proven statically impossible, and chain `.iter().filter(...).map(...)` pipelines—which LLVM compiles into tight zero-allocation loops.',
+            'Rust polymorphism splits cleanly into **static dispatch** (`fn parse<S: Sink>(s: &S)` / `impl Sink`, monomorphized at compile time so LLVM inlines hot calls with zero vtable indirection) vs **dynamic dispatch** (`&dyn Sink` / `Box<dyn Sink>`, useful at plugin/heterogeneous boundary collections where a tiny vtable pointer trade-off avoids code bloat).',
+            'For data parsing and errors: define typed error enums with `thiserror` (`#[derive(Debug, thiserror::Error)]` + `#[from]`) propagated cleanly via `?` (zero `.unwrap()` on untrusted inputs), and annotate Serde structs with **`#[serde(borrow)]`** + `Cow<\'a, str>` or `&\'a str` so unescaped JSON/CSV string fields slice directly into the raw input buffer with zero heap allocations.',
           ],
           bullets: [
             'Use `.ok_or_else(|| DomainError::MissingField("id"))?` to turn `Option` into typed `Result` cleanly.',
-            'Prefer `std::borrow::Cow<\'a, str>` when most inputs borrow slices zero-copy and only occasional escaped inputs allocate.',
+            'With `#[serde(borrow)]`, `Cow<\'a, str>` stays `Borrowed(&\'a str)` when JSON strings have no escape sequences and allocates `Owned(String)` only when needed.',
           ],
           takeaway:
-            'Replace `.unwrap()` with typed `thiserror` `Result`s + `?`, and let Rust iterators compile zero-allocation data pipelines.',
+            'Use `impl Trait` on hot paths, `dyn Trait` for runtime plugin boundaries, `thiserror` + `?` for errors, and `#[serde(borrow)]` with `Cow` for zero-copy parsing.',
         },
       ],
       visuals: [
@@ -1029,7 +1357,7 @@ func serve(ctx context.Context, srv *http.Server) error {
               badge: 'OWNED HEAP',
               accent: 'purple',
               detail:
-                'Single contiguous heap block. Reallocating during push invalidates old pointers—which is why E0502 blocks aliasing!',
+                'Single contiguous heap block. Reallocating during push invalidates old pointers--which is why E0502 blocks aliasing!',
             },
             {
               id: 'shared',
@@ -1082,7 +1410,7 @@ func serve(ctx context.Context, srv *http.Server) error {
               activeNodeIds: ['owner', 'shared'],
               activeEdgeIndices: [1],
               caption:
-                'Functions inspect `&[Record]` zero-copy without allocating. Trying `&mut` while `&` is still used later triggers E0502.',
+                'Functions inspect `&[Record]` or `std::thread::scope` threads borrow `&[T]` zero-copy; E0502 blocks `&mut` while `&` is still read later.',
             },
             {
               title: 'Step 3: NLL Ends `&T` at Last Use -> `&mut T` Allowed',
@@ -1103,9 +1431,9 @@ func serve(ctx context.Context, srv *http.Server) error {
       ],
       codeComparisons: [
         {
-          title: 'Loop `E0382` Move + `.unwrap()` Panic vs `Arc<str>` + Zero-Copy `&str` + `?`',
+          title: 'Loop `E0382` Move + `.clone()`/`.unwrap()` vs `std::thread::scope` Zero-Clone Borrows + `?`',
           language: 'rust',
-          badLabel: 'E0382 moves sink_prefix on iteration 0 & .unwrap() panics on bad JSON',
+          badLabel: 'E0382 moves sink_prefix, unnecessary .to_vec() clones & .unwrap() panics',
           badCode: `fn dispatch(batches: Vec<String>, sink_prefix: String) {
     for (idx, line) in batches.into_iter().enumerate() {
         let amt: i64 = line.trim().parse().unwrap(); // Panics worker!
@@ -1114,9 +1442,8 @@ func serve(ctx context.Context, srv *http.Server) error {
         });
     }
 }`,
-          goodLabel: 'Zero-copy &str parsing with Result/? + cheap Arc<str> handle clone',
-          goodCode: `use std::sync::Arc;
-use thiserror::Error;
+          goodLabel: 'std::thread::scope borrows &str / &[String] zero-copy + typed thiserror Result',
+          goodCode: `use thiserror::Error;
 
 #[derive(Debug, Error)]
 enum ParseErr {
@@ -1128,116 +1455,225 @@ fn parse_amount(line: &str) -> Result<i64, ParseErr> {
     Ok(line.trim().parse::<i64>()?) // Zero-copy &str borrow + ?
 }
 
-fn dispatch(batches: Vec<String>, sink_prefix: Arc<str>) -> Result<(), ParseErr> {
-    for (idx, line) in batches.into_iter().enumerate() {
-        let amt = parse_amount(&line)?;
-        let prefix = Arc::clone(&sink_prefix); // Cheap atomic pointer bump
-        std::thread::spawn(move || {
-            println!("{}/part-{}: {}", prefix, idx, amt);
-        });
-    }
+fn dispatch(batches: &[String], sink_prefix: &str) -> Result<(), ParseErr> {
+    let parsed: Vec<i64> = batches.iter().map(|s| parse_amount(s)).collect::<Result<_, _>>()?;
+    std::thread::scope(|scope| {
+        for (idx, chunk) in parsed.chunks(256).enumerate() {
+            // Borrows sink_prefix (&str) & chunk (&[i64]) with ZERO cloning!
+            scope.spawn(move || {
+                let sum: i64 = chunk.iter().sum();
+                println!("{}/part-{}: {}", sink_prefix, idx, sum);
+            });
+        }
+    }); // All scoped threads automatically join here before borrows expire!
     Ok(())
 }`,
           explanation:
-            'Borrowing `&line` as `&str` avoids copying input lines, `?` propagates typed `ParseErr` cleanly instead of panicking, and `Arc::clone(&sink_prefix)` lets every spawned thread own a cheap handle without `E0382`.',
+            '`std::thread::scope` joins every child thread before exiting the closure, proving to `rustc` that borrowing `&str` and `&[i64]` directly across worker threads is 100% memory-safe without `.to_vec()` or `Arc` allocations.',
+        },
+        {
+          title: 'Owned Serde Allocations & `dyn` Hot Loops vs `#[serde(borrow)]` & `impl Trait`',
+          language: 'rust',
+          badLabel: 'Allocates String per JSON field + unnecessary Box<dyn> per row',
+          badCode: `#[derive(Deserialize)]
+struct RawOrder {
+    order_id: String,   // Heap allocation on every single message!
+    currency: String,
+}
+
+fn apply_all(rules: &[Box<dyn Rule>], order: &RawOrder) -> bool {
+    rules.iter().all(|r| r.check(order))
+}`,
+          goodLabel: '#[serde(borrow)] Cow<\'a, str> zero-copy + static dispatch impl Rule',
+          goodCode: `use std::borrow::Cow;
+use serde::Deserialize;
+
+#[derive(Deserialize)]
+struct RawOrder<'a> {
+    #[serde(borrow)]
+    order_id: Cow<'a, str>, // Zero-copy slice into raw JSON buffer when unescaped!
+    #[serde(borrow)]
+    currency: &'a str,      // Direct pointer slice when guaranteed unescaped
+}
+
+trait Rule {
+    fn check(&self, order: &RawOrder<'_>) -> bool;
+}
+
+// Monomorphized static dispatch: compiler inlines check() inside tight loops
+fn apply_rule<R: Rule>(rule: &R, orders: &[RawOrder<'_>]) -> usize {
+    orders.iter().filter(|o| rule.check(o)).count()
+}`,
+          explanation:
+            '`#[serde(borrow)]` with `Cow<\'a, str>` / `&\'a str` eliminates millions of per-field heap allocations when parsing JSON/NDJSON buffers, while generic `R: Rule` (`impl Trait`) lets LLVM inline tight predicate loops.',
         },
       ],
       internalsCallouts: [
         {
-          title: 'Borrow Checker Error Decoder (`E0382`, `E0499`, `E0502`)',
-          summary: 'Fast mental checklist whenever `rustc` rejects your borrow.',
+          title: 'Borrow Checker Error Decoder (`E0382`, `E0499`, `E0502`) & Static vs Dynamic Dispatch',
+          summary: 'Fast mental checklist whenever `rustc` rejects your borrow or you pick `impl` vs `dyn` traits.',
           formula:
-            'E0382 = Use of moved value         -> Borrow (&T), clone handle (Arc::clone), or return ownership\nE0499 = Second &mut T while active -> Split scopes, split_at_mut, or finish 1st writer before 2nd\nE0502 = &mut T while &T still live -> Finish reading &T before calling &mut T (NLL handles the rest)',
+            'E0382 = Use of moved value         -> Borrow (&T), use std::thread::scope, or Arc::clone\nE0499 = Second &mut T while active -> Split scopes, split_at_mut, or finish 1st writer\nE0502 = &mut T while &T still live -> Finish reading &T before &mut T (NLL handles rest)',
           deepDive: [
-            'Check whether a `Drop` guard (`let guard = lock.lock()`) lives until `}` even though you stopped using it—wrap locks in `{ ... }` or call `drop(guard)`.',
-            'When mutating two disjoint halves of one slice simultaneously, use `slice.split_at_mut(mid)`—the standard library proves disjointness with unsafe once so your callers stay 100% safe.',
+            'Check whether a `Drop` guard (`let guard = lock.lock()`) lives until `}` even though you stopped using it--wrap locks in `{ ... }` or call `drop(guard)`.',
+            'When mutating two disjoint halves of one slice simultaneously, use `slice.split_at_mut(mid)`--the standard library proves disjointness once so callers stay 100% safe.',
+            'Choose generic `impl Trait` for hot inner loops (monomorphization + inlining) and `&dyn Trait` / `Box<dyn Trait>` when storing heterogeneous implementations in a single `Vec`.',
           ],
         },
       ],
       quiz: [
         {
           id: 'q-3-4-1',
-          question: 'Why does `let first = &nums[0]; nums.push(42); println!("{}", first);` trigger `error[E0502]`?',
+          question:
+            'Inspect this Rust snippet. Why does `rustc` reject it with `error[E0502]: cannot borrow nums as mutable because it is also borrowed as immutable`?',
+          codeSnippet: `let mut nums = vec![10, 20, 30];
+let first = &nums[0];
+nums.push(42);
+println!("{}", first);`,
           options: [
             {
               id: 'a',
-              label: '`nums.push(42)` requires `&mut nums` and might reallocate the Vec buffer, leaving `first` as a dangling pointer.',
+              label: '`nums.push(42)` may reallocate the heap buffer while `&nums[0]` is still live later.',
               explanation:
-                'Correct! Holding an immutable borrow across a mutable reallocation would cause use-after-free in C++; Rust blocks it statically.',
+                'Correct! Holding `&nums[0]` across a potential reallocation would cause use-after-free in C++; move `println!` before `push` so NLL ends `first`.',
             },
             {
               id: 'b',
-              label: 'Vec cannot store more than 1 integer without `Arc`.',
-              explanation: 'Incorrect: if you print `first` BEFORE `nums.push(42)`, NLL ends the borrow and it compiles cleanly.',
+              label: '`Vec<i32>` elements do not implement `Copy` unless wrapped inside `Arc<Mutex<i32>>`.',
+              explanation: 'Incorrect: `i32` is `Copy`; creating `&nums[0]` explicitly takes an immutable slice borrow.',
             },
             {
               id: 'c',
-              label: '`println!` moves `first` out of the vector.',
-              explanation: 'Incorrect: `println!` only borrows arguments.',
+              label: '`println!` moves ownership of `first` out of `nums` before `nums` leaves scope.',
+              explanation: 'Incorrect: `println!` only borrows arguments immutably.',
             },
             {
               id: 'd',
-              label: 'Integers do not implement Copy.',
-              explanation: 'Incorrect: `i32` is `Copy`, though `&nums[0]` explicitly created a reference.',
+              label: 'Rust forbids pushing elements onto any `Vec` initialized via the `vec!` macro.',
+              explanation: 'Incorrect: `let mut nums = vec![...]` supports `push` once all prior borrows finish.',
             },
           ],
           correctOptionId: 'a',
         },
         {
           id: 'q-3-4-2',
-          question: 'What does Non-Lexical Lifetimes (NLL) change versus lexical `{ ... }` scoping?',
+          question: 'What does Non-Lexical Lifetimes (NLL) change versus strict lexical `{ ... }` block scoping?',
           options: [
             {
               id: 'a',
-              label: 'Borrows end right after the last line that uses the reference, while `Drop` destructors still run at scope exit `}`.',
-              explanation:
-                'Correct! NLL shrinks borrow lifetimes to last use, though value `Drop` semantics stay anchored to closing braces.',
+              label: 'NLL enables a background tracing collector in `rustc` binaries to release cyclic `Rc` handles dynamically.',
+              explanation: 'Incorrect: Rust remains 100% GC-free; NLL is purely a compile-time borrow-analysis improvement.',
             },
             {
               id: 'b',
-              label: 'NLL turns on a background garbage collector in Rust.',
-              explanation: 'Incorrect: Rust remains 100% GC-free.',
+              label: 'NLL drops `std::sync::MutexGuard` values automatically mid-block immediately after their last field read.',
+              explanation: 'Incorrect: `Drop` destructors still wait until closing `}`; only reference borrow lifetimes shrink under NLL.',
             },
             {
               id: 'c',
-              label: 'NLL automatically runs `Drop` mid-block for MutexGuards.',
-              explanation: 'Incorrect: `Drop` still runs at `}`; locks must still be scoped or `drop()`ped explicitly.',
+              label: 'NLL removes the need for explicit `<\'a>` lifetime parameters on any struct storing `&str` slices.',
+              explanation: 'Incorrect: struct definitions containing references still require explicit lifetime parameters.',
             },
             {
               id: 'd',
-              label: 'NLL disables lifetime parameters on structs.',
-              explanation: 'Incorrect: structs storing references still require explicit lifetime parameters.',
+              label: 'Reference borrows end at their last use, while `Drop` destructors still run at `}`.',
+              explanation:
+                'Correct! NLL shrinks reference borrow spans to last use while preserving deterministic `Drop` semantics at closing braces.',
             },
           ],
-          correctOptionId: 'a',
+          correctOptionId: 'd',
         },
         {
           id: 'q-3-4-3',
-          question: 'Why should public Rust functions accept `&str` and `&[T]` instead of `&String` and `&Vec<T>`?',
+          question:
+            'Look at this parallel batch processor. Why does `std::thread::scope` compile cleanly without `.to_vec()` or `Arc` cloning?',
+          codeSnippet: `fn score_chunks(rows: &[String], prefix: &str) {
+    std::thread::scope(|s| {
+        for chunk in rows.chunks(100) {
+            s.spawn(move || process(prefix, chunk));
+        }
+    });
+}`,
           options: [
             {
               id: 'a',
-              label: '`&str` and `&[T]` accept string literals, substrings, arrays, and deref-coerced `&String`/`&Vec<T>` with zero extra allocations.',
-              explanation:
-                'Correct! Deref coercion turns `&String -> &str` automatically while avoiding forcing callers with `&"literal"` to allocate on the heap.',
+              label: '`std::thread::scope` automatically converts borrowed `&str` and `&[String]` slices into `\'static` leaked allocations.',
+              explanation: 'Incorrect: no heap leaking or allocation happens; borrows stay anchored to the enclosing stack frame.',
             },
             {
               id: 'b',
-              label: '`&String` cannot be dereferenced in Rust.',
-              explanation: 'Incorrect: `&String` coerces to `&str`, which is why taking `&str` is strictly more flexible.',
+              label: 'The scope joins all threads before exit, proving `&str` and `&[String]` outlive every worker.',
+              explanation:
+                'Correct! Scoped threads eliminate the `\'static` requirement of `std::thread::spawn`, letting threads borrow stack/caller slices zero-copy.',
             },
             {
               id: 'c',
-              label: '`&[T]` copies all slice elements onto the stack.',
-              explanation: 'Incorrect: `&[T]` is a 2-word `(ptr, len)` fat pointer.',
+              label: '`s.spawn` executes callbacks synchronously on the main thread sequentially rather than using OS threads.',
+              explanation: 'Incorrect: `s.spawn` launches real concurrent OS threads and joins them all at the end of `thread::scope`.',
             },
             {
               id: 'd',
-              label: '`&str` disables UTF-8 validation.',
-              explanation: 'Incorrect: `&str` is guaranteed valid UTF-8.',
+              label: 'Adding `move` on the closure tells Rust to ignore `E0382` move checks inside `for` loops.',
+              explanation: 'Incorrect: `move` moves the `&str` / `&[String]` copy references into each thread closure while checking lifetimes strictly.',
             },
           ],
-          correctOptionId: 'a',
+          correctOptionId: 'b',
+        },
+        {
+          id: 'q-3-4-4',
+          question: 'When parsing millions of JSON records per second with Serde, what benefit does `#[serde(borrow)]` with `Cow<\'a, str>` provide over owned `String` fields?',
+          options: [
+            {
+              id: 'a',
+              label: 'It executes Serde JSON parsing inside Python `asyncio` threads without holding the CPython GIL.',
+              explanation: 'Incorrect: `#[serde(borrow)]` is a Rust zero-copy lifetime optimization independent of Python.',
+            },
+            {
+              id: 'b',
+              label: 'It forces `serde_json` to bypass UTF-8 validation on incoming JSON byte slices.',
+              explanation: 'Incorrect: `serde_json` still validates UTF-8 strictly when producing `&\'a str` / `Cow<\'a, str>`.',
+            },
+            {
+              id: 'c',
+              label: 'Unescaped strings slice the input buffer zero-copy, allocating only on escapes.',
+              explanation:
+                'Correct! `Cow<\'a, str>` avoids millions of heap `malloc`/`free` calls while handling escaped strings safely.',
+            },
+            {
+              id: 'd',
+              label: 'It converts `thiserror` error variants into dynamic trait objects automatically to shrink binary size.',
+              explanation: 'Incorrect: `#[serde(borrow)]` controls field lifetime borrowing, unrelated to `thiserror` dispatch.',
+            },
+          ],
+          correctOptionId: 'c',
+        },
+        {
+          id: 'q-3-4-5',
+          question: 'Compare `fn run<T: Processor>(p: &T)` (`impl Processor`) vs `fn run(p: &dyn Processor)` in Rust.',
+          options: [
+            {
+              id: 'a',
+              label: '`impl Processor` invokes methods through a heap-allocated vtable while `&dyn Processor` always forces static inlining.',
+              explanation: 'Incorrect: exact opposite--generic `impl` uses static monomorphization, while `&dyn` uses a vtable.',
+            },
+            {
+              id: 'b',
+              label: '`&dyn Processor` cannot be stored inside a `Vec`, whereas `Vec<impl Processor>` holds mixed concrete types together.',
+              explanation: 'Incorrect: a `Vec<Box<dyn Processor>>` holds mixed concrete types, whereas generics require one concrete type per `Vec`.',
+            },
+            {
+              id: 'c',
+              label: 'Both produce identical machine code and runtime assembly whenever compiled with `--release`.',
+              explanation: 'Incorrect: monomorphized generics inline directly per concrete type, while `dyn` performs indirect vtable calls.',
+            },
+            {
+              id: 'd',
+              label: '`impl Trait` monomorphizes for inlining; `dyn Trait` uses a vtable for mixed runtime types.',
+              explanation:
+                'Correct! Pick static dispatch (`impl Trait` / generics) on hot kernels and `&dyn Trait` / `Box<dyn Trait>` for heterogeneous plugin lists.',
+            },
+          ],
+          correctOptionId: 'd',
         },
       ],
       unlocksFlashcardIds: [
@@ -1250,6 +1686,8 @@ fn dispatch(batches: Vec<String>, sink_prefix: Arc<str>) -> Result<(), ParseErr>
       ],
       relatedDrillIds: ['rust-use-after-move-loop'],
       relatedExercisePath: 'exercises/rust',
+      relatedDsaKatas: ['PrefixRouteTrie', 'SimpleBloomFilter'],
+      roleCoreTracks: ['platform-sre'],
       relatedLabTrack: 'rust-go',
     },
     {
@@ -1258,64 +1696,64 @@ fn dispatch(batches: Vec<String>, sink_prefix: Arc<str>) -> Result<(), ParseErr>
       number: '3.5',
       title: 'Async Rust (Tokio) & High-Throughput Arrow / Polars / PyO3 Extensions',
       subtitle:
-        'Work-stealing Send futures, std::sync::MutexGuard across .await hazard, actor channels, PyO3 py.allow_threads & zero-copy Arrow',
+        'Work-stealing Send futures, MutexGuard across .await, tokio::select! cancel safety, PyO3 0.26+ py.detach & zero-copy Arrow',
       estimatedMinutes: 35,
       professions: ['systems', 'de', 'mlops', 'genai'],
       painFirst: {
-        headline: 'Holding a `std::sync::MutexGuard` Across `.await` Deadlocks Tokio While PyO3 Freezes FastAPI',
+        headline: 'Holding `MutexGuard` Across `.await` Deadlocks Tokio, `select!` Drops Partial Lines & PyO3 Freezes FastAPI',
         scenario:
-          'An async Rust service grabs `let mut cache = state.lock().unwrap();` and awaits Redis while still holding the guard—triggering `!Send` compiler rejections (or total executor deadlock on single-threaded workers). Meanwhile a Rust PyO3 extension keeps Python GIL locked during a 400ms Arrow crunch, starving FastAPI async health checks.',
+          'An async Rust service grabs `let mut cache = state.lock().unwrap();` and awaits Redis while holding the guard, then calls `reader.read_line(&mut buf)` inside a `tokio::select!` loop--silently dropping partial stream lines when a timer fires. Meanwhile a Rust PyO3 extension keeps Python GIL locked during a 400ms crunch, stalling FastAPI health checks.',
         failureCost:
-          'Async worker threads wedge completely under load, Kubernetes liveness checks fail when Python asyncio freezes behind an unreleased GIL, and unaligned data copies waste GBs of RAM.',
+          'Async worker threads wedge under load, non-cancel-safe `select!` branches corrupt frame boundaries, and Kubernetes probes fail when Python asyncio stalls behind an unreleased GIL.',
       },
       sections: [
         {
-          heading: '1. Tokio Work-Stealing Tasks, `Send + Sync` & the `MutexGuard` `.await` Hazard',
+          heading: '1. Tokio `Send` Futures, `MutexGuard` Across `.await` & `tokio::select!` Cancellation Safety',
           paragraphs: [
-            'Tokio executes async futures as state machines that can suspend at any `.await` and resume on a **different** OS worker thread via work stealing. Consequently, `tokio::spawn` requires the entire generated future—including every local variable kept alive across an `.await`—to implement `Send` (`T` can safely transfer across threads).',
-            '`std::sync::MutexGuard` is explicitly `!Send` and blocks OS threads rather than yielding tasks. Keeping a `MutexGuard` alive across `.await` fails compilation (`future cannot be sent between threads safely`)—or worse, on a current-thread executor, **deadlocks** the whole runtime if a second task blocks trying to lock the same mutex while waiting for the first task to resume. Fix it by scoping synchronous locks strictly inside `{ let val = state.lock()...; }` BEFORE `.await`, using `tokio::sync::Mutex` only when a lock genuinely must span I/O, or owning state inside a single-task `tokio::sync::mpsc` actor loop.',
+            'Tokio executes async futures as state machines that can suspend at any `.await` and resume on a **different** OS worker thread via work stealing. Consequently, `tokio::spawn` requires the entire generated future--including every local variable kept alive across an `.await`--to implement `Send`. `std::sync::MutexGuard` is `!Send` and blocks OS threads: holding it across `.await` fails compilation (or deadlocks single-threaded runtimes). Always drop sync locks inside `{ ... }` BEFORE `.await`, or isolate mutable state inside a single-task `tokio::sync::mpsc` actor.',
+            'Equally subtle is **`tokio::select!` cancellation safety**: when one branch of `select!` completes inside a loop, Tokio **drops** the other in-progress branch futures immediately! Polling a non-cancel-safe future like `tokio::io::AsyncBufReadExt::read_line(&mut buf)` directly in a `select!` branch throws away partially read bytes whenever the competing timer or shutdown branch wins. Use strictly cancel-safe primitives (`mpsc::Receiver::recv`, `tokio_util::codec::Framed::next`, `Notify::notified`) inside `select!`, or construct and `tokio::pin!` stateful futures *outside* the loop.',
           ],
           bullets: [
             'For short in-memory HashMap/counter updates (nanoseconds, zero `.await` inside), a tightly scoped `std::sync::Mutex` is faster than `tokio::sync::Mutex`.',
             'Putting `Rc<T>` or `RefCell<T>` across an `.await` also makes the future `!Send`; use `Arc<T>` for shared thread-safe handles.',
           ],
           takeaway:
-            'Never hold `std::sync::MutexGuard` across `.await`; drop sync locks in a short `{ ... }` block before awaiting or use an `mpsc` actor.',
+            'Drop sync locks before `.await`, and only put cancel-safe futures (or futures pinned outside the loop) inside `tokio::select!` branches.',
         },
         {
-          heading: '2. Releasing the CPython GIL Inside PyO3 (`py.allow_threads`)',
+          heading: '2. Releasing the CPython GIL Inside PyO3 0.26+ (`py.detach`)',
           paragraphs: [
-            'When Python calls a Rust `#[pyfunction]` via **PyO3**, Rust enters with a `py: Python<\'py>` token proving the calling thread currently holds the CPython GIL. If Rust runs 200ms of CPU or Tokio network work while keeping `py`, every other Python thread and `asyncio` loop stalls completely.',
-            'To unlock true parallelism, extract owned Rust structs or slice views first, then wrap heavy computation inside `py.allow_threads(|| { ... })` (which drops the GIL token temporarily, runs pure Rust/Rayon/Tokio freely across all cores, and safely re-acquires the GIL upon return). Inside `allow_threads`, Rust types cannot touch `PyAny`—enforcing clean separation at compile time via `Send`/`Ungil` traits!',
+            'When Python calls a Rust `#[pyfunction]` via **PyO3**, Rust enters with a `py: Python<\'py>` token proving the calling thread holds the CPython GIL. Keeping `py` locked across 200ms of CPU or Tokio work stalls every sibling Python thread and `asyncio` event loop.',
+            'In modern PyO3 (0.26+), borrow slice views (`PyReadonlyArray1` / `&[i64]`) or extract owned Rust structs first, then wrap heavy computation inside **`py.detach(|| { ... })`** (which checks Rust `Send` bounds, releases the GIL temporarily, runs pure Rust/`std::thread::scope`/Rayon/Tokio across all cores without `.to_vec()` clones, and re-acquires the GIL safely upon return).',
           ],
           bullets: [
-            'Never acquire the GIL inside tight inner Rust loops (`Python::with_gil` per row); batch data into Rust first.',
-            'Bridge Tokio inside PyO3 using a shared `OnceLock<tokio::runtime::Runtime>` rather than constructing a fresh multi-thread runtime on every Python call.',
+            'Never re-acquire the GIL inside tight inner Rust loops (`Python::attach` per row); process whole slices or Arrow batches outside the GIL.',
+            'Bridge Tokio inside PyO3 using a shared `OnceLock<tokio::runtime::Runtime>` rather than constructing a fresh runtime per Python call.',
           ],
           takeaway:
-            'Extract Rust data up front, drop the GIL with `py.allow_threads`, and let Rust/Rayon/Tokio run across all cores.',
+            'Borrow `&[T]` / Arrow slices up front, release the GIL via `py.detach`, and run `std::thread::scope` or Rayon across all cores with zero copies.',
         },
         {
           heading: '3. Zero-Copy Apache Arrow Buffers & Custom Polars Expressions',
           paragraphs: [
             'Moving 10 million rows between Python, Polars, DuckDB, and custom Rust kernels by converting to Python lists/dicts destroys CPU caches. Instead, the **Apache Arrow C Data Interface** (`FFI_ArrowArray`, `FFI_ArrowSchema`, PyCapsules `__arrow_c_array__`) shares immutable columnar buffers in place across language boundaries with zero bytes copied.',
-            'Even better, Polars plugins (`pyo3-polars`) receive Arrow `Series`/`ChunkedArray` chunks straight from the Polars engine, run vectorized Rust kernels with the GIL already released, and emit zero-copy Arrow outputs back into lazy query plans.',
+            'Even better, Polars plugins (`pyo3-polars`) receive Arrow `Series`/`ChunkedArray` chunks straight from the Polars engine, run vectorized Rust kernels with the GIL already detached, and emit zero-copy Arrow outputs back into lazy query plans.',
           ],
           bullets: [
             'Keep Arrow buffers 64-byte aligned and leverage validity bitmaps (`null_count == 0` fast paths) for maximum SIMD throughput.',
-            'Always benchmark batched FFI vs pure SQL expressions—built-in Polars native expressions avoid FFI overhead altogether when sufficient.',
+            'Always benchmark batched FFI vs pure SQL expressions--built-in Polars native expressions avoid FFI overhead altogether when sufficient.',
           ],
           takeaway:
-            'Combine `py.allow_threads` + Arrow C Data Interface so Python triggers multi-core Rust SIMD pipelines with near-zero copy overhead.',
+            'Combine `py.detach` + Arrow C Data Interface so Python triggers multi-core Rust SIMD pipelines with near-zero copy overhead.',
         },
       ],
       visuals: [
         {
           kind: 'animated-flow',
           id: 'vis-3-5-pyo3-tokio-flow',
-          title: 'PyO3 GIL Release + Zero-Copy Arrow FFI + Tokio Worker Pool Flow',
+          title: 'PyO3 0.26+ py.detach + Zero-Copy Arrow FFI + Cancel-Safe Tokio Flow',
           subtitle:
-            'Follow how Python delegates Arrow buffers across FFI, releases the GIL, and runs race-free Tokio / actor execution',
+            'Follow how Python shares Arrow buffers across FFI, detaches the GIL via py.detach, and runs cancel-safe Tokio / actor tasks',
           nodes: [
             {
               id: 'py-caller',
@@ -1330,12 +1768,12 @@ fn dispatch(batches: Vec<String>, sink_prefix: Arc<str>) -> Result<(), ParseErr>
             {
               id: 'pyo3-entry',
               label: 'PyO3 #[pyfunction]',
-              sublabel: 'Extract Arrow -> Rust',
+              sublabel: 'Borrow Arrow / &[T]',
               lane: 1,
               badge: 'BOUNDARY',
               accent: 'purple',
               detail:
-                'Imports Arrow C Data Interface pointers without copying rows; validates parameters before detaching.',
+                'Imports Arrow C Data Interface pointers or slice views zero-copy before detaching the GIL.',
             },
             {
               id: 'arrow-ffi',
@@ -1345,27 +1783,27 @@ fn dispatch(batches: Vec<String>, sink_prefix: Arc<str>) -> Result<(), ParseErr>
               badge: '0-COPY FFI',
               accent: 'blue',
               detail:
-                'Contiguous immutable Arrow Array buffer shared across C ABI; safe to read concurrently after extraction.',
+                'Contiguous immutable Arrow Array buffer shared across C ABI; safe to read concurrently after borrowing.',
             },
             {
               id: 'gil-release',
-              label: 'py.allow_threads(...)',
-              sublabel: 'Releases CPython GIL',
+              label: 'py.detach(...)',
+              sublabel: 'Frees GIL (Send bound)',
               lane: 1,
               badge: 'GIL FREED',
               accent: 'green',
               detail:
-                'Temporarily releases GIL so Python asyncio event loop and sibling threads continue serving requests unobstructed.',
+                'PyO3 0.26+ `py.detach` frees the GIL so Python asyncio continues serving requests unobstructed while Rust runs multi-core.',
             },
             {
               id: 'tokio-pool',
-              label: 'Tokio / Rayon Workers',
-              sublabel: 'Scoped Locks (No .await)',
+              label: 'Tokio / Scoped Workers',
+              sublabel: 'Scoped Locks + Cancel-Safe',
               lane: 1,
               badge: 'SEND FUTURES',
               accent: 'orange',
               detail:
-                'Work-stealing worker threads execute async I/O / SIMD chunks; sync MutexGuards always drop BEFORE `.await`.',
+                'Work-stealing workers drop sync MutexGuards before `.await` and use cancel-safe primitives inside `tokio::select!`.',
             },
             {
               id: 'actor-chan',
@@ -1381,48 +1819,48 @@ fn dispatch(batches: Vec<String>, sink_prefix: Arc<str>) -> Result<(), ParseErr>
           edges: [
             { from: 'py-caller', to: 'pyo3-entry', label: 'Call w/ Arrow capsule', animated: true },
             { from: 'pyo3-entry', to: 'arrow-ffi', label: 'Import C ABI view', animated: true },
-            { from: 'pyo3-entry', to: 'gil-release', label: 'Detach GIL', animated: true },
-            { from: 'gil-release', to: 'tokio-pool', label: 'Run Send tasks', animated: true },
-            { from: 'tokio-pool', to: 'actor-chan', label: 'Bounded mpsc msg', animated: true },
-            { from: 'tokio-pool', to: 'py-caller', label: 'Re-acquire GIL + Arrow', dashed: true },
+            { from: 'pyo3-entry', to: 'gil-release', label: 'py.detach (Send)', animated: true },
+            { from: 'gil-release', to: 'tokio-pool', label: 'Run Send / scoped work', animated: true },
+            { from: 'tokio-pool', to: 'actor-chan', label: 'Cancel-safe mpsc::recv', animated: true },
+            { from: 'tokio-pool', to: 'py-caller', label: 'Re-attach GIL + Arrow', dashed: true },
           ],
           steps: [
             {
-              title: 'Step 1: Python Calls PyO3 & Shares Arrow Columnar Buffer Zero-Copy',
+              title: 'Step 1: Python Calls PyO3 & Borrows Arrow Buffer Zero-Copy',
               activeNodeIds: ['py-caller', 'pyo3-entry', 'arrow-ffi'],
               activeEdgeIndices: [0, 1],
               caption:
-                'PyO3 receives Arrow C Data Interface pointers without serializing or copying millions of Python objects.',
+                'PyO3 borrows Arrow C Data Interface buffers or slice views without serializing millions of Python objects.',
             },
             {
-              title: 'Step 2: `py.allow_threads` Frees the CPython GIL Immediately',
+              title: 'Step 2: `py.detach` Frees the CPython GIL Immediately',
               activeNodeIds: ['pyo3-entry', 'gil-release'],
               activeEdgeIndices: [2],
               caption:
-                'Python asyncio / FastAPI remains responsive while Rust enters pure parallel execution outside the GIL.',
+                'Python asyncio / FastAPI remains responsive while Rust enters pure parallel execution outside the GIL using `Send` bounds.',
             },
             {
-              title: 'Step 3: Tokio Workers Execute `Send` Futures & Scoped Locks / Actors',
+              title: 'Step 3: Tokio Workers Execute Scoped Locks & Cancel-Safe Channels',
               activeNodeIds: ['gil-release', 'tokio-pool', 'actor-chan'],
               activeEdgeIndices: [3, 4],
               caption:
-                'Workers drop any sync MutexGuard before `.await` or talk to a bounded `mpsc` actor owning shared state—zero deadlocks.',
+                'Workers drop sync MutexGuards before `.await`, use `Framed::next` / `mpsc::recv` inside `select!`, and route shared state to an `mpsc` actor.',
             },
             {
-              title: 'Step 4: Re-Acquire GIL & Return Result Arrow Buffer to Python',
+              title: 'Step 4: Re-Attach GIL & Return Result Arrow Buffer to Python',
               activeNodeIds: ['tokio-pool', 'py-caller'],
               activeEdgeIndices: [5],
               caption:
-                'Upon completion, `allow_threads` re-acquires the GIL briefly to wrap output Arrow buffers back as a Python object.',
+                'Upon completion, `py.detach` re-acquires the GIL briefly to wrap output Arrow buffers back as a Python object.',
             },
           ],
         },
       ],
       codeComparisons: [
         {
-          title: 'Holding `MutexGuard` Across `.await` & Locked GIL vs Scoped Guard + `allow_threads`',
+          title: 'Holding `MutexGuard` Across `.await` & Locked GIL vs Scoped Guard + `py.detach`',
           language: 'rust',
-          badLabel: '!Send deadlock across .await + PyO3 blocks Python GIL',
+          badLabel: '!Send deadlock across .await + locked GIL + needless .to_vec()',
           badCode: `async fn refresh(cache: Arc<std::sync::Mutex<Map>>, key: String) -> String {
     let mut guard = cache.lock().unwrap();
     let fresh = fetch_remote(&key).await; // BUG: std::sync::MutexGuard held across .await!
@@ -1432,10 +1870,10 @@ fn dispatch(batches: Vec<String>, sink_prefix: Arc<str>) -> Result<(), ParseErr>
 
 #[pyfunction]
 fn crunch_batch(py: Python<'_>, data: Vec<i64>) -> i64 {
-    let _ = py; // Holds GIL for entire multi-second sum!
+    let _ = py; // Holds GIL AND forced caller Vec copy!
     heavy_parallel_sum(&data)
 }`,
-          goodLabel: 'Scope sync lock BEFORE .await + release GIL via py.allow_threads',
+          goodLabel: 'Scope sync lock BEFORE .await + PyO3 0.26+ py.detach with borrowed slice',
           goodCode: `async fn refresh(cache: Arc<std::sync::Mutex<Map>>, key: String) -> Result<String, Err> {
     {
         let guard = cache.lock().map_err(|_| Err::Poisoned)?;
@@ -1453,106 +1891,221 @@ fn crunch_batch(py: Python<'_>, data: Vec<i64>) -> i64 {
 }
 
 #[pyfunction]
-fn crunch_batch(py: Python<'_>, data: Vec<i64>) -> i64 {
-    py.allow_threads(|| heavy_parallel_sum(&data)) // GIL freed for other Python threads!
+fn crunch_batch(py: Python<'_>, arr: PyReadonlyArray1<'_, i64>) -> PyResult<i64> {
+    let slice: &[i64] = arr.as_slice()?; // Borrow immutable slice zero-copy
+    Ok(py.detach(|| {
+        std::thread::scope(|s| {
+            let mut sum = 0i64;
+            let handles: Vec<_> = slice.chunks(4096)
+                .map(|chunk| s.spawn(|| chunk.iter().sum::<i64>()))
+                .collect();
+            for h in handles {
+                sum += h.join().unwrap_or(0);
+            }
+            sum
+        })
+    }))
 }`,
           explanation:
-            'Dropping `std::sync::MutexGuard` inside a `{ ... }` block before `.await` keeps the Tokio future `Send` and prevents executor deadlock; `py.allow_threads` detaches the Python GIL during heavy Rust work.',
+            'Dropping `std::sync::MutexGuard` inside `{ ... }` before `.await` keeps Tokio futures `Send`; `py.detach` (PyO3 0.26+) releases the GIL with `Send` checking while `std::thread::scope` sums `&[i64]` chunks across cores without `.to_vec()` copies.',
+        },
+        {
+          title: 'Non-Cancel-Safe `tokio::select!` Branch Loss vs Cancel-Safe Framed / `mpsc::recv`',
+          language: 'rust',
+          badLabel: 'read_line() recreated each select! iteration drops partial reads on tick',
+          badCode: `loop {
+    let mut line = String::new();
+    tokio::select! {
+        res = reader.read_line(&mut line) => { handle(res?, &line); }
+        _ = interval.tick() => { emit_metrics(); } // Drops partial bytes buffered in read_line!
+    }
+}`,
+          goodLabel: 'Cancel-safe Framed::next() / mpsc::recv() or pinned future outside loop',
+          goodCode: `use tokio_stream::StreamExt;
+use tokio_util::codec::{FramedRead, LinesCodec};
+
+let mut lines = FramedRead::new(reader, LinesCodec::new());
+loop {
+    tokio::select! {
+        maybe_line = lines.next() => match maybe_line {
+            Some(Ok(line)) => handle(&line),
+            Some(Err(e)) => return Err(e.into()),
+            None => break,
+        },
+        _ = interval.tick() => { emit_metrics(); } // Safe: FramedRead retains partial buffer across ticks!
+    }
+}`,
+          explanation:
+            'Calling non-cancel-safe `AsyncBufReadExt::read_line(&mut fresh_buf)` directly inside `select!` discards partially received bytes if another branch fires first; `FramedRead` stores internal framing buffers on the stream object so `.next()` stays 100% cancel-safe.',
         },
       ],
       internalsCallouts: [
         {
-          title: 'Tokio `Send` State Machines vs `std::sync::Mutex` / `tokio::sync::Mutex`',
-          summary: 'When to use scoped `std::sync::Mutex`, `tokio::sync::Mutex`, or a `mpsc` actor.',
-          formula: 'Rule 1: Lock contains NO .await -> scoped `{ std::sync::Mutex::lock() }` (fastest)\nRule 2: Lock spans .await       -> `tokio::sync::Mutex` OR better: dedicated `mpsc` actor owning state',
+          title: 'Tokio `Send` State Machines, `select!` Cancel Safety & `std::sync::Mutex` vs Actor',
+          summary: 'When to use scoped `std::sync::Mutex`, `tokio::sync::Mutex`, `mpsc` actors, and `tokio::pin!`.',
+          formula:
+            'Rule 1: Lock contains NO .await -> scoped `{ std::sync::Mutex::lock() }`\nRule 2: Lock spans .await       -> `tokio::sync::Mutex` OR dedicated `mpsc` actor\nRule 3: `tokio::select!` branch -> Must be cancel-safe OR pinned outside loop (`tokio::pin!`)',
           deepDive: [
-            'Every `.await` becomes an enum state inside the compiler-generated future struct; any local live across that `.await` becomes a struct field.',
-            'Because `std::sync::MutexGuard` implements `!Send`, any async state holding it across `.await` turns the whole future `!Send` and is rejected by `tokio::spawn`.',
-            'Using a single Tokio task receiving typed commands over bounded `mpsc::channel(256)` eliminates locks entirely and gives natural backpressure.',
+            'Every `.await` becomes an enum variant inside the compiler-generated future struct; any local live across that `.await` becomes a struct field that must be `Send` for `tokio::spawn`.',
+            'Because `std::sync::MutexGuard` implements `!Send`, holding it across `.await` rejects `tokio::spawn` at compile time.',
+            'In `tokio::select!`, every unselected branch future drops immediately when a sibling branch completes--never recreate an un-cancel-safe multi-read future inside a loop arm.',
           ],
         },
       ],
       quiz: [
         {
           id: 'q-3-5-1',
-          question: 'Why does holding a `std::sync::MutexGuard` across an `.await` break `tokio::spawn`?',
+          question:
+            'Inspect this Tokio handler. Why does `tokio::spawn(refresh(...))` fail to compile (or deadlock single-threaded runtimes)?',
+          codeSnippet: `async fn refresh(cache: Arc<std::sync::Mutex<Map>>, key: String) -> String {
+    let mut guard = cache.lock().unwrap();
+    let fresh = fetch_remote(&key).await;
+    guard.insert(key, fresh.clone());
+    fresh
+}`,
           options: [
             {
               id: 'a',
-              label: '`MutexGuard` is `!Send` (cannot resume safely on another worker thread) and blocks OS executor threads, risking deadlock.',
+              label: '`MutexGuard` is `!Send` across worker threads and blocks OS threads across `.await`, causing deadlocks.',
               explanation:
-                'Correct! Work-stealing runtimes move tasks across OS threads at `.await` points, and OS mutexes cannot safely stay locked across task suspension.',
+                'Correct! Scope `std::sync::Mutex` locks inside `{ ... }` BEFORE `.await`, use `tokio::sync::Mutex`, or route updates through an `mpsc` actor.',
             },
             {
               id: 'b',
-              label: 'Tokio forbids `Arc` inside async functions.',
-              explanation: 'Incorrect: `Arc<T>` is the standard way to share state across Tokio tasks.',
+              label: 'Tokio forbids cloning `Arc` pointers inside async functions unless wrapped inside `tokio::pin!` beforehand.',
+              explanation: 'Incorrect: `Arc<T>` clones freely inside async tasks; the `!Send` `MutexGuard` held across `.await` is the bug.',
             },
             {
               id: 'c',
-              label: 'Async functions automatically drop every variable before `.await`.',
-              explanation: 'Incorrect: variables live until closing scope `}`, which is why explicit `{ ... }` scopes are needed.',
+              label: 'Async functions drop local variables automatically before every `.await`, freeing the lock guard prematurely.',
+              explanation: 'Incorrect: Rust drops locals at closing `}`, which keeps `guard` locked across `.await`.',
             },
             {
               id: 'd',
-              label: 'Rust has no async-aware Mutex.',
-              explanation: 'Incorrect: `tokio::sync::Mutex` exists specifically for locks that must span `.await` (though scoping sync locks or using actors is often cleaner).',
+              label: 'Rust lacks any async-aware synchronization primitives inside the standard Tokio runtime crate ecosystem.',
+              explanation: 'Incorrect: `tokio::sync::Mutex`, `RwLock`, and `mpsc` channels exist specifically for async coordination.',
             },
           ],
           correctOptionId: 'a',
         },
         {
           id: 'q-3-5-2',
-          question: 'What happens if a Rust PyO3 `#[pyfunction]` performs a 500ms Rayon parallel computation without `py.allow_threads`?',
+          question:
+            'Look at this `tokio::select!` loop reading newline-delimited JSON from a TCP socket. Why can metric ticks cause silent corrupted or truncated lines?',
+          codeSnippet: `loop {
+    let mut line = String::new();
+    tokio::select! {
+        res = reader.read_line(&mut line) => { handle(res?, &line); }
+        _ = interval.tick() => { emit_metrics(); }
+    }
+}`,
           options: [
             {
               id: 'a',
-              label: 'The calling thread continues holding the CPython GIL, stalling all other Python threads and FastAPI async loops.',
-              explanation:
-                'Correct! Calling `py.allow_threads(|| ...)` releases the GIL while pure Rust work executes across cores.',
+              label: '`interval.tick()` turns off Tokio work stealing across worker threads whenever `String::new()` allocates on heap.',
+              explanation: 'Incorrect: `interval.tick()` is cancel-safe and unrelated to work stealing.',
             },
             {
               id: 'b',
-              label: 'PyO3 releases the GIL automatically on every function entry.',
-              explanation: 'Incorrect: PyO3 holds the GIL by default because `Python<\'py>` is passed in.',
+              label: 'Calling `.await` inside a `loop` forces `tokio::select!` to leak every dropped branch future onto the heap.',
+              explanation: 'Incorrect: Tokio drops losing branch futures deterministically without memory leaks.',
             },
             {
               id: 'c',
-              label: 'Rayon panics unless Python objects are cloned.',
-              explanation: 'Incorrect: Rayon runs fine on extracted Rust data; the problem is starving Python callers.',
+              label: 'When `interval.tick()` wins, `read_line` drops mid-flight, discarding partial bytes already read into `line`.',
+              explanation:
+                'Correct! `read_line` is NOT cancel-safe across recreated local buffers; use `FramedRead::new(..., LinesCodec::new()).next()` or pin the future outside the loop.',
             },
             {
               id: 'd',
-              label: 'Arrow buffers corrupt without the GIL.',
-              explanation: 'Incorrect: read-only Arrow memory buffers are safely shared outside the GIL.',
+              label: '`tokio::select!` executes all branches sequentially unless `biased;` is added at the top of the macro block.',
+              explanation: 'Incorrect: `select!` polls all branches concurrently; `biased;` controls poll priority order only.',
             },
           ],
-          correctOptionId: 'a',
+          correctOptionId: 'c',
         },
         {
           id: 'q-3-5-3',
+          question:
+            'In PyO3 0.26+, what happens if a Rust `#[pyfunction]` runs 500ms of parallel CPU crunching without calling `py.detach`?',
+          options: [
+            {
+              id: 'a',
+              label: 'PyO3 releases the CPython GIL automatically upon entering every `#[pyfunction]` declared with `PyResult`.',
+              explanation: 'Incorrect: `py: Python<\'_>` keeps the GIL held unless explicitly released via `py.detach`.',
+            },
+            {
+              id: 'b',
+              label: '`std::thread::scope` panics at runtime whenever called inside a PyO3 function compiled without Rayon workers.',
+              explanation: 'Incorrect: `std::thread::scope` runs normally once the GIL is detached and data satisfies `Send`.',
+            },
+            {
+              id: 'c',
+              label: 'Immutable Arrow memory buffers corrupt across C ABI boundaries whenever Python holds the GIL during reads.',
+              explanation: 'Incorrect: read-only Arrow buffers are valid; the failure is stalling sibling Python threads.',
+            },
+            {
+              id: 'd',
+              label: 'The calling thread keeps the GIL locked, freezing sibling Python threads and FastAPI async loops.',
+              explanation:
+                'Correct! Call `py.detach(|| ...)` once Rust slices/buffers are borrowed so Python asyncio and threads run freely.',
+            },
+          ],
+          correctOptionId: 'd',
+        },
+        {
+          id: 'q-3-5-4',
           question: 'How does the Apache Arrow C Data Interface make Python <-> Rust Polars/DataFusion pipelines fast?',
           options: [
             {
               id: 'a',
-              label: 'It passes C-ABI array & schema pointers directly to contiguous columnar buffers with zero row serialization or copying.',
-              explanation:
-                'Correct! Zero-copy C ABI descriptors let Python and Rust operate on the exact same memory pages.',
+              label: 'It converts columnar records into base64 JSON frames over a local HTTP socket managed by Tokio workers.',
+              explanation: 'Incorrect: Arrow C Data Interface eliminates serialization and socket IPC completely.',
             },
             {
               id: 'b',
-              label: 'It converts columns into base64 JSON strings over loopback HTTP.',
-              explanation: 'Incorrect: zero serialization overhead is the core benefit of Arrow C FFI.',
+              label: 'It passes C-ABI array and schema pointers to contiguous columnar buffers with zero row copying.',
+              explanation:
+                'Correct! Python and Rust share the exact same 64B-aligned columnar memory descriptors across C ABI.',
             },
             {
               id: 'c',
-              label: 'It forces Python dicts onto the GPU automatically.',
-              explanation: 'Incorrect: Arrow C Data Interface shares host columnar memory descriptors.',
+              label: 'It copies Python `dict` lists directly into GPU CUDA unified memory before Rust SIMD kernels execute.',
+              explanation: 'Incorrect: Arrow C Data Interface shares host RAM buffers zero-copy without Python dict boxing or CUDA.',
             },
             {
               id: 'd',
-              label: 'It disables Rust borrow checks globally.',
-              explanation: 'Incorrect: Rust wrappers wrap validated FFI lifetimes safely.',
+              label: 'It disables Rust borrow-checker `Send` checks globally across all PyO3 modules inside the crate.',
+              explanation: 'Incorrect: Rust wrappers enforce safe lifetimes and `Send` invariants around the C ABI boundary.',
+            },
+          ],
+          correctOptionId: 'b',
+        },
+        {
+          id: 'q-3-5-5',
+          question:
+            'Why is isolating shared mutable cache state inside a single Tokio task listening on a bounded `tokio::sync::mpsc` channel often cleaner than sharing `Arc<tokio::sync::Mutex<Map>>`?',
+          options: [
+            {
+              id: 'a',
+              label: 'One task owns the `Map` exclusively (zero lock contention) and bounded `mpsc` capacity enforces backpressure.',
+              explanation:
+                'Correct! The actor model turns shared-memory locking into typed message passing with natural bounded backpressure.',
+            },
+            {
+              id: 'b',
+              label: 'Bounded `mpsc` channels convert `!Send` `std::sync::MutexGuard` values into `Send` handles automatically.',
+              explanation: 'Incorrect: actors avoid sharing MutexGuards altogether by sending owned request messages + `oneshot` reply channels.',
+            },
+            {
+              id: 'c',
+              label: '`mpsc::Receiver::recv()` executes synchronously outside Tokio worker threads so it bypasses the async executor.',
+              explanation: 'Incorrect: `recv().await` suspends cooperatively as a cancel-safe async future on Tokio workers.',
+            },
+            {
+              id: 'd',
+              label: 'Tokio `mpsc` channels allocate zero memory per message because they share Python GIL reference counts.',
+              explanation: 'Incorrect: Tokio channels are pure Rust queues independent of Python.',
             },
           ],
           correctOptionId: 'a',
@@ -1561,6 +2114,8 @@ fn crunch_batch(py: Python<'_>, data: Vec<i64>) -> i64 {
       unlocksFlashcardIds: ['fc-rust-04', 'fc-rust-06', 'fc-rust-08', 'fc-rust-11'],
       relatedDrillIds: ['rust-mutexguard-across-await'],
       relatedExercisePath: 'exercises/rust',
+      relatedDsaKatas: ['k_way_merge_sorted_runs', 'CircularRingBuffer'],
+      roleCoreTracks: ['platform-sre'],
       relatedLabTrack: 'rust-go',
     },
   ],
@@ -1575,6 +2130,8 @@ export const CAPSTONE_3: CapstoneDefinition = {
   estimatedHours: '4-6 hours',
   summary:
     'Choose Track A (Go bounded worker pool verified with `go test -race ./...`) or Track B (Rust zero-copy partitioned log/Parquet processor verified with `cargo test`) to build a cancellation-safe, leak-free, panic-free high-throughput engine audited with `git_audit.py`.',
+  passingScore: 80,
+  verifierCmd: 'python3 capstones/tools/verify_capstone.py --capstone cap-03 --repo ~/beelzebub-capstones/cap-03 --json --out VERIFY_REPORT.json',
   asmodeusScaffoldCmd:
     'mkdir -p ~/beelzebub-capstones/cap-03 && cd ~/beelzebub-capstones/cap-03 && git init -b main',
   gitRequirements: [
@@ -1625,17 +2182,17 @@ export const CAPSTONE_3: CapstoneDefinition = {
     },
   ],
   localSimCommand:
-    'mkdir -p ~/beelzebub-capstones/cap-03 && cd ~/beelzebub-capstones/cap-03 && git init -b main',
+    'mkdir -p ~/beelzebub-capstones/cap-03 && git -C ~/beelzebub-capstones/cap-03 init -b main',
   githubModeSteps: [
     'Create a private GitHub repository (`beelzebub-cap-03`) with branch protection on `main` requiring PRs before merging.',
     'Implement Track A (Go) or Track B (Rust) across focused feature branches (`feat/pool-engine`, `test/race-and-cancel`, `docs/benchmarks`).',
     'Verify `go test -race -v ./...` or `cargo test` locally before merging each PR via `--no-ff`.',
-    'Tag `v0.1.0` annotated on `main`, pull locally, and run `python3 capstones/tools/git_audit.py ~/beelzebub-capstones/cap-03 --json --require-tag --max-direct-main 0 > GIT_AUDIT.json`.',
+    'Tag `v0.1.0` annotated on `main`, pull locally, and run `python3 capstones/tools/git_audit.py ~/beelzebub-capstones/cap-03 --json --require-tag --min-conventional-rate 0.85 --max-direct-main 0 > GIT_AUDIT.json`.',
   ],
   graderPrompt: `You are the Principal Systems Engineer Grader auditing a solo Capstone 03 (cap-03) submission.
 
 1. Inspect GIT_AUDIT.json produced by:
-   python3 capstones/tools/git_audit.py ~/beelzebub-capstones/cap-03 --json --require-tag --max-direct-main 0 > GIT_AUDIT.json
+   python3 capstones/tools/git_audit.py ~/beelzebub-capstones/cap-03 --json --require-tag --min-conventional-rate 0.85 --max-direct-main 0 > GIT_AUDIT.json
 2. Identify whether the submission uses Track A (Go) or Track B (Rust):
    - Track A (Go): Verify go.mod, cmd/, internal/, table-driven *_test.go, clean pass of "go test -race -v ./...", select <-ctx.Done() on every blocking channel op, producer-only close(ch), %w wrapping + errors.Is/As, and goroutine-leak cancellation check.
    - Track B (Rust): Verify Cargo.toml, src/, tests/, clean pass of "cargo test", zero .unwrap()/.expect() on untrusted input paths, zero-copy borrows (&str/&[u8]/Cow/Arrow), typed Result/? errors, and zero std::sync::MutexGuard across .await.

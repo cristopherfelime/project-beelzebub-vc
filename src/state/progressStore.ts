@@ -3,9 +3,14 @@ import type {
   CapstoneRubricScore,
   CardReviewState,
   ChapterQuizRecord,
+  CloudLabAuditRecord,
+  DiagnosticResultRecord,
   Flashcard,
+  GcpBudgetMode,
+  InterviewAttemptRecord,
   ProgressSnapshot,
   ReviewRating,
+  RoleTrackId,
   SolvedDrillRecord,
 } from '../types/sandbox';
 
@@ -15,6 +20,17 @@ const DAY_MS = 86_400_000;
 const MIN_EASE_FACTOR = 1.3;
 const DEFAULT_EASE_FACTOR = 2.5;
 const VALID_RATINGS: readonly ReviewRating[] = ['again', 'hard', 'good', 'easy'];
+const VALID_ROLE_TRACKS: readonly RoleTrackId[] = [
+  'full-staff',
+  'data-engineer',
+  'mlops',
+  'applied-genai',
+  'platform-sre',
+];
+const VALID_GCP_BUDGET_MODES: readonly GcpBudgetMode[] = [
+  'gdp-10-monthly',
+  'trial-300-onetime',
+];
 const VALID_CAPSTONE_MODES: readonly CapstoneGradeRecord['mode'][] = [
   'solo',
   'collab-local',
@@ -226,11 +242,22 @@ function validateCapstoneGradeRecord(
   };
 }
 
+export interface ExpectedCapstoneContract {
+  id: string;
+  rubric: ReadonlyArray<{ id: string; maxScore: number }>;
+  passingScore?: number;
+}
+
 /**
  * Parses and strictly validates a pasted Capstone Grader JSON payload.
  * Accepts optional surrounding markdown ```json code fences.
+ * When `expectedCapstone` is provided, also enforces ID match, criterion alignment,
+ * exact score sums, and passingScore integrity.
  */
-export function validateCapstoneGradeJson(raw: string): CapstoneGradeRecord {
+export function validateCapstoneGradeJson(
+  raw: string,
+  expectedCapstone?: ExpectedCapstoneContract,
+): CapstoneGradeRecord {
   if (typeof raw !== 'string' || raw.trim().length === 0) {
     throw new Error('Capstone grade JSON payload is empty.');
   }
@@ -244,10 +271,211 @@ export function validateCapstoneGradeJson(raw: string): CapstoneGradeRecord {
     throw new Error(`Malformed capstone grade JSON: ${message}`);
   }
 
-  return validateCapstoneGradeRecord(parsed, 'Capstone grade', {
+  const record = validateCapstoneGradeRecord(parsed, 'Capstone grade', {
     allowMissingOptionalArrays: true,
     allowMissingGradedAt: true,
   });
+
+  if (expectedCapstone) {
+    if (record.capstoneId !== expectedCapstone.id) {
+      throw new Error(
+        `Capstone grade capstoneId "${record.capstoneId}" does not match expected "${expectedCapstone.id}".`,
+      );
+    }
+
+    if (record.rubricScores.length !== expectedCapstone.rubric.length) {
+      throw new Error(
+        `Capstone grade rubricScores length (${record.rubricScores.length}) does not match expected rubric (${expectedCapstone.rubric.length}).`,
+      );
+    }
+
+    const expectedById = new Map<string, number>();
+    for (const criterion of expectedCapstone.rubric) {
+      expectedById.set(criterion.id, criterion.maxScore);
+    }
+
+    const seenCriteria = new Set<string>();
+    let scoreSum = 0;
+    let maxScoreSum = 0;
+
+    for (const item of record.rubricScores) {
+      if (seenCriteria.has(item.criterionId)) {
+        throw new Error(`Duplicate criterionId "${item.criterionId}" in rubricScores.`);
+      }
+      seenCriteria.add(item.criterionId);
+
+      const expectedMax = expectedById.get(item.criterionId);
+      if (expectedMax === undefined) {
+        throw new Error(
+          `Unknown criterionId "${item.criterionId}" for capstone "${expectedCapstone.id}".`,
+        );
+      }
+      if (item.maxScore !== expectedMax) {
+        throw new Error(
+          `Criterion "${item.criterionId}" maxScore (${item.maxScore}) does not match expected (${expectedMax}).`,
+        );
+      }
+      scoreSum += item.score;
+      maxScoreSum += item.maxScore;
+    }
+
+    if (scoreSum !== record.totalScore) {
+      throw new Error(
+        `Capstone grade totalScore (${record.totalScore}) does not equal sum of rubricScores (${scoreSum}).`,
+      );
+    }
+    if (maxScoreSum !== record.maxScore) {
+      throw new Error(
+        `Capstone grade maxScore (${record.maxScore}) does not equal sum of rubric maxScores (${maxScoreSum}).`,
+      );
+    }
+
+    const minPass = expectedCapstone.passingScore ?? 80;
+    if (record.passed && record.totalScore < minPass) {
+      throw new Error(
+        `Capstone grade claims passed=true with totalScore ${record.totalScore} below passing threshold ${minPass}.`,
+      );
+    }
+  }
+
+  return record;
+}
+
+function validateCloudAuditRecord(value: unknown, context: string): CloudLabAuditRecord {
+  if (!isPlainRecord(value)) {
+    throw new Error(`${context} must be a JSON object.`);
+  }
+
+  const rawLabId =
+    typeof value.labId === 'string' && value.labId.trim().length > 0
+      ? value.labId.trim()
+      : typeof value.lab_id === 'string' && value.lab_id.trim().length > 0
+        ? value.lab_id.trim()
+        : '';
+  if (!rawLabId) {
+    throw new Error(`${context} field "labId" (or "lab_id") must be a non-empty string.`);
+  }
+  assertSafeMapKey(rawLabId, 'cloudLabAudits');
+
+  const rawProjectId =
+    typeof value.projectId === 'string' && value.projectId.trim().length > 0
+      ? value.projectId.trim()
+      : typeof value.project_id === 'string' && value.project_id.trim().length > 0
+        ? value.project_id.trim()
+        : '';
+  if (!rawProjectId) {
+    throw new Error(`${context} field "projectId" (or "project_id") must be a non-empty string.`);
+  }
+
+  const rawZeroIdle =
+    typeof value.zeroBillableIdle === 'boolean'
+      ? value.zeroBillableIdle
+      : typeof value.zero_billable_idle === 'boolean'
+        ? value.zero_billable_idle
+        : null;
+  if (rawZeroIdle === null) {
+    throw new Error(
+      `${context} field "zeroBillableIdle" (or "zero_billable_idle") must be a boolean.`,
+    );
+  }
+
+  const rawDigest =
+    typeof value.auditDigest === 'string' && value.auditDigest.trim().length > 0
+      ? value.auditDigest.trim()
+      : typeof value.audit_digest === 'string' && value.audit_digest.trim().length > 0
+        ? value.audit_digest.trim()
+        : '';
+  if (!rawDigest) {
+    throw new Error(
+      `${context} field "auditDigest" (or "audit_digest") must be a non-empty string.`,
+    );
+  }
+
+  let parsedCount: number | null = null;
+  if (value.violationsCount !== undefined) {
+    if (
+      typeof value.violationsCount !== 'number' ||
+      !Number.isFinite(value.violationsCount) ||
+      value.violationsCount < 0
+    ) {
+      throw new Error(`${context} field "violationsCount" must be a finite number >= 0.`);
+    }
+    parsedCount = Math.floor(value.violationsCount);
+  }
+
+  let arrayCount: number | null = null;
+  if (value.violations !== undefined) {
+    if (!Array.isArray(value.violations)) {
+      throw new Error(`${context} field "violations" must be an array when provided.`);
+    }
+    arrayCount = value.violations.length;
+  }
+
+  if (parsedCount !== null && arrayCount !== null && parsedCount !== arrayCount) {
+    throw new Error(
+      `${context} field "violationsCount" (${parsedCount}) does not match "violations" length (${arrayCount}).`,
+    );
+  }
+
+  let violationsCount: number;
+  if (parsedCount !== null) {
+    violationsCount = parsedCount;
+  } else if (arrayCount !== null) {
+    violationsCount = arrayCount;
+  } else {
+    throw new Error(
+      `${context} must provide a valid "violationsCount" (>= 0) or "violations" array.`,
+    );
+  }
+
+  if (rawZeroIdle !== (violationsCount === 0)) {
+    throw new Error(
+      `${context} field "zeroBillableIdle" (${String(rawZeroIdle)}) contradicts violationsCount (${violationsCount}).`,
+    );
+  }
+
+  let auditedAt: number;
+  if (typeof value.auditedAt === 'number' && Number.isFinite(value.auditedAt)) {
+    auditedAt = value.auditedAt;
+  } else if (typeof value.audited_at === 'string' && value.audited_at.trim().length > 0) {
+    const parsedTs = Date.parse(value.audited_at);
+    auditedAt = Number.isFinite(parsedTs) ? parsedTs : Date.now();
+  } else {
+    auditedAt = Date.now();
+  }
+
+  return {
+    labId: rawLabId,
+    projectId: rawProjectId,
+    zeroBillableIdle: rawZeroIdle,
+    auditedAt,
+    auditDigest: rawDigest,
+    violationsCount,
+  };
+}
+
+/**
+ * Parses and strictly validates CLOUD_AUDIT.json emitted by `cloud-labs/tools/cloud_audit.py`.
+ */
+export function validateCloudAuditJson(raw: string, expectedLabId?: string): CloudLabAuditRecord {
+  if (typeof raw !== 'string' || raw.trim().length === 0) {
+    throw new Error('Cloud audit JSON payload is empty.');
+  }
+  const cleaned = stripMarkdownJsonFence(raw);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(cleaned);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Invalid JSON syntax';
+    throw new Error(`Malformed cloud audit JSON: ${message}`);
+  }
+  const record = validateCloudAuditRecord(parsed, 'Cloud audit');
+  if (expectedLabId && record.labId !== expectedLabId) {
+    throw new Error(
+      `Cloud audit labId "${record.labId}" does not match expected "${expectedLabId}".`,
+    );
+  }
+  return record;
 }
 
 /**
@@ -575,12 +803,160 @@ export function importProgressJson(raw: string): ProgressSnapshot {
     throw new Error('Progress field "unlockAllCards" must be a boolean.');
   }
 
+  let frugalLabProfile: boolean | undefined;
+  if (parsed.frugalLabProfile !== undefined) {
+    if (typeof parsed.frugalLabProfile !== 'boolean') {
+      throw new Error('Progress field "frugalLabProfile" must be a boolean when present.');
+    }
+    frugalLabProfile = parsed.frugalLabProfile;
+  }
+
   let lastChapterId: string | undefined;
   if (parsed.lastChapterId !== undefined) {
     if (typeof parsed.lastChapterId !== 'string' || parsed.lastChapterId.trim().length === 0) {
       throw new Error('Progress field "lastChapterId" must be a non-empty string when present.');
     }
     lastChapterId = parsed.lastChapterId;
+  }
+
+  let activeRoleTrack: RoleTrackId | undefined;
+  if (parsed.activeRoleTrack !== undefined) {
+    if (
+      typeof parsed.activeRoleTrack !== 'string' ||
+      !VALID_ROLE_TRACKS.includes(parsed.activeRoleTrack as RoleTrackId)
+    ) {
+      throw new Error(
+        `Progress field "activeRoleTrack" must be one of: ${VALID_ROLE_TRACKS.join(', ')}.`,
+      );
+    }
+    activeRoleTrack = parsed.activeRoleTrack as RoleTrackId;
+  }
+
+  let gcpBudgetMode: GcpBudgetMode | undefined;
+  if (parsed.gcpBudgetMode !== undefined) {
+    if (
+      typeof parsed.gcpBudgetMode !== 'string' ||
+      !VALID_GCP_BUDGET_MODES.includes(parsed.gcpBudgetMode as GcpBudgetMode)
+    ) {
+      throw new Error(
+        `Progress field "gcpBudgetMode" must be one of: ${VALID_GCP_BUDGET_MODES.join(', ')}.`,
+      );
+    }
+    gcpBudgetMode = parsed.gcpBudgetMode as GcpBudgetMode;
+  }
+
+  let diagnosticResult: DiagnosticResultRecord | undefined;
+  if (parsed.diagnosticResult !== undefined) {
+    if (!isPlainRecord(parsed.diagnosticResult)) {
+      throw new Error('Progress field "diagnosticResult" must be an object when present.');
+    }
+    const diag = parsed.diagnosticResult;
+    if (typeof diag.takenAt !== 'number' || !Number.isFinite(diag.takenAt)) {
+      throw new Error('diagnosticResult.takenAt must be a finite timestamp.');
+    }
+    if (
+      typeof diag.totalCorrect !== 'number' ||
+      !Number.isFinite(diag.totalCorrect) ||
+      diag.totalCorrect < 0
+    ) {
+      throw new Error('diagnosticResult.totalCorrect must be >= 0.');
+    }
+    if (
+      typeof diag.totalQuestions !== 'number' ||
+      !Number.isFinite(diag.totalQuestions) ||
+      diag.totalQuestions <= 0
+    ) {
+      throw new Error('diagnosticResult.totalQuestions must be > 0.');
+    }
+    if (!isPlainRecord(diag.actScores)) {
+      throw new Error('diagnosticResult.actScores must be an object map.');
+    }
+    const actScores: Record<string, { correct: number; total: number }> = {};
+    for (const [actKey, scoreVal] of Object.entries(diag.actScores)) {
+      assertSafeMapKey(actKey, 'diagnosticResult.actScores');
+      if (
+        !isPlainRecord(scoreVal) ||
+        typeof scoreVal.correct !== 'number' ||
+        !Number.isFinite(scoreVal.correct) ||
+        scoreVal.correct < 0 ||
+        typeof scoreVal.total !== 'number' ||
+        !Number.isFinite(scoreVal.total) ||
+        scoreVal.total < 0 ||
+        scoreVal.correct > scoreVal.total
+      ) {
+        throw new Error(`Invalid diagnosticResult.actScores entry for "${actKey}".`);
+      }
+      actScores[actKey] = {
+        correct: Math.floor(scoreVal.correct),
+        total: Math.floor(scoreVal.total),
+      };
+    }
+    const recommendedChapters = validateStringArray(
+      diag.recommendedChapters ?? [],
+      'recommendedChapters',
+      'diagnosticResult',
+    );
+    diagnosticResult = {
+      takenAt: diag.takenAt,
+      totalCorrect: Math.floor(diag.totalCorrect),
+      totalQuestions: Math.floor(diag.totalQuestions),
+      actScores,
+      recommendedChapters,
+    };
+  }
+
+  let interviewHistory: InterviewAttemptRecord[] | undefined;
+  if (parsed.interviewHistory !== undefined) {
+    if (!Array.isArray(parsed.interviewHistory)) {
+      throw new Error('Progress field "interviewHistory" must be an array when present.');
+    }
+    interviewHistory = parsed.interviewHistory.map((item, idx) => {
+      if (!isPlainRecord(item)) {
+        throw new Error(`interviewHistory[${idx}] must be an object.`);
+      }
+      const numFields = [
+        'takenAt',
+        'durationSec',
+        'scorePct',
+        'drillsPassed',
+        'sqlPassed',
+        'designPassed',
+        'cardsReviewed',
+      ] as const;
+      for (const field of numFields) {
+        const v = item[field];
+        if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) {
+          throw new Error(`interviewHistory[${idx}].${field} must be a finite number >= 0.`);
+        }
+      }
+      return {
+        takenAt: item.takenAt as number,
+        durationSec: Math.floor(item.durationSec as number),
+        scorePct: Math.min(100, Math.round(item.scorePct as number)),
+        drillsPassed: Math.floor(item.drillsPassed as number),
+        sqlPassed: Math.floor(item.sqlPassed as number),
+        designPassed: Math.floor(item.designPassed as number),
+        cardsReviewed: Math.floor(item.cardsReviewed as number),
+      };
+    });
+  }
+
+  let cloudLabAudits: Record<string, CloudLabAuditRecord> | undefined;
+  if (parsed.cloudLabAudits !== undefined) {
+    if (!isPlainRecord(parsed.cloudLabAudits)) {
+      throw new Error('Progress field "cloudLabAudits" must be an object map.');
+    }
+    cloudLabAudits = {};
+    for (const [labKey, auditVal] of Object.entries(parsed.cloudLabAudits)) {
+      assertSafeMapKey(labKey, 'cloudLabAudits');
+      const validated = validateCloudAuditRecord(auditVal, `cloudLabAudits["${labKey}"]`);
+      if (labKey !== validated.labId) {
+        throw new Error(
+          `Invalid cloudLabAudits["${labKey}"]: key does not match labId "${validated.labId}".`,
+        );
+      }
+      cloudLabAudits[labKey] = validated;
+    }
   }
 
   return {
@@ -592,6 +968,12 @@ export function importProgressJson(raw: string): ProgressSnapshot {
     quizScores,
     capstoneGrades,
     unlockAllCards: parsed.unlockAllCards,
+    ...(frugalLabProfile !== undefined ? { frugalLabProfile } : {}),
+    ...(activeRoleTrack !== undefined ? { activeRoleTrack } : {}),
+    ...(gcpBudgetMode !== undefined ? { gcpBudgetMode } : {}),
+    ...(diagnosticResult !== undefined ? { diagnosticResult } : {}),
+    ...(interviewHistory !== undefined ? { interviewHistory } : {}),
+    ...(cloudLabAudits !== undefined ? { cloudLabAudits } : {}),
     ...(lastChapterId !== undefined ? { lastChapterId } : {}),
     updatedAt: parsed.updatedAt,
   };

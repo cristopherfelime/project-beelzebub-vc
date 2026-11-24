@@ -1,5 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { InlineText } from '../components/InlineText';
 import { CHAOS_DRILLS } from '../data/chaosDrills';
+import {
+  deterministicShuffleOptions,
+  evaluateDiagnosticHypothesis,
+  extractFallbackKeywords,
+  type DiagnosticHypothesisResult,
+} from '../engines/assessmentEngine';
 import type { ChaosDrill, ProgressSnapshot } from '../types/sandbox';
 
 type TrackFilter = 'all' | ChaosDrill['track'];
@@ -29,22 +36,48 @@ const SEVERITY_OPTIONS: { id: SeverityFilter; label: string }[] = [
 export function ChaosDrillsLab({
   solvedDrills,
   onSolveDrill,
+  initialDrillId,
 }: {
   solvedDrills: ProgressSnapshot['solvedDrills'];
   onSolveDrill: (drillId: string, attempts: number) => void;
+  initialDrillId?: string;
 }) {
   const [trackFilter, setTrackFilter] = useState<TrackFilter>('all');
   const [severityFilter, setSeverityFilter] = useState<SeverityFilter>('all');
   const [unsolvedOnly, setUnsolvedOnly] = useState<boolean>(false);
-  const [selectedDrillId, setSelectedDrillId] = useState<string>(
-    CHAOS_DRILLS[0]?.id ?? '',
-  );
+  const [selectedDrillId, setSelectedDrillId] = useState<string>(() => {
+    if (initialDrillId && CHAOS_DRILLS.some((drill) => drill.id === initialDrillId)) {
+      return initialDrillId;
+    }
+    return CHAOS_DRILLS[0]?.id ?? '';
+  });
+
+  useEffect(() => {
+    if (initialDrillId && CHAOS_DRILLS.some((drill) => drill.id === initialDrillId)) {
+      setTrackFilter('all');
+      setSeverityFilter('all');
+      setUnsolvedOnly(false);
+      setSelectedDrillId(initialDrillId);
+    }
+  }, [initialDrillId]);
   const [selectedOptionByDrill, setSelectedOptionByDrill] = useState<
     Record<string, string>
   >({});
   const [attemptsByDrill, setAttemptsByDrill] = useState<Record<string, number>>(
     {},
   );
+  const [hypothesisByDrill, setHypothesisByDrill] = useState<
+    Record<string, string>
+  >({});
+  const [hypothesisFeedbackByDrill, setHypothesisFeedbackByDrill] = useState<
+    Record<string, DiagnosticHypothesisResult>
+  >({});
+  const [unlockedByDrill, setUnlockedByDrill] = useState<
+    Record<string, boolean>
+  >({});
+  const [eliminatedOptionsByDrill, setEliminatedOptionsByDrill] = useState<
+    Record<string, string[]>
+  >({});
 
   const filteredDrills = useMemo(
     () =>
@@ -91,14 +124,84 @@ export function ChaosDrillsLab({
     ? solvedDrills[activeDrill.id] !== undefined ||
       chosenOptionId === activeDrill.correctOptionId
     : false;
+  const shuffledOptions = useMemo(
+    () =>
+      activeDrill
+        ? deterministicShuffleOptions(activeDrill.id, activeDrill.options)
+        : [],
+    [activeDrill],
+  );
+  const optionsUnlocked = activeDrill
+    ? isSolvedInSessionOrStore || Boolean(unlockedByDrill[activeDrill.id])
+    : false;
+  const eliminatedIds = activeDrill
+    ? (eliminatedOptionsByDrill[activeDrill.id] ?? [])
+    : [];
+  const hypothesisText = activeDrill
+    ? (hypothesisByDrill[activeDrill.id] ?? '')
+    : '';
+  const hypothesisFeedback = activeDrill
+    ? hypothesisFeedbackByDrill[activeDrill.id]
+    : undefined;
+
+  const handleCheckHypothesis = (drill: ChaosDrill) => {
+    const keywords =
+      drill.diagnosticKeywords && drill.diagnosticKeywords.length > 0
+        ? drill.diagnosticKeywords
+        : extractFallbackKeywords(drill.rootCause);
+    const result = evaluateDiagnosticHypothesis(
+      hypothesisByDrill[drill.id] ?? '',
+      keywords,
+    );
+    setHypothesisFeedbackByDrill((prev) => ({ ...prev, [drill.id]: result }));
+    if (result.passed) {
+      setUnlockedByDrill((prev) => ({ ...prev, [drill.id]: true }));
+    }
+  };
+
+  const handleRevealOptions = (drill: ChaosDrill) => {
+    setAttemptsByDrill((prev) => ({
+      ...prev,
+      [drill.id]: (prev[drill.id] ?? 0) + 1,
+    }));
+    setUnlockedByDrill((prev) => ({ ...prev, [drill.id]: true }));
+    setHypothesisFeedbackByDrill((prev) => {
+      if (!prev[drill.id]) {
+        return prev;
+      }
+      const next = { ...prev };
+      delete next[drill.id];
+      return next;
+    });
+  };
 
   const handleSelectOption = (drill: ChaosDrill, optionId: string) => {
-    const nextAttempts = (attemptsByDrill[drill.id] ?? 0) + 1;
-    setAttemptsByDrill((prev) => ({ ...prev, [drill.id]: nextAttempts }));
+    const existingEliminated = eliminatedOptionsByDrill[drill.id] ?? [];
+    if (existingEliminated.includes(optionId)) {
+      return;
+    }
+
+    const alreadySolved =
+      solvedDrills[drill.id] !== undefined ||
+      selectedOptionByDrill[drill.id] === drill.correctOptionId;
+
     setSelectedOptionByDrill((prev) => ({ ...prev, [drill.id]: optionId }));
 
-    if (optionId === drill.correctOptionId) {
-      onSolveDrill(drill.id, nextAttempts);
+    if (!alreadySolved) {
+      const nextAttempts = (attemptsByDrill[drill.id] ?? 0) + 1;
+      setAttemptsByDrill((prev) => ({ ...prev, [drill.id]: nextAttempts }));
+
+      if (optionId === drill.correctOptionId) {
+        onSolveDrill(drill.id, nextAttempts);
+      } else {
+        setEliminatedOptionsByDrill((prev) => {
+          const current = prev[drill.id] ?? [];
+          if (current.includes(optionId)) {
+            return prev;
+          }
+          return { ...prev, [drill.id]: [...current, optionId] };
+        });
+      }
     }
   };
 
@@ -145,11 +248,12 @@ export function ChaosDrillsLab({
           <div className="progress-fill" style={{ width: `${progressPct}%` }} />
         </div>
 
-        <div className="row-wrap">
+        <div className="row-wrap" role="group" aria-label="Filter drills by track">
           {TRACK_OPTIONS.map((track) => (
             <button
               key={track.id}
               type="button"
+              aria-pressed={trackFilter === track.id}
               className={`pill ${trackFilter === track.id ? 'active' : ''}`}
               onClick={() => setTrackFilter(track.id)}
             >
@@ -158,19 +262,21 @@ export function ChaosDrillsLab({
           ))}
         </div>
 
-        <div className="row-wrap">
+        <div className="row-wrap" role="group" aria-label="Filter drills by severity">
           {SEVERITY_OPTIONS.map((sev) => (
             <button
               key={sev.id}
               type="button"
+              aria-pressed={severityFilter === sev.id}
               className={`pill ${severityFilter === sev.id ? 'active' : ''}`}
               onClick={() => setSeverityFilter(sev.id)}
             >
               {sev.label}
             </button>
           ))}
-          <label className="row">
+          <label className="row" htmlFor="chaos-unsolved-only">
             <input
+              id="chaos-unsolved-only"
               type="checkbox"
               checked={unsolvedOnly}
               onChange={(e) => setUnsolvedOnly(e.target.checked)}
@@ -222,6 +328,7 @@ export function ChaosDrillsLab({
                   <button
                     key={drill.id}
                     type="button"
+                    aria-current={isSelected ? 'true' : undefined}
                     className={`btn ${isSelected ? 'btn-primary' : 'btn-secondary'}`}
                     style={{
                       justifyContent: 'space-between',
@@ -251,7 +358,9 @@ export function ChaosDrillsLab({
             <div className="panel-header">
               <div>
                 <h3 className="panel-title">{activeDrill.title}</h3>
-                <p className="panel-subtitle">{activeDrill.symptom}</p>
+                <p className="panel-subtitle">
+                  <InlineText text={activeDrill.symptom} />
+                </p>
               </div>
               <div className="row-wrap">
                 <span className="badge badge-accent">
@@ -272,26 +381,101 @@ export function ChaosDrillsLab({
             </div>
 
             <div className="stack">
-              <strong>{activeDrill.question}</strong>
-              {activeDrill.options.map((option) => {
-                const isChosen = chosenOptionId === option.id;
-                const isCorrect = option.id === activeDrill.correctOptionId;
-                let btnClass = 'btn-secondary';
-                if (isChosen) {
-                  btnClass = isCorrect ? 'btn-primary' : 'btn-danger';
-                }
-                return (
-                  <button
-                    key={option.id}
-                    type="button"
-                    className={`btn ${btnClass}`}
-                    style={{ textAlign: 'left', justifyContent: 'flex-start' }}
-                    onClick={() => handleSelectOption(activeDrill, option.id)}
-                  >
-                    {option.id.toUpperCase()}. {option.label}
-                  </button>
-                );
-              })}
+              <strong>
+                <InlineText text={activeDrill.question} />
+              </strong>
+
+              {!optionsUnlocked ? (
+                <div className="hypothesis-box">
+                  <div className="field">
+                    <label className="field-label" htmlFor="drill-hypothesis-input">
+                      Step 1: Active Diagnosis Hypothesis
+                    </label>
+                    <textarea
+                      id="drill-hypothesis-input"
+                      className="input"
+                      rows={3}
+                      placeholder="Diagnose the failure mechanism from the artifact above before viewing options..."
+                      value={hypothesisText}
+                      onChange={(e) =>
+                        setHypothesisByDrill((prev) => ({
+                          ...prev,
+                          [activeDrill.id]: e.target.value,
+                        }))
+                      }
+                    />
+                  </div>
+                  <div className="hypothesis-actions">
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      onClick={() => handleCheckHypothesis(activeDrill)}
+                    >
+                      Check Hypothesis
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => handleRevealOptions(activeDrill)}
+                    >
+                      Stuck? Reveal Options (+1 attempt)
+                    </button>
+                  </div>
+                  {hypothesisFeedback && !hypothesisFeedback.passed && (
+                    <div className="callout callout-warn" role="status" aria-live="polite">
+                      {hypothesisFeedback.feedback}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="stack">
+                  {hypothesisFeedback?.passed && (
+                    <div className="callout callout-ok" role="status" aria-live="polite">
+                      {hypothesisFeedback.feedback}
+                    </div>
+                  )}
+                  <div className="quiz-options">
+                    {shuffledOptions.map((option, optIdx) => {
+                      const displayLetter = String.fromCharCode(65 + optIdx);
+                      const isChosen = chosenOptionId === option.id;
+                      const isCorrect = option.id === activeDrill.correctOptionId;
+                      const isEliminated = eliminatedIds.includes(option.id);
+                      let optionClass = 'quiz-option-btn';
+                      if ((isChosen && isCorrect) || (isSolvedInSessionOrStore && isCorrect)) {
+                        optionClass += ' correct';
+                      } else if (isChosen && !isCorrect) {
+                        optionClass += ' wrong';
+                      }
+                      if (isEliminated) {
+                        optionClass += ' eliminated';
+                      }
+
+                      return (
+                        <div key={option.id} className="stack" style={{ gap: 4 }}>
+                          <button
+                            type="button"
+                            className={optionClass}
+                            disabled={isEliminated}
+                            aria-pressed={isChosen}
+                            onClick={() => handleSelectOption(activeDrill, option.id)}
+                          >
+                            <span className="quiz-option-key">{displayLetter}</span>
+                            <span>
+                              <InlineText text={option.label} />
+                            </span>
+                          </button>
+                          {isEliminated && (
+                            <div className="quiz-explanation">
+                              <strong>Eliminated:</strong>{' '}
+                              <InlineText text={option.explanation} />
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
 
             {chosenOption && (
@@ -301,6 +485,8 @@ export function ChaosDrillsLab({
                     ? 'callout-ok'
                     : 'callout-warn'
                 }`}
+                role={chosenOption.id === activeDrill.correctOptionId ? undefined : 'status'}
+                aria-live={chosenOption.id === activeDrill.correctOptionId ? undefined : 'polite'}
               >
                 <strong>
                   {chosenOption.id === activeDrill.correctOptionId
@@ -311,17 +497,20 @@ export function ChaosDrillsLab({
                       })`
                     : 'Not quite — try another diagnosis:'}
                 </strong>
-                <div style={{ marginTop: 4 }}>{chosenOption.explanation}</div>
+                <div style={{ marginTop: 4 }}>
+                  <InlineText text={chosenOption.explanation} />
+                </div>
               </div>
             )}
 
             {isSolvedInSessionOrStore && (
               <div className="callout callout-ok stack">
                 <div>
-                  <strong>Root Cause:</strong> {activeDrill.rootCause}
+                  <strong>Root Cause:</strong> <InlineText text={activeDrill.rootCause} />
                 </div>
                 <div>
-                  <strong>Prevention Rule:</strong> {activeDrill.preventionRule}
+                  <strong>Prevention Rule:</strong>{' '}
+                  <InlineText text={activeDrill.preventionRule} />
                 </div>
                 <div>
                   <button

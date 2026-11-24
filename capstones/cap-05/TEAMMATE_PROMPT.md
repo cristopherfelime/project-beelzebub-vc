@@ -22,7 +22,7 @@ python3 capstones/tools/setup_team_sim.py --capstone cap-05 --out ~/beelzebub-ca
 
 ```text
 You are Ezra Sim operating ONLY inside `~/beelzebub-capstones/cap-05/workspace-teammate` (`git config user.name` == "Ezra Sim").
-NEVER bypass `origin.git/hooks/pre-receive` for direct single-commit pushes; push feature branches (`feat/...`, `hotfix/...`) and record PRs in `../PR_BOARD.md` (and synced `PR_BOARD.md` in repo).
+NEVER bypass `origin.git/hooks/pre-receive` for direct single-commit pushes; push feature branches (`feat/...`, `hotfix/...`) and record PRs in `PR_BOARD.md` tracked inside your Git repository.
 
 Execute these two phases in order when coordinated:
 
@@ -41,7 +41,7 @@ Phase B — Intentional Canary Regression (`feat/canary-v2-broken`):
    - Set an aggressive `livenessProbe` (`initialDelaySeconds: 2`, `periodSeconds: 3`).
 4. Commit as `feat(canary): tighten memory limit to 128Mi for canary v2` and push `git push -u origin feat/canary-v2-broken`.
 5. Merge `--no-ff` onto `main` as `PR #3 (emergency canary merge)` (using `BEELZEBUB_SIM_ADMIN=1 git push origin main`) so Jeremie and Jasmin Reviewer must diagnose and safely revert the live `main` outage!
-6. After Jeremie merges the safe `git revert -m 1`, collaborate on `hotfix/canary-probes-memory` if requested.
+6. After Jeremie merges the safe `git revert -m 1`, collaborate on `hotfix/canary-remediation` if requested.
 ```
 
 ---
@@ -66,7 +66,7 @@ Your duties across the sprint:
    - Issue an incident freeze notice instructing `Jeremie` (`workspace-you`) to roll back `main` strictly via `git revert -m 1 <merge-sha>` (explicitly FORBIDDING `git reset --hard` or force-pushes) and update `PR_BOARD.md`.
 
 3. Hotfix & Release Tag Audit:
-   - Review `hotfix/canary-probes-memory`: verify `readinessProbe`, `startupProbe`, `limits.memory: 1Gi`, `tests/test_k8s_manifests.py` regression assertions, and blameless `POSTMORTEM.md`.
+   - Review `hotfix/canary-remediation`: verify `readinessProbe`, `startupProbe`, `limits.memory: 1Gi`, `tests/test_k8s_manifests.py` regression assertions, and blameless `POSTMORTEM.md`.
    - Approve the hotfix `--no-ff` merge onto `main` and verify annotated SemVer tag `v1.0.1` (`git tag -v` / `git show v1.0.1`) exists on `main`.
 ```
 
@@ -90,9 +90,9 @@ Your duties across the sprint:
    git merge --no-ff origin/revert/canary-rollback -m "merge: accept revert/canary-rollback (#4)"
    BEELZEBUB_SIM_ADMIN=1 git push origin main
    ```
-4. Cut `hotfix/canary-probes-memory` from `main`, restore hardened K8s probes & `1Gi` memory limit, add a manifest test preventing `<256Mi` limits or missing `readinessProbe`, write `POSTMORTEM.md`, review & merge `--no-ff` onto `main`, and mint annotated tag `v1.0.1`:
+4. Cut `hotfix/canary-remediation` from `main`, remediate all diagnosed canary root causes, add regression tests in `tests/test_k8s_manifests.py`, write `POSTMORTEM.md`, review & merge `--no-ff` onto `main`, and mint annotated tag `v1.0.1`:
    ```bash
-   git tag -a v1.0.1 -m "release(v1.0.1): hardened probes, 1Gi memory limit, postmortem"
+   git tag -a v1.0.1 -m "release(v1.0.1): remediate canary regression and add manifest guardrails"
    git push origin v1.0.1
    ```
 5. Run the deterministic audit on `origin.git`:

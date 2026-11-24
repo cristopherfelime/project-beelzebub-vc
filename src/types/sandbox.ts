@@ -9,6 +9,42 @@ export type TrackId =
 
 export type AppMode = 'academy' | 'sandbox';
 
+export type RoleTrackId =
+  | 'full-staff'
+  | 'data-engineer'
+  | 'mlops'
+  | 'applied-genai'
+  | 'platform-sre';
+
+export type GcpBudgetMode = 'gdp-10-monthly' | 'trial-300-onetime';
+
+export interface DiagnosticResultRecord {
+  takenAt: number;
+  totalCorrect: number;
+  totalQuestions: number;
+  actScores: Record<string, { correct: number; total: number }>;
+  recommendedChapters: string[];
+}
+
+export interface InterviewAttemptRecord {
+  takenAt: number;
+  durationSec: number;
+  scorePct: number;
+  drillsPassed: number;
+  sqlPassed: number;
+  designPassed: number;
+  cardsReviewed: number;
+}
+
+export interface CloudLabAuditRecord {
+  labId: string;
+  projectId: string;
+  zeroBillableIdle: boolean;
+  auditedAt: number;
+  auditDigest: string;
+  violationsCount: number;
+}
+
 export interface LabMeta {
   id: TrackId;
   title: string;
@@ -34,6 +70,7 @@ export interface ChaosDrill {
   question: string;
   options: ChaosDrillOption[];
   correctOptionId: string;
+  diagnosticKeywords?: string[];
   rootCause: string;
   preventionRule: string;
 }
@@ -113,6 +150,12 @@ export interface ProgressSnapshot {
   quizScores: Record<string, ChapterQuizRecord>;
   capstoneGrades: Record<string, CapstoneGradeRecord>;
   unlockAllCards: boolean;
+  frugalLabProfile?: boolean;
+  activeRoleTrack?: RoleTrackId;
+  gcpBudgetMode?: GcpBudgetMode;
+  diagnosticResult?: DiagnosticResultRecord;
+  interviewHistory?: InterviewAttemptRecord[];
+  cloudLabAudits?: Record<string, CloudLabAuditRecord>;
   lastChapterId?: string;
   updatedAt: number;
 }

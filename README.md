@@ -1,78 +1,82 @@
-# Beelzebub v2 — Offline Engineering Academy, Interactive Visual Sandbox & Capstone Studio
+# Beelzebub v3 — Offline Engineering Academy, Visual Sandbox & Cloud/Incident Crucible
 
-**Beelzebub** (`beelzebub-sandbox`) is a **100% offline** engineering academy, interactive visual simulator, Chaos incident arena, and AI-graded capstone studio covering **Data Engineering -> MLOps -> GenAI Engineering**, **System Analysis & Design**, **GCP + Vertex AI + Kubernetes (GKE)**, **DuckDB & Polars**, **Rust & Go Systems**, **Scala / Spark / JVM**, and **Git Solo + Team Mastery**.
+**Beelzebub** (`beelzebub-sandbox`) is a **Tier-1 100% offline** interactive engineering academy, visual simulator sandbox, browser SQLite WASM SQL/Design Crucible, noisy broken-repo incident arena, and AI/CLI-graded Capstone Studio — paired with an **optional Tier-2 Live GCP Cloud Lab (`cloud-labs/`)** bounded strictly to a recurring **`$10/month` Google Developer Program (GDP) credit** + GCP Always Free Tier.
 
-Zero external CDNs, zero Google Fonts, zero telemetry, zero remote API calls—everything executes locally in your browser via deterministic TypeScript/SVG engines or via local toolchains in `exercises/` and `capstones/`.
+It covers **Data Engineering -> MLOps -> GenAI Engineering**, **System Analysis & Design**, **GCP + Vertex AI + Kubernetes (GKE) + VPC/WIF Security + FinOps**, **DuckDB, Polars, dbt & PySpark**, **Rust & Go Systems**, **Scala / Spark / JVM**, and **Git Solo + Team Mastery**.
+
+Zero external CDNs, zero Google Fonts, zero telemetry, zero remote API calls anywhere in `src/` — everything in the web workbench executes locally in your browser (including an offline `688,280 B` `sql.js` SQLite WASM engine) or via local toolchains in `exercises/`, `incidents/`, and `capstones/`.
 
 ---
 
-## Quickstart
+## Quickstart (Browser App + Local Crucibles)
 
 ```bash
 npm install
 npm run dev
 ```
 
-Verify the full TypeScript, Vitest, Vite build, and Python/Capstone test pipelines locally:
+Run the **Day-1 Kata Practice Loop**, **Noisy Incident Arena**, and full verification suites natively inside WSL2 Ubuntu:
 
 ```bash
+# Typecheck, Vitest (9 files / 82 tests), and code-split Vite build (120.48 kB entry chunk)
 npm run typecheck
 npm test
 npm run build
-exercises/python/.venv/bin/pytest -q exercises/python capstones/tools/test_capstone_tools.py
+
+# Practice loop: populate .practice/ starters, work on a pack, or verify solutions
+exercises/python/.venv/bin/python exercises/kata.py reset all
+exercises/python/.venv/bin/python exercises/kata.py test genai --target practice
+exercises/python/.venv/bin/python exercises/kata.py test all --target solutions
+
+# Triage a noisy production incident (auto-detects exercises/python/.venv)
+python3 incidents/arena.py init inc-03-kafka-poison-dlq
+python3 incidents/arena.py verify inc-03-kafka-poison-dlq --target work
+
+# Full offline Python suite (217 tests across 9 suites)
+exercises/python/.venv/bin/pytest -q \
+  exercises/python exercises/sql-de exercises/dsa \
+  exercises/genai exercises/data-platform exercises/iac \
+  capstones/tools/test_capstone_tools.py \
+  incidents/test_incidents.py \
+  cloud-labs/tools/test_cloud_audit.py
 ```
 
 ---
 
 ## Dual-Mode Workspace Architecture
 
-1. **Academy Roadmap (Default View):**
-   - **Duolingo-Inspired Unit Path (`Path View` / `Compact Grid`):** Dark-mode winding S-curve across **8 Units (Acts 0–7)**, **42 Chapters**, Unit Guidebooks, floating `START` / `RESUME` beacon, inline chapter popovers, and Capstone Trophy nodes.
-   - **Distraction-Free Chapter Reader:** **Focus Mode** (`Hide/Show Sidebar`) plus a **4-Step Study Stepper** (`1. Story & Concepts`, `2. Visuals & Labs`, `3. Code & Internals`, `4. Quiz & Unlock`, with optional `Full Scroll` toggle).
-   - **Semantic SVG Architecture Diagrams (`VisualDiagrams.tsx` + `ArchNodeGraphics.tsx`):** Every step-by-step animated architecture flow renders distinct 100%-offline vector silhouettes (3D database cylinders, in-memory cache chips, cloud object buckets, regional/edge domes, partitioned event stream drums, chamfered K8s/compute hexagons, security shields, neural AI accelerator chips, Git/DAG pipeline cards, and client frames) plus **9 interactive Formula Visualizers**.
-   - **Capstone Hub (`capstones/`):** **8 Capstone missions** (`cap-00` through `cap-07`) with `SPEC.md`, `GRADING_RUBRIC.json`, `GRADER_PROMPT.md`, plus `TEAMMATE_PROMPT.md` & `GITHUB_MODE.md` for collaborative missions.
+1. **Academy Roadmap & Interview Crucible (Default View):**
+   - **Duolingo-Inspired Unit Path (`Path View` / `Compact Grid`):** Dark-mode winding S-curve across **8 Units (Acts 0–7)**, **52 Chapters** (`260` anti-bias balanced quiz questions), **Role Fast-Tracks** (`Full Staff`, `Data Engineer`, `MLOps`, `Applied GenAI`, `Cloud & Platform SRE`), Unit Guidebooks, role-scoped `START`/`CONTINUE` beacon, inline chapter popovers, and Capstone Trophy nodes.
+   - **15m Diagnostic Exam & 30m Mock-Interview Crucible (`InterviewCrucibleModal.tsx`):** Auto-timed 16-question multi-Act diagnostic recommending weak chapters, plus a 30-minute mixed sprint (Chaos Drills + SQL Crucible + System-Design Pushback + Flashcards) with local history tracking.
+   - **Distraction-Free Chapter Reader (`ChapterReader.tsx`):** **Focus Mode**, **4-Step Study Stepper** (`1. Story & Concepts`, `2. Visuals & Labs`, `3. Code & Internals`, `4. Quiz & Unlock` + `Full Scroll` toggle), and **Practice Bridge** 1-click copy commands for `incidents/arena.py` and `exercises/kata.py`.
+   - **Semantic SVG Diagrams & Formula Explorers (`VisualDiagrams.tsx` + `ArchNodeGraphics.tsx`):** **10 distinct semantic vector silhouettes** plus **9 interactive Formula Visualizers** (including exact Erlang-C queuing, mass-conserving Spark salting, Qwen/Llama GQA KV-cache budgeting, and K8s `requests.cpu=0` HPA diagnostics).
+   - **Capstone Hub (`capstones/`):** **8 Capstone missions (`cap-00`..`cap-07`)** with Mode A (local bare `origin.git` simulator + `git_audit.py` + `verify_capstone.py`), Mode B (GitHub PRs), Mode C (optional live GCP `cloud_audit.py` -> `CLOUD_AUDIT.json` import), `GRADE_REPORT.json` validation, and team/grader prompt kits.
 
 2. **Free Sandbox (7 Interactive Tracks, Keys `1`–`7`):**
 
 | Key | Track ID | Lab | What You Explore & Simulate |
 | --- | --- | --- | --- |
-| `1` | `de` | **Data Engineering** | Kafka/Redpanda partition lag & DLQ routing; Docker DNS & `load_dotenv(override=...)`; Airflow `SqlSensor`; Flink watermarks & side outputs; Iceberg time-travel; DuckDB/Polars vs Spark crossover; Hadoop -> Poseidon mapping. |
-| `2` | `mlops` | **MLOps & GenAI** | 1B–70B VRAM & quantization budgeter (`FP16`, `BF16`, `INT8`, `Q4_K_M`, `QLoRA-4bit`); Hybrid RAG (`Dense + BM25 + RRF`); `pgvector` vs `halfvec` & MRL normalization; Manglish tokenizer fertility; Macro-F1 / PR-AUC threshold tuning; Feast PIT leakage checks. |
-| `3` | `rust-go` | **Rust & Go Systems** | Ownership, borrowing, lifetimes, async channels, bounded worker pools, context cancellation, and concurrency hazards. |
-| `4` | `scala-spark` | **Scala, Spark & JVM** | Catalyst physical/logical plans, skew & shuffle partitioning, AQE diagnostics, and JVM GC/memory pressure. |
-| `5` | `chaos` | **Chaos Drills** | **33** production incident triage drills across `de`, `mlops`, `genai`, `rust`, `go`, `scala`, `vm`, `git`, `gcp`, and `k8s` with root-cause & prevention verification. |
-| `6` | `refresh` | **Refresh Callback** | **120** SM-2 spaced-repetition flashcards progressively unlocked as you pass chapter mastery quizzes (plus an `Unlock All` study override). |
-| `7` | `git-cloud` | **Git, GCP & K8s** | Live interactive Git commit-graph DAG (`commit`, `branch`, `checkout`, `merge`, `rebase`, `cherry-pick`, `reset`, `revert`, `stash`, live `reflog`) plus an 11-service GCP + Vertex AI + GKE topology and `$300` Free-Trial credit estimator. |
+| `1` | `de` | **Data Engineering** | Kafka/Redpanda lag & DLQ; Docker DNS & `.env`; Airflow `SqlSensor` & Flink/Iceberg; DuckDB/Polars vs Spark crossover; and **Tab 5: SQL & Design Crucible** (**8** live `sql.js` WASM SQLite challenges with `EXPLAIN QUERY PLAN` + **5** Staff System-Design Pushback scenarios). |
+| `2` | `mlops` | **MLOps & GenAI** | **6 tabs:** 1B–70B VRAM & QLoRA budgeter; Hybrid RAG (`Dense + BM25 + RRF`) & `pgvector`/MRL; Manglish fertility, PR-AUC & Feast PIT; **A/B SRM, Power & CUPED**; **PSI/KS Drift & Multi-Window OTel SLO Burn-Rate**; and **RAG Chunking, Retrieval Eval & Prompt-Injection Defense**. |
+| `3` | `rust-go` | **Rust & Go Systems** | 3 tabs (`Rust`, `Go`, `Memory`): ownership, borrowing, async channels, bounded worker pools, context cancellation, and concurrency hazards. |
+| `4` | `scala-spark` | **Scala, Spark & JVM** | 3 tabs (`Spark`, `Scala`, `Theory`): Catalyst physical/logical plans, skew & shuffle partitioning, AQE diagnostics, and JVM GC/memory pressure. |
+| `5` | `chaos` | **Chaos Drills** | **52** production incident triage drills across `de`, `mlops`, `genai`, `rust`, `go`, `scala`, `vm`, `git`, `gcp`, and `k8s` with active hypothesis gating and wrong-option lockout. |
+| `6` | `refresh` | **Refresh Callback** | **164** SM-2 spaced-repetition flashcards with active-recall draft box, progressively unlocked via chapter quizzes (`Unlock All` override available). |
+| `7` | `git-cloud` | **Git, GCP & K8s** | **3 tabs:** Live Git DAG & reflog (`commit`, `branch`, `checkout`, `merge`, `rebase`, `cherry-pick`, `reset`, `revert`, `stash`); 11-service GCP Blueprint with **`$10/mo` GDP Monthly** vs **`$300` Trial** FinOps comparison (GCP/AWS/Azure); and **VPC, DNS & WIF IAM Path Tracer**. |
 
 ---
 
-## Capstones & Offline Local Team Simulator (`capstones/`)
+## Exercises (`exercises/`), Incidents (`incidents/`), Capstones (`capstones/`) & Cloud Labs (`cloud-labs/`)
 
-Every Capstone validates real engineering deliverables plus Git hygiene using **Python 3.12 stdlib-only** scripts in `capstones/tools/` (see [capstones/README.md](capstones/README.md)):
-
-- `python3 capstones/tools/setup_team_sim.py` — provisions an offline bare `origin.git` with an executable `hooks/pre-receive` guard rejecting direct pushes to `main` (unless `BEELZEBUB_SIM_ADMIN=1`), alongside separate `workspace-you/`, `workspace-teammate/`, and optional `workspace-reviewer/` clones + `PR_BOARD.md`.
-- `python3 capstones/tools/git_audit.py` — inspects commits, branches, Conventional Commit rate, merge/rebase discipline, reverts, tags, and accidental secret patterns into deterministic JSON (`GIT_AUDIT.json`) for your AI Grader -> `GRADE_REPORT.json` -> UI import in **Capstone Hub**.
-
----
-
-## Progress Persistence, Migration & Backup
-
-- Progress persists locally under `localStorage` key `beelzebub.sandbox.progress.v1` with automatic `v1 -> v2` schema migration in `src/state/progressStore.ts`.
-- Click **Progress JSON** in the top bar (or sidebar footer) to copy/download your `ProgressSnapshot` `.json` backup, import a snapshot, or perform a guarded two-step reset.
+- **Polyglot Exercises (`exercises/` — 9 packs / 10 `kata.py` targets):** `python/` (12 katas), `sql-de/` (25 SQLite + `EXPLAIN QUERY PLAN` katas, `dbt_mini_project/` runnable in DuckDB, mock `pyspark_katas.py`, and `polars_duckdb/`), `dsa/` (20 DE & Systems katas), `genai/` (12 katas), `data-platform/` (9 katas), `iac/` (Terraform/OpenTofu/WIF/CI policy verifier), `go/`, `rust/` (zero external crates), and `scala/`. Unified CLI in `exercises/kata.py` (`doctor`, `reset`, `test`, `timed-dsa`).
+- **Noisy Broken-Repo Incidents (`incidents/` — `inc-01`..`inc-10`):** Spoiler-free `PAGER_ALERT.md`, `HINTS.md`, `INCIDENT_BRIEF.md`, noisy logs/dumps, `broken_service/`, `reference_fix/`, `verify.py`, and isolated `work/` staging via `incidents/arena.py`. Covers OOM Exit 137, SQL Seq-Scan/SCD-2, Kafka Poison DLQ, PIT Leakage, RAG Injection/MRL, K8s Rolling 502, IaC/WIF Drift, Airflow Backfill Idempotency & Pool Starvation, Postgres Deadlock & Migration Lock Stall, and Docker Split-Listener DNS.
+- **Capstones (`capstones/`):** Python 3.12 stdlib `setup_team_sim.py` (`--teammates 0..N` + custom `--member`), `git_audit.py`, and `verify_capstone.py` across `cap-00`..`cap-07` (with local `docker-compose.yml` labs and dirty starter datasets).
+- **Optional Tier-2 Live GCP Cloud Labs (`cloud-labs/`):** 5 ephemeral Terraform/gcloud labs (`lab-01-lakehouse-bq`..`lab-05-ephemeral-burst`) + `bootstrap/` (`$10/mo` `EXCLUDE_ALL_CREDITS` budget, zero-soft-delete GCS state, AR `DELETE` policy, keyless GitHub OIDC WIF), `tools/cloud_audit.py` (`CLOUD_AUDIT.json` zero-idle verifier), and `tools/teardown_lab.sh`.
 
 ---
 
-## Offline Polyglot Exercises (`exercises/`)
+## Progress Persistence, Code Splitting & Offline Guarantee
 
-- `exercises/python/` — Python 3.12 + Pydantic v2 data & MLOps exercises (`pytest`)
-- `exercises/rust/` — Cargo / Rust systems katas (`zero external crates`)
-- `exercises/go/` — Go concurrency & pipeline katas (`zero external modules`)
-- `exercises/scala/` — Scala 2.13 / Spark katas (`ScalaTest`)
-
----
-
-## 100% Offline Guarantee
-
-- No `<link>` or `<script>` pointing to external hosts in `index.html`.
-- No `@import url(...)` or remote font/image assets in `src/styles/theme.css` or TSX components—all architectural icons, node silhouettes, diagrams, and formula charts are pure self-contained inline SVGs.
-- No `fetch()` calls to third-party APIs anywhere in `src/` or `capstones/tools/`.
+- Progress persists locally under `localStorage` key `beelzebub.sandbox.progress.v1` with `v1 -> v2` migration in `src/state/progressStore.ts`, full JSON Export/Import (preserving diagnostic, interview history, role fast-track, and `cloudLabAudits`), and guarded two-step reset.
+- Vite production builds are cleanly code-split via `src/curriculum/actIndex.ts` + `vite.config.ts` `manualChunks` (`120.48 kB` entry chunk; individual `act-0`..`act-7` chunks load lazily on demand and `ChapterReader` has zero static imports of `sandbox-labs-cloud`).
+- **Tier-1 100% Offline Guarantee:** No external `<link>`/`<script>` tags, Google Fonts, `@import url(...)`, telemetry, or remote `fetch()` calls exist anywhere in `src/`, `index.html`, or `capstones/tools/`. All SQLite WASM assets load locally from `public/sql-wasm.wasm` (`688,280 B`) via Vite `BASE_URL`.

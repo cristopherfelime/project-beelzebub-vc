@@ -6,10 +6,12 @@ You are grading **Capstone 0 (`cap-00`): Hexagonal Data Contract Validator & `gi
 
 Given `<REPO_PATH>` (the learner's `cap-00-contract-validator` repository) and `<BEELZEBUB_ROOT>` (`project-beelzebub-vc`):
 
-1. **Run the deterministic Git & Secret Hygiene Auditor**:
+1. **Run the deterministic Git Auditor and Capstone Verifier**:
    ```bash
-   python3 <BEELZEBUB_ROOT>/capstones/tools/git_audit.py <REPO_PATH> --json --require-tag --max-direct-main 0
+   python3 <BEELZEBUB_ROOT>/capstones/tools/git_audit.py <REPO_PATH> --json --require-tag --max-direct-main 0 > GIT_AUDIT.json
+   python3 <BEELZEBUB_ROOT>/capstones/tools/verify_capstone.py --capstone cap-00 --repo <REPO_PATH> --json --out VERIFY_REPORT.json
    ```
+   Confirm `VERIFY_REPORT.json` (`verified_passed`, `bisect-shas-valid`, `pytest-suite`, `max_achievable_score`).
 2. **Inspect Git history & bisect proof**:
    ```bash
    git -C <REPO_PATH> log --graph --oneline --decorate -n 30

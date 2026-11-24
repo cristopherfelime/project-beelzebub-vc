@@ -34,7 +34,7 @@ export const FORMULA_METADATA: Record<
   'spark-shuffle-skew': {
     title: 'Spark Shuffle I/O & Hot-Key Straggler Skew',
     expression:
-      'Max Partition = ShuffleBytes * (Skew / (Partitions - 1 + Skew)) / SaltFactor',
+      'D_hot = Shuffle * (Skew / (P - 1 + Skew))  |  Salted Max = D_hot / s + (s > 1 ? D_cold / P : 0)',
     summary:
       'Quantifies how map-side combine (reduceByKey) and key salting eliminate single-executor stragglers and disk spills.',
   },
@@ -88,19 +88,25 @@ export interface BigQueryScanInput {
   partitionDaysQueried: number;
   partitionFilterApplied: boolean;
   queriesPerMonth: number;
+  creditBudgetUsd?: number;
 }
 
 export interface BigQueryScanResult {
   unoptimizedTbPerQuery: number;
   optimizedTbPerQuery: number;
   effectiveTbPerQuery: number;
+  unoptimizedMonthlyTb: number;
   monthlyScannedTb: number;
   freeTierTb: number;
   billableTb: number;
   monthlyCostUsd: number;
   unoptimizedMonthlyCostUsd: number;
   savingsPct: number;
+  creditBudgetUsd: number;
+  burnPctOf300: number;
+  budgetBurnPct: number;
   creditRunwayMonths: number | null;
+  creditRunwayDays: number | null;
 }
 
 export function calcBigQueryScanCost(input: BigQueryScanInput): BigQueryScanResult {
@@ -114,43 +120,57 @@ export function calcBigQueryScanCost(input: BigQueryScanInput): BigQueryScanResu
     ? Math.max(1, Math.min(totalDays, Math.floor(input.partitionDaysQueried)))
     : totalDays;
   const queries = Math.max(1, Math.floor(input.queriesPerMonth));
+  const creditBudgetUsd = Math.max(1, input.creditBudgetUsd ?? 300);
   const freeTierTb = 1;
   const pricePerTb = 6.25;
 
   const colRatio = selectedCols / totalCols;
   const partitionRatio = queriedDays / totalDays;
 
+  const effectiveTbPerQueryRaw = tableTb * colRatio * partitionRatio;
   const unoptimizedTbPerQuery = round4(tableTb);
   const optimizedColRatio = Math.min(totalCols, Math.max(1, Math.floor(input.selectedColumns))) / totalCols;
   const optimizedPartRatio = Math.min(totalDays, Math.max(1, Math.floor(input.partitionDaysQueried))) / totalDays;
   const optimizedTbPerQuery = round4(tableTb * optimizedColRatio * optimizedPartRatio);
-  const effectiveTbPerQuery = round4(tableTb * colRatio * partitionRatio);
+  const effectiveTbPerQuery = round4(effectiveTbPerQueryRaw);
 
-  const monthlyScannedTb = round2(effectiveTbPerQuery * queries);
-  const billableTb = round2(Math.max(0, monthlyScannedTb - freeTierTb));
-  const monthlyCostUsd = round2(billableTb * pricePerTb);
+  const monthlyScannedTbRaw = effectiveTbPerQueryRaw * queries;
+  const monthlyScannedTb = round2(monthlyScannedTbRaw);
+  const billableTbRaw = Math.max(0, monthlyScannedTbRaw - freeTierTb);
+  const billableTb = round2(billableTbRaw);
+  const monthlyCostUsd = round2(billableTbRaw * pricePerTb);
 
-  const unoptimizedMonthlyTb = unoptimizedTbPerQuery * queries;
-  const unoptimizedMonthlyCostUsd = round2(Math.max(0, unoptimizedMonthlyTb - freeTierTb) * pricePerTb);
+  const unoptimizedMonthlyTbRaw = tableTb * queries;
+  const unoptimizedMonthlyTb = round2(unoptimizedMonthlyTbRaw);
+  const unoptimizedMonthlyCostUsd = round2(Math.max(0, unoptimizedMonthlyTbRaw - freeTierTb) * pricePerTb);
 
   const savingsPct =
-    unoptimizedMonthlyTb > 0
-      ? round2(((unoptimizedMonthlyTb - monthlyScannedTb) / unoptimizedMonthlyTb) * 100)
+    unoptimizedMonthlyTbRaw > 0
+      ? round2(((unoptimizedMonthlyTbRaw - monthlyScannedTbRaw) / unoptimizedMonthlyTbRaw) * 100)
       : 0;
 
-  const creditRunwayMonths = monthlyCostUsd <= 0 ? null : round2(300 / monthlyCostUsd);
+  const burnPctOf300 = round2((monthlyCostUsd / 300) * 100);
+  const budgetBurnPct = round2((monthlyCostUsd / creditBudgetUsd) * 100);
+  const creditRunwayMonths = monthlyCostUsd <= 0 ? null : round2(creditBudgetUsd / monthlyCostUsd);
+  const creditRunwayDays =
+    monthlyCostUsd <= 0 ? null : Math.round((creditBudgetUsd / monthlyCostUsd) * 30);
 
   return {
     unoptimizedTbPerQuery,
     optimizedTbPerQuery,
     effectiveTbPerQuery,
+    unoptimizedMonthlyTb,
     monthlyScannedTb,
     freeTierTb,
     billableTb,
     monthlyCostUsd,
     unoptimizedMonthlyCostUsd,
     savingsPct,
+    creditBudgetUsd,
+    burnPctOf300,
+    budgetBurnPct,
     creditRunwayMonths,
+    creditRunwayDays,
   };
 }
 
@@ -165,6 +185,7 @@ export interface KvCacheInput {
   contextLength: number;
   batchSize: number;
   kvDtypeBytes: 1 | 2;
+  queryHeads?: number;
   targetGpuVramGb?: number;
   modelWeightsGb?: number;
 }
@@ -173,9 +194,14 @@ export interface KvCacheResult {
   bytesPerToken: number;
   kvPerSequenceMb: number;
   totalKvGb: number;
+  modelWeightsGb: number;
+  cudaOverheadGb: number;
+  totalVramGb: number;
   mhaBaselineKvGb: number;
   gqaSavingsPct: number;
   maxSequencesInTargetGpu: number;
+  fitsRtx4070_8Gb: boolean;
+  fitsVertexL4_24Gb: boolean;
 }
 
 export function calcKvCacheMemory(input: KvCacheInput): KvCacheResult {
@@ -186,24 +212,31 @@ export function calcKvCacheMemory(input: KvCacheInput): KvCacheResult {
   const batch = Math.max(1, Math.floor(input.batchSize));
   const dtypeBytes = input.kvDtypeBytes;
   const targetGpuVramGb = Math.max(4, input.targetGpuVramGb ?? 24);
-  const modelWeightsGb = Math.max(0, input.modelWeightsGb ?? 14);
+  const modelWeightsGb = round2(Math.max(0, input.modelWeightsGb ?? 14));
+  const cudaOverheadGb = 0.8;
 
   const bytesPerToken = 2 * layers * kvHeads * headDim * dtypeBytes;
   const bytesPerSeq = bytesPerToken * contextLen;
   const kvPerSequenceMb = round2(bytesPerSeq / (1024 * 1024));
-  const totalKvGb = round2((bytesPerSeq * batch) / 1024 ** 3);
+  const actualKvBytes = bytesPerSeq * batch;
+  const totalKvGb = round2(actualKvBytes / 1024 ** 3);
+  const totalVramGb = round2(modelWeightsGb + totalKvGb + cudaOverheadGb);
 
-  // Baseline MHA assumes 32 Q/KV heads in FP16 (2 bytes) for intuition comparison
-  const mhaHeads = Math.max(kvHeads, 32);
+  // Baseline MHA uses explicit queryHeads when provided (default 32) in FP16 (2 bytes)
+  const rawQueryHeads =
+    input.queryHeads !== undefined && Number.isFinite(input.queryHeads) && input.queryHeads > 0
+      ? Math.floor(input.queryHeads)
+      : 32;
+  const mhaHeads = Math.max(kvHeads, rawQueryHeads);
   const mhaBytes = 2 * layers * mhaHeads * headDim * contextLen * batch * 2;
   const mhaBaselineKvGb = round2(mhaBytes / 1024 ** 3);
   const gqaSavingsPct =
-    mhaBaselineKvGb > 0
-      ? round2(((mhaBaselineKvGb - totalKvGb) / mhaBaselineKvGb) * 100)
+    mhaBytes > 0
+      ? round2(((mhaBytes - actualKvBytes) / mhaBytes) * 100)
       : 0;
 
   const kvPerSeqGb = bytesPerSeq / 1024 ** 3;
-  const availableForKvGb = Math.max(0, targetGpuVramGb - modelWeightsGb - 0.8);
+  const availableForKvGb = Math.max(0, targetGpuVramGb - modelWeightsGb - cudaOverheadGb);
   const maxSequencesInTargetGpu =
     kvPerSeqGb > 0 ? Math.floor(availableForKvGb / kvPerSeqGb) : 0;
 
@@ -211,9 +244,14 @@ export function calcKvCacheMemory(input: KvCacheInput): KvCacheResult {
     bytesPerToken,
     kvPerSequenceMb,
     totalKvGb,
+    modelWeightsGb,
+    cudaOverheadGb,
+    totalVramGb,
     mhaBaselineKvGb,
     gqaSavingsPct,
     maxSequencesInTargetGpu,
+    fitsRtx4070_8Gb: totalVramGb <= 8,
+    fitsVertexL4_24Gb: totalVramGb <= 24,
   };
 }
 
@@ -226,6 +264,7 @@ export interface LittlesLawInput {
   serviceTimeMs: number;
   workerCount: number;
   maxCapacityPerWorkerPerSec?: number;
+  microBatchSize?: number;
 }
 
 export interface LittlesLawResult {
@@ -238,12 +277,16 @@ export interface LittlesLawResult {
   wipItemsL: number | null;
   lagGrowthPerSec: number;
   recommendedWorkers: number;
+  queueDelayMs: number | null;
+  batchWaitMs: number;
+  totalWaitMs: number | null;
 }
 
 export function calcLittlesLawQueue(input: LittlesLawInput): LittlesLawResult {
   const lambda = Math.max(0, input.arrivalRatePerSec);
   const avgLatencySec = Math.max(0.001, input.serviceTimeMs / 1000);
   const workers = Math.max(1, Math.floor(input.workerCount));
+  const microBatch = Math.max(1, Math.floor(input.microBatchSize ?? 1));
   const singleWorkerCap =
     input.maxCapacityPerWorkerPerSec !== undefined && input.maxCapacityPerWorkerPerSec > 0
       ? input.maxCapacityPerWorkerPerSec
@@ -252,14 +295,35 @@ export function calcLittlesLawQueue(input: LittlesLawInput): LittlesLawResult {
   const rho = totalCap > 0 ? lambda / totalCap : Infinity;
   const isUnstable = rho >= 1;
 
-  const queueFactor = isUnstable ? null : 1 / Math.max(0.01, 1 - rho);
-  const wipItemsL =
-    queueFactor === null ? null : round2(lambda * avgLatencySec * queueFactor);
   const lagGrowthPerSec = isUnstable ? round2(lambda - totalCap) : 0;
   const recommendedWorkers = Math.max(
     1,
     Math.ceil((lambda * 1.25) / Math.max(0.0001, singleWorkerCap)),
   );
+
+  const serviceMs = avgLatencySec * 1000;
+  let queueDelayMs: number | null = null;
+  if (!isUnstable) {
+    if (lambda <= 0 || rho <= 0) {
+      queueDelayMs = 0;
+    } else {
+      // Overflow-proof Erlang-B recursion -> Erlang-C waiting probability across c = workers
+      const offeredLoadA = workers * rho;
+      let erlangB = 1;
+      for (let k = 1; k <= workers; k += 1) {
+        erlangB = (offeredLoadA * erlangB) / (k + offeredLoadA * erlangB);
+      }
+      const erlangC = erlangB / Math.max(1e-9, 1 - rho * (1 - erlangB));
+      queueDelayMs = round2((erlangC / (totalCap * Math.max(1e-9, 1 - rho))) * 1000);
+    }
+  }
+
+  const batchWaitMs =
+    lambda <= 0 || microBatch <= 1 ? 0 : round2(((microBatch - 1) / (2 * lambda)) * 1000);
+  const totalWaitMs =
+    queueDelayMs === null ? null : round2(serviceMs + queueDelayMs + batchWaitMs);
+  const wipItemsL =
+    totalWaitMs === null ? null : round2(lambda * (totalWaitMs / 1000));
 
   return {
     arrivalRatePerSec: round2(lambda),
@@ -271,6 +335,9 @@ export function calcLittlesLawQueue(input: LittlesLawInput): LittlesLawResult {
     wipItemsL,
     lagGrowthPerSec,
     recommendedWorkers,
+    queueDelayMs,
+    batchWaitMs,
+    totalWaitMs,
   };
 }
 
@@ -288,6 +355,8 @@ export interface PrThresholdInput {
 
 export interface PrThresholdResult {
   threshold: number;
+  positives: number;
+  negatives: number;
   tp: number;
   fp: number;
   tn: number;
@@ -299,6 +368,7 @@ export interface PrThresholdResult {
   f1: number;
   fpr: number;
   expectedCostUsd: number;
+  accuracyTrapTriggered: boolean;
 }
 
 export function calcPrThresholdMatrix(input: PrThresholdInput): PrThresholdResult {
@@ -306,8 +376,8 @@ export function calcPrThresholdMatrix(input: PrThresholdInput): PrThresholdResul
   const posRate = Math.max(0.001, Math.min(0.95, input.positiveRatePct / 100));
   const threshold = Math.max(0.05, Math.min(0.95, input.threshold));
 
-  const positives = Math.max(1, Math.round(total * posRate));
-  const negatives = Math.max(1, total - positives);
+  const positives = Math.max(1, Math.min(total, Math.round(total * posRate)));
+  const negatives = Math.max(0, total - positives);
 
   // Smooth deterministic ROC/score curve: higher threshold lowers recall and sharply lowers FP
   const recallExact = Math.max(0, Math.min(1, 1 - Math.pow(threshold, 1.35) * 0.85));
@@ -331,9 +401,12 @@ export function calcPrThresholdMatrix(input: PrThresholdInput): PrThresholdResul
     fp * Math.max(0, input.falsePositiveCostUsd) +
       fn * Math.max(0, input.falseNegativeCostUsd),
   );
+  const accuracyTrapTriggered = input.positiveRatePct <= 5 && recall < 0.4 && accuracy >= 0.93;
 
   return {
     threshold: round2(threshold),
+    positives,
+    negatives,
     tp,
     fp,
     tn,
@@ -345,6 +418,7 @@ export function calcPrThresholdMatrix(input: PrThresholdInput): PrThresholdResul
     f1,
     fpr,
     expectedCostUsd,
+    accuracyTrapTriggered,
   };
 }
 
@@ -364,9 +438,12 @@ export interface SparkShuffleSkewInput {
 export interface SparkShuffleSkewResult {
   shuffleGb: number;
   medianPartitionMb: number;
+  avgPartitionMb: number;
   maxPartitionMb: number;
   stragglerSlowdownX: number;
   spillRiskMb: number;
+  idleExecutorWastePct: number;
+  partitionSizesMb: number[];
   oomRisk: 'low' | 'spill' | 'oom';
 }
 
@@ -381,13 +458,37 @@ export function calcSparkShuffleSkew(
 
   const combineFactor = input.combineMode === 'reduceByKey' ? 0.2 : 1.0;
   const shuffleMb = datasetMb * combineFactor;
-  const effectiveSkew = Math.max(1, rawSkew / salt);
+  const s = Math.min(salt, partitions);
 
-  const hotShare = effectiveSkew / (partitions - 1 + effectiveSkew);
-  const coldShare = (1 - hotShare) / (partitions - 1);
+  let hotPartRaw: number;
+  let coldPartRaw: number;
+  if (rawSkew <= 1) {
+    hotPartRaw = shuffleMb / partitions;
+    coldPartRaw = hotPartRaw;
+  } else {
+    const dHot = shuffleMb * (rawSkew / (partitions - 1 + rawSkew));
+    const dCold = shuffleMb - dHot;
+    if (s === 1) {
+      hotPartRaw = dHot;
+      coldPartRaw = dCold / Math.max(1, partitions - 1);
+    } else {
+      coldPartRaw = dCold / partitions;
+      hotPartRaw = coldPartRaw + dHot / s;
+    }
+  }
 
-  const maxPartitionMb = round2(shuffleMb * hotShare);
-  const medianPartitionMb = round2(shuffleMb * coldShare);
+  const fullPartitions = Array.from({ length: partitions }, (_, idx) =>
+    idx < s ? hotPartRaw : coldPartRaw,
+  ).sort((a, b) => a - b);
+  const mid = Math.floor(fullPartitions.length / 2);
+  const rawMedianMb =
+    fullPartitions.length % 2 === 1
+      ? fullPartitions[mid]
+      : (fullPartitions[mid - 1] + fullPartitions[mid]) / 2;
+
+  const maxPartitionMb = round2(hotPartRaw);
+  const medianPartitionMb = round2(rawMedianMb);
+  const avgPartitionMb = round2(shuffleMb / partitions);
   const stragglerSlowdownX = round2(
     medianPartitionMb > 0 ? maxPartitionMb / medianPartitionMb : 1,
   );
@@ -395,6 +496,16 @@ export function calcSparkShuffleSkew(
   // Spark execution memory is roughly 30% of total executor RAM
   const executionMemPerTaskMb = executorRamMb * 0.3;
   const spillRiskMb = round2(Math.max(0, maxPartitionMb - executionMemPerTaskMb));
+  const idleExecutorWastePct =
+    maxPartitionMb > 0
+      ? Math.max(0, Math.round((1 - avgPartitionMb / maxPartitionMb) * 100))
+      : 0;
+
+  const sampleBars = Math.min(partitions, 24);
+  const saltedBars = Math.min(sampleBars, s);
+  const partitionSizesMb = Array.from({ length: sampleBars }, (_, idx) =>
+    round2(idx < saltedBars ? hotPartRaw : coldPartRaw),
+  );
 
   let oomRisk: SparkShuffleSkewResult['oomRisk'] = 'low';
   if (maxPartitionMb > executionMemPerTaskMb * 1.8) {
@@ -406,9 +517,12 @@ export function calcSparkShuffleSkew(
   return {
     shuffleGb: round2(shuffleMb / 1024),
     medianPartitionMb,
+    avgPartitionMb,
     maxPartitionMb,
     stragglerSlowdownX,
     spillRiskMb,
+    idleExecutorWastePct,
+    partitionSizesMb,
     oomRisk,
   };
 }
@@ -437,6 +551,7 @@ export interface RrfFusionResult {
   lexicalWeight: number;
   rankings: RrfRankedItem[];
   winnerId: string;
+  maxRrfScore: number;
   scoreSpreadPct: number;
 }
 
@@ -512,6 +627,7 @@ export function calcRrfHybridFusion(
     lexicalWeight: safeLexW,
     rankings,
     winnerId: rankings[0]?.id ?? '',
+    maxRrfScore: topScore,
     scoreSpreadPct,
   };
 }
@@ -529,6 +645,7 @@ export interface StorageIoScanInput {
   selectedColumns: number;
   predicateSelectivityPct: number;
   availableRamGb: number;
+  executionMode?: 'streaming' | 'eager';
 }
 
 export interface StorageEngineBenchmark {
@@ -543,6 +660,7 @@ export interface StorageEngineBenchmark {
 
 export interface StorageIoScanResult {
   format: 'csv' | 'parquet';
+  executionMode: 'streaming' | 'eager';
   benchmarks: StorageEngineBenchmark[];
   recommendedEngine: StorageEngineName;
   parquetSpeedupVsCsv: number;
@@ -556,6 +674,7 @@ export function calcStorageIoScan(input: StorageIoScanInput): StorageIoScanResul
   const selectivity = Math.max(0.01, Math.min(1, input.predicateSelectivityPct / 100));
   const ramGb = Math.max(1, input.availableRamGb);
   const isParquet = input.format === 'parquet';
+  const executionMode = input.executionMode ?? 'streaming';
 
   // Parquet is ~0.25x raw CSV size and supports columnar projection + row-group min/max pruning
   const parquetSizeGb = rawGb * 0.25;
@@ -572,27 +691,55 @@ export function calcStorageIoScan(input: StorageIoScanInput): StorageIoScanResul
   const pandasWillOom = pandasPeakRamGb > ramGb;
   const pandasSec = round2((isParquet ? pandasScanGb * 2.4 : rawGb * 7.5) + (pandasWillOom ? 60 : 0));
 
-  // 2. Polars Lazy (streaming out-of-core + projection/predicate pushdown)
-  const polarsScanGb = round2(isParquet ? projectedPrunedParquetGb : rawGb * 0.85);
+  // 2. Polars Lazy (streaming out-of-core vs eager .collect() materialization)
+  const polarsScanGb = round2(
+    executionMode === 'eager'
+      ? isParquet
+        ? parquetSizeGb
+        : rawGb
+      : isParquet
+        ? projectedPrunedParquetGb
+        : rawGb * 0.85,
+  );
+  const polarsStreamingWorkingSet = isParquet ? projectedPrunedParquetGb : rawGb * colRatio * 0.9;
   const polarsPeakRamGb = round2(
-    Math.min(ramGb * 0.72, (isParquet ? projectedPrunedParquetGb : rawGb * colRatio) * 1.4),
+    executionMode === 'eager'
+      ? (isParquet ? parquetSizeGb : rawGb) * 1.9
+      : polarsStreamingWorkingSet * 0.45 + 0.35,
   );
   const polarsWillOom = polarsPeakRamGb > ramGb;
-  const polarsSec = round2(isParquet ? polarsScanGb * 0.45 + 0.15 : rawGb * 1.8);
+  const polarsSec = round2(
+    (isParquet ? polarsScanGb * 0.45 + 0.15 : rawGb * 1.8) + (polarsWillOom ? 45 : 0),
+  );
 
-  // 3. DuckDB (vectorized out-of-core spilling + Parquet row-group pushdown)
+  // 3. DuckDB (vectorized out-of-core spilling vs eager .fetchall() Python RAM materialization)
   const duckdbScanGb = round2(isParquet ? projectedPrunedParquetGb : rawGb * 0.9);
+  const duckdbStreamingWorkingSet = isParquet ? projectedPrunedParquetGb : rawGb * colRatio * 0.9;
   const duckdbPeakRamGb = round2(
-    Math.min(ramGb * 0.65, (isParquet ? projectedPrunedParquetGb : rawGb * colRatio) * 1.15),
+    executionMode === 'eager'
+      ? isParquet
+        ? projectedPrunedParquetGb * 12 + 0.4
+        : rawGb * 1.6
+      : duckdbStreamingWorkingSet * 0.38 + 0.3,
   );
   const duckdbWillOom = duckdbPeakRamGb > ramGb;
-  const duckdbSec = round2(isParquet ? duckdbScanGb * 0.4 + 0.12 : rawGb * 1.9);
+  const duckdbSec = round2(
+    (executionMode === 'eager'
+      ? isParquet
+        ? duckdbScanGb * 0.9 + 0.25
+        : rawGb * 1.9
+      : isParquet
+        ? duckdbScanGb * 0.4 + 0.12
+        : rawGb * 1.9) + (duckdbWillOom ? 40 : 0),
+  );
 
-  // 4. Spark (JVM startup/shuffle fixed tax ~6s, scales well on 25+ GB)
+  // 4. Spark (per-executor working set vs availableRamGb; JVM startup/shuffle tax ~6.5s)
   const sparkScanGb = round2(isParquet ? projectedPrunedParquetGb : rawGb);
   const sparkPeakRamGb = round2(Math.max(1.8, sparkScanGb * 0.75 + 1.2));
-  const sparkWillOom = sparkPeakRamGb > ramGb * 2;
-  const sparkSec = round2(6.5 + (isParquet ? sparkScanGb * 0.32 : rawGb * 1.25));
+  const sparkWillOom = sparkPeakRamGb > ramGb;
+  const sparkSec = round2(
+    6.5 + (isParquet ? sparkScanGb * 0.32 : rawGb * 1.25) + (sparkWillOom ? 35 : 0),
+  );
 
   const benchmarks: StorageEngineBenchmark[] = [
     {
@@ -608,25 +755,37 @@ export function calcStorageIoScan(input: StorageIoScanInput): StorageIoScanResul
     },
     {
       engine: 'polars-lazy',
-      label: 'Polars LazyFrame (Rust Streaming)',
+      label:
+        executionMode === 'eager'
+          ? 'Polars (Eager .collect() Materialization)'
+          : 'Polars LazyFrame (Rust Streaming)',
       bytesScannedGb: polarsScanGb,
       peakRamGb: polarsPeakRamGb,
       willOom: polarsWillOom,
       estimatedSeconds: polarsSec,
-      note: isParquet
-        ? 'Applies projection + predicate pushdown directly on Parquet row groups.'
-        : 'Streams CSV in multi-threaded Arrow batches, cutting peak RAM.',
+      note:
+        executionMode === 'eager'
+          ? 'Naive eager .collect() without streaming engine materializes full buffers in RAM and risks Exit 137 OOM.'
+          : isParquet
+            ? 'Applies projection + predicate pushdown directly on Parquet row groups.'
+            : 'Streams CSV in multi-threaded Arrow batches, cutting peak RAM.',
     },
     {
       engine: 'duckdb',
-      label: 'DuckDB (Vectorized Out-of-Core)',
+      label:
+        executionMode === 'eager'
+          ? 'DuckDB (Eager .fetchall() Materialization)'
+          : 'DuckDB (Vectorized Out-of-Core)',
       bytesScannedGb: duckdbScanGb,
       peakRamGb: duckdbPeakRamGb,
       willOom: duckdbWillOom,
       estimatedSeconds: duckdbSec,
-      note: isParquet
-        ? 'Skips entire Parquet row groups via min/max zonemaps and spills safely.'
-        : 'Parallel CSV sniffer/reader with bounded memory buffer.',
+      note:
+        executionMode === 'eager'
+          ? 'Parquet zonemaps still prune I/O, but pulling results via .fetchall() inflates Python objects in RAM and risks OOM.'
+          : isParquet
+            ? 'Skips entire Parquet row groups via min/max zonemaps and spills safely.'
+            : 'Parallel CSV sniffer/reader with bounded memory buffer.',
     },
     {
       engine: 'spark',
@@ -635,7 +794,7 @@ export function calcStorageIoScan(input: StorageIoScanInput): StorageIoScanResul
       peakRamGb: sparkPeakRamGb,
       willOom: sparkWillOom,
       estimatedSeconds: sparkSec,
-      note: 'Pays ~6.5s JVM/Catalyst/executor overhead; shines only when dataset exceeds single-node disk/RAM.',
+      note: 'Pays ~6.5s JVM/Catalyst/executor overhead; spills or OOMs if per-executor RAM exceeds available node budget.',
     },
   ];
 
@@ -644,12 +803,19 @@ export function calcStorageIoScan(input: StorageIoScanInput): StorageIoScanResul
     (a, b) => a.estimatedSeconds - b.estimatedSeconds,
   )[0];
 
-  const csvFastest = round2(Math.min(rawGb * 1.8, rawGb * 1.9));
-  const parquetFastest = round2(Math.max(0.05, projectedPrunedParquetGb * 0.4 + 0.12));
-  const parquetSpeedupVsCsv = round2(csvFastest / parquetFastest);
+  const csvRefSec = executionMode === 'eager' ? rawGb * 1.9 : rawGb * 1.8;
+  const parquetRefSec =
+    executionMode === 'eager'
+      ? Math.max(
+          0.05,
+          Math.min(parquetSizeGb * 0.45 + 0.15, projectedPrunedParquetGb * 0.9 + 0.25),
+        )
+      : Math.max(0.05, projectedPrunedParquetGb * 0.4 + 0.12);
+  const parquetSpeedupVsCsv = round2(csvRefSec / parquetRefSec);
 
   return {
     format: input.format,
+    executionMode,
     benchmarks,
     recommendedEngine: fastest.engine,
     parquetSpeedupVsCsv,
@@ -683,6 +849,11 @@ export interface K8sPodSizingResult {
   oomKilledRisk: boolean;
   exitCode: 0 | 137;
   cpuThrottlingRisk: boolean;
+  hpaBlocked: boolean;
+  effectiveCpuRequestMillicores: number;
+  effectiveMemoryRequestMiB: number;
+  effectiveMemoryLimitMiB: number;
+  memoryHeadroomMiB: number;
   desiredReplicas: number;
   totalRequestedVcpu: number;
   totalRequestedMemGb: number;
@@ -694,11 +865,15 @@ export interface K8sPodSizingResult {
 }
 
 export function calcK8sPodSizing(input: K8sPodSizingInput): K8sPodSizingResult {
-  const cpuReq = Math.max(0, Math.floor(input.cpuRequestMillicores));
+  const rawCpuReq = Math.max(0, Math.floor(input.cpuRequestMillicores));
   const cpuLim = Math.max(0, Math.floor(input.cpuLimitMillicores));
-  const memReq = Math.max(0, Math.floor(input.memoryRequestMiB));
+  const rawMemReq = Math.max(0, Math.floor(input.memoryRequestMiB));
   const memLim = Math.max(0, Math.floor(input.memoryLimitMiB));
   const peakMem = Math.max(1, Math.floor(input.peakAppMemoryMiB));
+
+  // K8s defaults requests to limits when limits are set and requests are omitted (0)
+  const cpuReq = rawCpuReq === 0 && cpuLim > 0 ? cpuLim : rawCpuReq;
+  const memReq = rawMemReq === 0 && memLim > 0 ? memLim : rawMemReq;
 
   let qosClass: K8sQosClass;
   if (
@@ -714,8 +889,11 @@ export function calcK8sPodSizing(input: K8sPodSizingInput): K8sPodSizingResult {
     qosClass = 'BestEffort';
   }
 
-  const oomKilledRisk = memLim > 0 && peakMem > memLim;
+  const effectiveMemoryLimitMiB = memLim > 0 ? Math.max(memReq, memLim) : 0;
+  const oomKilledRisk = effectiveMemoryLimitMiB > 0 && peakMem > effectiveMemoryLimitMiB;
   const exitCode: 0 | 137 = oomKilledRisk ? 137 : 0;
+  const memoryHeadroomMiB =
+    effectiveMemoryLimitMiB > 0 ? effectiveMemoryLimitMiB - peakMem : 0;
   const cpuThrottlingRisk = cpuLim > 0 && cpuLim <= cpuReq * 1.1;
 
   const minRep = Math.max(1, Math.floor(input.minReplicas));
@@ -724,30 +902,36 @@ export function calcK8sPodSizing(input: K8sPodSizingInput): K8sPodSizingResult {
   const currCpu = Math.max(0, input.currentCpuUtilizationPct);
   const targetCpu = Math.max(1, input.targetCpuUtilizationPct);
 
+  const hpaBlocked = cpuReq === 0;
   const rawDesired = Math.ceil(currRep * (currCpu / targetCpu));
-  const desiredReplicas = Math.max(minRep, Math.min(maxRep, rawDesired));
+  const desiredReplicas = hpaBlocked
+    ? currRep
+    : Math.max(minRep, Math.min(maxRep, rawDesired));
 
-  const effectiveCpuPerPodCores = Math.max(0.25, (cpuReq || 250) / 1000);
-  const effectiveMemPerPodGb = Math.max(0.5, (memReq || 512) / 1024);
+  const actualCpuPerPodCores = cpuReq / 1000;
+  const actualMemPerPodGb = memReq / 1024;
   const gpuPerPod = Math.max(0, Math.floor(input.gpuPerPod ?? 0));
 
-  const totalRequestedVcpu = round2(effectiveCpuPerPodCores * desiredReplicas);
-  const totalRequestedMemGb = round2(effectiveMemPerPodGb * desiredReplicas);
+  const totalRequestedVcpu = round2(actualCpuPerPodCores * desiredReplicas);
+  const totalRequestedMemGb = round2(actualMemPerPodGb * desiredReplicas);
   const totalGpuCount = gpuPerPod * desiredReplicas;
+
+  const autopilotCpuPerPod = Math.max(0.25, actualCpuPerPodCores);
+  const autopilotMemPerPod = Math.max(0.5, actualMemPerPodGb);
 
   const monthlyHours = Math.min(24, Math.max(0, input.hoursPerDay)) * 30;
   const gpuHourly = 0.72; // L4-class GPU hourly benchmark
 
   const monthlyAutopilotUsd = round2(
     monthlyHours *
-      (totalRequestedVcpu * 0.0445 +
-        totalRequestedMemGb * 0.0049 +
+      (autopilotCpuPerPod * desiredReplicas * 0.0445 +
+        autopilotMemPerPod * desiredReplicas * 0.0049 +
         totalGpuCount * gpuHourly),
   );
   const monthlyStandardUsd = round2(
     monthlyHours *
-      (totalRequestedVcpu * 0.033 +
-        totalRequestedMemGb * 0.004 +
+      (actualCpuPerPodCores * desiredReplicas * 0.033 +
+        actualMemPerPodGb * desiredReplicas * 0.004 +
         totalGpuCount * gpuHourly),
   );
   const monthlySelectedUsd =
@@ -768,9 +952,15 @@ export function calcK8sPodSizing(input: K8sPodSizingInput): K8sPodSizingResult {
     );
   }
 
+  if (hpaBlocked) {
+    notes.push(
+      'HPA disabled: CPU-based HorizontalPodAutoscaler cannot compute utilization when effective requests.cpu == 0; replicas frozen at currentReplicas.',
+    );
+  }
+
   if (oomKilledRisk) {
     notes.push(
-      `OOMKilled (Exit 137): peak app RSS (${peakMem} MiB) exceeds memory limit (${memLim} MiB); kernel cgroup killer terminates container.`,
+      `OOMKilled (Exit 137): peak app RSS (${peakMem} MiB) exceeds memory limit (${effectiveMemoryLimitMiB} MiB); kernel cgroup killer terminates container.`,
     );
   }
   if (cpuThrottlingRisk) {
@@ -789,6 +979,11 @@ export function calcK8sPodSizing(input: K8sPodSizingInput): K8sPodSizingResult {
     oomKilledRisk,
     exitCode,
     cpuThrottlingRisk,
+    hpaBlocked,
+    effectiveCpuRequestMillicores: cpuReq,
+    effectiveMemoryRequestMiB: memReq,
+    effectiveMemoryLimitMiB,
+    memoryHeadroomMiB,
     desiredReplicas,
     totalRequestedVcpu,
     totalRequestedMemGb,
@@ -846,8 +1041,11 @@ export function calcShardingReplicationSizing(
   const stronglyConsistentQuorum = wQ + rQ > rfN;
 
   const rpoMinutes = walMin;
+  const walReplayMin = walMin * (0.4 + Math.min(2.0, datasetTb * 0.08));
+  const snapshotRestoreMin =
+    walMin > 15 ? Math.min(120, ((walMin - 15) / 45) * (datasetTb * 4)) : 0;
   const rtoMinutesEstimate = round2(
-    walMin === 0 ? 1 : walMin <= 5 ? 5 : Math.min(180, 15 + datasetTb * 8),
+    Math.min(180, 1 + walReplayMin + snapshotRestoreMin),
   );
   const tierLabel =
     walMin <= 1 && readReplicas >= 2
@@ -888,3 +1086,10 @@ export function calcShardingReplicationSizing(
     notes,
   };
 }
+
+// Convenient short aliases matching architectural naming across UI visualizers
+export const calcLittlesLaw = calcLittlesLawQueue;
+export const calcPrThresholdMetrics = calcPrThresholdMatrix;
+export const calcSparkSkew = calcSparkShuffleSkew;
+export const calcRrfFusion = calcRrfHybridFusion;
+export const calcShardingReplication = calcShardingReplicationSizing;

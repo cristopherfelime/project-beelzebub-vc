@@ -1,0 +1,8 @@
+{"order_id": "O-1001", "merchant_id": "M-001", "dt": "2026-11-20", "currency": "MYR", "amount": "0.10", "status": "settled", "payload_version": 1, "event_ts": "2026-11-20T08:00:00Z"}
+{"order_id": "O-1002", "merchant_id": "M-001", "dt": "2026-11-20", "currency": "MYR", "amount": "0.20", "status": "settled", "payload_version": 1, "event_ts": "2026-11-20T08:05:00Z"}
+{"order_id": "O-1003", "merchant_id": "M-002", "dt": "2026-11-20", "currency": "MYR", "amount": "142.50", "status": "settled", "payload_version": 1, "event_ts": "2026-11-20T09:10:00Z"}
+{"order_id": "O-1004", "merchant_id": "M-003", "dt": "2026-11-20", "currency": "SGD", "amount": "89.90", "status": "settled", "payload_version": 1, "event_ts": "2026-11-20T10:15:00Z"}
+{"order_id": "O-1005", "merchant_id": "M-004", "dt": "2026-11-20", "currency": "MYR", "amount": "-12.00", "status": "settled", "payload_version": 1, "event_ts": "2026-11-20T11:20:00Z"}
+{"order_id": null, "merchant_id": "M-005", "dt": "2026-11-20", "currency": "MYR", "amount": "25.00", "status": "settled", "payload_version": 1, "event_ts": "2026-11-20T12:00:00Z"}
+{"order_id": "O-1006", "merchant_id": "M-006", "dt": "2026-11-20", "currency": "MYR", "amount": "310.75", "status": "settled", "payload_version": 1, "event_ts": "2026-11-20T13:30:00Z"}
+{"order_id": "O-1007", "merchant_id": "M-007", "dt": "2026-11-20", "currency": "MYR", "amount": "64.00", "status": "settled", "payload_version": 1, "event_ts": "2026-11-20T15:45:00Z"}

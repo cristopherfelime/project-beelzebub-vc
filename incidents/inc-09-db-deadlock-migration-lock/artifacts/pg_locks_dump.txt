@@ -1,0 +1,18 @@
+== PostgreSQL pg_stat_activity & pg_locks Capture (2026-11-24T00:44:50Z) ==
+
+-- Section 1: Concurrent Row-Lock Deadlock (SQLSTATE 40P01)
+2026-11-24 00:41:12.118 UTC [4821] ERROR:  deadlock detected
+2026-11-24 00:41:12.118 UTC [4821] DETAIL:  Process 4821 waits for ShareLock on transaction 991042; blocked by process 4829.
+    Process 4829 waits for ShareLock on transaction 991041; blocked by process 4821.
+2026-11-24 00:41:12.118 UTC [4821] CONTEXT:  while updating tuple (14,8) in relation "accounts" (account_id='acct-1002' after locking 'acct-1001')
+2026-11-24 00:41:12.118 UTC [4829] CONTEXT:  while updating tuple (14,3) in relation "accounts" (account_id='acct-1001' after locking 'acct-1002')
+
+-- Section 2: Migration DDL Lock Queue Dump
+pid  | state  | wait_event_type | wait_event | lock_timeout | duration | query
+-----+--------+-----------------+------------+--------------+----------+-----------------------------------------------------------------------
+4100 | active | IO              | DataFileRead | 0ms        | 00:04:12 | SELECT account_id, SUM(delta_cents) FROM ledger_entries GROUP BY 1;
+5102 | active | Lock            | relation   | 0ms          | 00:03:58 | CREATE INDEX idx_ledger_entries_account_created ON ledger_entries ...
+5118 | active | Lock            | relation   | 0ms          | 00:03:57 | INSERT INTO ledger_entries (account_id, delta_cents, created_at) ...
+5124 | active | Lock            | relation   | 0ms          | 00:03:56 | SELECT balance_cents FROM accounts JOIN ledger_entries ...
+5139 | active | Lock            | relation   | 0ms          | 00:03:55 | INSERT INTO ledger_entries (account_id, delta_cents, created_at) ...
+-- Total waiting application queries queued behind PID 5102: 184

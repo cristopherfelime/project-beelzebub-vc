@@ -27,7 +27,7 @@ You can still pair with an AI teammate cleanly by maintaining two local clones o
    - Run `git fetch origin && git rebase origin/main`, resolve the 3-way `<<<<<<< HEAD` conflict preserving BOTH edits, verify `pytest -v`, push with `--force-with-lease`, and merge PR #3.
 3. **Phase 2 (Reviewing Teammate's 2 Planted Bugs):**
    - Have Ezra open PR #4 (`feat/ezra-cdc-relay`) containing the two planted bugs from [TEAMMATE_PROMPT.md](./TEAMMATE_PROMPT.md).
-   - Leave line-level GitHub PR review comments requesting changes for **both** bugs (unkeyed/non-monotonic replay overwrite + swallowed poison-pill exception).
+   - Leave line-level GitHub PR review comments requesting changes for **both** bugs before approving merge.
    - Export or mirror the PR review summary into `PR_BOARD.md` (or give the AI Grader a copy of the GitHub PR review thread) so the grader can verify both bugs were caught before merge.
    - Have Ezra push the fix commit, resolve both review threads, verify `pytest -v`, and merge PR #4.
 
@@ -38,7 +38,8 @@ git checkout main
 git pull origin main
 git tag -a v0.1.0 -m "cap-02 release: idempotent sharded processor"
 git push origin v0.1.0
-python3 /path/to/project-beelzebub/capstones/tools/git_audit.py . --json --require-tag --max-direct-main 0 > GIT_AUDIT.json
+python3 /path/to/project-beelzebub-vc/capstones/tools/git_audit.py . --json --require-tag --max-direct-main 0 > GIT_AUDIT.json
+python3 /path/to/project-beelzebub-vc/capstones/tools/verify_capstone.py --capstone cap-02 --repo . --json --out VERIFY_REPORT.json
 ```
 
 Submit `GIT_AUDIT.json` + exported PR review notes to `GRADER_PROMPT.md` with `"mode": "collab-github"`.

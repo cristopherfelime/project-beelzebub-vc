@@ -5,7 +5,7 @@
   "allowedGradeModes": ["solo"],
   "maxScore": 100,
   "passingScore": 80,
-  "requiredAuditFlags": ["--json", "--require-tag", "--max-direct-main", "0"],
+  "requiredAuditFlags": ["--json", "--require-tag", "--min-conventional-rate", "0.85", "--max-direct-main", "0"],
   "criteria": [
     {
       "id": "core-concurrency-memory",

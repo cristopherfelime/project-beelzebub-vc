@@ -31,6 +31,8 @@ python3 capstones/tools/setup_team_sim.py \
 
 For Mode B (Private GitHub PRs), follow [GITHUB_MODE.md](./GITHUB_MODE.md).
 
+Use the bundled starter dirty stream in `capstones/datasets/cap-02/cdc_stream_out_of_order.jsonl` (containing out-of-order `version` arrivals, corrupt JSON poison pills, late watermark events, and a skewed hot merchant key) as an initial fixture.
+
 ---
 
 ## 3. Technical Architecture & File Contract
@@ -84,9 +86,7 @@ To create a predictable, realistic collaboration boundary, initialize the shared
    - Resolve the `<<<<<<< HEAD` conflict in `src/schema.py` by **keeping BOTH** Ezra's `schema_version` / `source_lsn` contract AND your watermark metadata fields. Verify with `pytest -v`, finish `git rebase --continue`, push your branch, and merge via `PR_BOARD.md`.
 5. **Teammate PR with 2 Planted Bugs (`Phase 2` in `TEAMMATE_PROMPT.md`)**:
    - Ezra opens `feat/ezra-cdc-relay` adding a CDC batch relay helper and records it in `PR_BOARD.md`.
-   - **You MUST inspect Ezra's diff (`git fetch origin && git diff main...origin/feat/ezra-cdc-relay`) and catch BOTH planted bugs in `PR_BOARD.md`** before allowing merge:
-     - Bug 1: Unkeyed round-robin dispatch + missing monotonic version guard (allowing stale events to overwrite newer state).
-     - Bug 2: Broad `except Exception: pass` swallowing poison-pill parse errors instead of emitting to DLQ.
+   - **You MUST inspect Ezra's diff (`git fetch origin && git diff main...origin/feat/ezra-cdc-relay`) and catch BOTH production defects in `PR_BOARD.md`** before allowing merge (reviewing shard affinity, replay ordering/idempotency, and error/DLQ handling carefully).
    - Ezra commits fixes after your review; verify tests pass, merge `--no-ff` onto `main`, and tag `git tag -a v0.1.0 -m "cap-02 release" && BEELZEBUB_SIM_ADMIN=1 git push origin main --tags`.
 
 ---
@@ -94,9 +94,10 @@ To create a predictable, realistic collaboration boundary, initialize the shared
 ## 5. Verification & Submission
 
 1. Ensure clean working tree in `workspace-you/` and all tests pass (`pytest -v`).
-2. Run deterministic Git audit against `origin.git` (or your local clone for GitHub mode):
+2. Run deterministic Git audit against `origin.git` and Capstone verifier against `workspace-you/` (or your local clone for GitHub mode):
    ```bash
    python3 capstones/tools/git_audit.py ~/beelzebub-capstones/cap-02/origin.git --json --require-tag --max-direct-main 0 > GIT_AUDIT.json
+   python3 capstones/tools/verify_capstone.py --capstone cap-02 --repo ~/beelzebub-capstones/cap-02/workspace-you --json --out VERIFY_REPORT.json
    ```
 3. Run your AI Grader with [GRADER_PROMPT.md](./GRADER_PROMPT.md), [GRADING_RUBRIC.json](./GRADING_RUBRIC.json), `GIT_AUDIT.json`, and `PR_BOARD.md` to generate `GRADE_REPORT.json`.
 4. Paste `GRADE_REPORT.json` into **Beelzebub -> Capstone Hub -> Import GRADE_REPORT.json**.

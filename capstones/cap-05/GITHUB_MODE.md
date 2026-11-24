@@ -24,7 +24,7 @@ If you prefer executing Capstone 5 against real private GitHub infrastructure in
    git tag -a v1.0.0 -m "release(v1.0.0): initial serving stack"
    git push origin v1.0.0
    ```
-3. **PR #3 (`feat/canary-v2-broken`)** — Simulate the canary deployment defect: omit `readinessProbe`/`startupProbe` and set `limits.memory: 128Mi` on a feature branch (temporarily skipping or overriding the manifest unit check just as an unguarded canary change might), merge `--no-ff` onto `main`, and observe the simulated outage.
+3. **PR #3 (`feat/canary-v2-broken`)** — Simulate the canary deployment regression on a feature branch using the intentionally degraded rollout manifest (before your unit guardrails are hardened), merge `--no-ff` onto `main`, and observe the simulated outage.
 4. **PR #4 (`revert/canary-rollback`)** — Execute safe forward rollback via `git revert -m 1`:
    ```bash
    git switch -c revert/canary-rollback origin/main
@@ -33,10 +33,10 @@ If you prefer executing Capstone 5 against real private GitHub infrastructure in
    git push -u origin revert/canary-rollback
    ```
    Open PR #4 on GitHub, verify CI passes again, and merge `--no-ff` onto `main` (do **NOT** use Squash-and-Merge or Force Push, which collapses merge topology and breaks `-m 1` traceability).
-5. **PR #5 (`hotfix/canary-probes-memory`)** — Restore hardened probes + `1Gi` memory limit, strengthen `tests/test_k8s_manifests.py` to enforce `readinessProbe` + `memory_limit >= 256Mi`, add `POSTMORTEM.md`, merge `--no-ff`, and tag `v1.0.1`:
+5. **PR #5 (`hotfix/canary-remediation`)** — Remediate all diagnosed canary root causes, strengthen `tests/test_k8s_manifests.py` with automated regression guardrails, add `POSTMORTEM.md`, merge `--no-ff`, and tag `v1.0.1`:
    ```bash
    git checkout main && git pull origin main
-   git tag -a v1.0.1 -m "release(v1.0.1): hardened probes, 1Gi memory limit, postmortem"
+   git tag -a v1.0.1 -m "release(v1.0.1): remediate canary regression and add manifest guardrails"
    git push origin v1.0.1
    ```
 
@@ -48,7 +48,8 @@ Fetch all refs locally and run `git_audit.py` on your local clone:
 
 ```bash
 git fetch origin --tags
-python3 capstones/tools/git_audit.py . --json --require-tag --require-revert --max-direct-main 2 > GIT_AUDIT.json
+python3 /path/to/project-beelzebub-vc/capstones/tools/git_audit.py . --json --require-tag --require-revert --max-direct-main 2 > GIT_AUDIT.json
+python3 /path/to/project-beelzebub-vc/capstones/tools/verify_capstone.py --capstone cap-05 --repo . --json --out VERIFY_REPORT.json
 ```
 
 Pass `GIT_AUDIT.json` + [GRADER_PROMPT.md](./GRADER_PROMPT.md) (updating `"mode": "collab-github"`) to your AI Grader, then import `GRADE_REPORT.json` in **Beelzebub UI -> Capstone Hub**.

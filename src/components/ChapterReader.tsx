@@ -8,10 +8,38 @@ import {
   ChevronDownIcon,
   XMarkIcon,
 } from './UiIcons';
-import type { ActDefinition, ChapterDefinition } from '../curriculum/types';
+import type { ChapterDefinition, EmbeddedSimId } from '../curriculum/types';
+import { deterministicShuffleOptions } from '../engines/assessmentEngine';
 import { getQuizPassThreshold } from '../state/progressStore';
-import type { ProgressSnapshot, TrackId } from '../types/sandbox';
+import type { GcpBudgetMode, ProgressSnapshot, TrackId } from '../types/sandbox';
 import { VisualSpecRenderer } from './VisualDiagrams';
+
+export interface SandboxJumpTarget {
+  tab?: string;
+  drillId?: string;
+  simId?: EmbeddedSimId;
+}
+
+export interface ChapterNavSummary {
+  id: string;
+  number: string;
+  title: string;
+}
+
+export interface ChapterReaderActMeta {
+  id: string;
+  number: number;
+  title: string;
+  capstoneId: string;
+  chapters: readonly ChapterNavSummary[];
+}
+
+export interface ChapterReaderAllActMeta {
+  id: string;
+  number: number;
+  title: string;
+  chapters: readonly ChapterNavSummary[];
+}
 
 const TRACK_LABELS: Record<TrackId, string> = {
   de: 'Data Engineering Lab',
@@ -23,41 +51,103 @@ const TRACK_LABELS: Record<TrackId, string> = {
   refresh: 'Refresh Callback Deck',
 };
 
+const EXERCISE_PATH_TO_PACK: Record<string, string> = {
+  'exercises/python': 'python',
+  'exercises/sql-de': 'sql-de',
+  'exercises/sql-de/polars_duckdb': 'polars-duckdb',
+  'exercises/dsa': 'dsa',
+  'exercises/genai': 'genai',
+  'exercises/data-platform': 'data-platform',
+  'exercises/iac': 'iac',
+  'exercises/go': 'go',
+  'exercises/rust': 'rust',
+  'exercises/scala': 'scala',
+};
+
+function resolveExerciseKataPack(exercisePath: string): string | null {
+  const normalized = exercisePath.trim().replace(/\/+$/, '');
+  return EXERCISE_PATH_TO_PACK[normalized] ?? null;
+}
+
+function extractIncidentId(incidentPath: string): string {
+  const cleaned = incidentPath.trim().replace(/\/+$/, '');
+  const parts = cleaned.split('/');
+  return parts[parts.length - 1] || cleaned;
+}
+
 export function ChapterReader({
   act,
   chapter,
   allActs,
   progress,
+  frugalLabProfile = true,
+  gcpBudgetMode,
+  onBudgetModeChange,
   onSelectChapter,
   onOpenCapstone,
   onPassQuiz,
   onJumpToTrack,
   onCompleteActivity,
 }: {
-  act: ActDefinition;
+  act: ChapterReaderActMeta;
   chapter: ChapterDefinition;
-  allActs: ActDefinition[];
+  allActs: readonly ChapterReaderAllActMeta[];
   progress: ProgressSnapshot;
+  frugalLabProfile?: boolean;
+  gcpBudgetMode?: GcpBudgetMode;
+  onBudgetModeChange?: (mode: GcpBudgetMode) => void;
   onSelectChapter: (chapterId: string) => void;
   onOpenCapstone: (capstoneId: string) => void;
   onPassQuiz: (chapterId: string, score: number, total: number) => void;
-  onJumpToTrack: (track: TrackId) => void;
+  onJumpToTrack: (track: TrackId, target?: SandboxJumpTarget) => void;
   onCompleteActivity: (activityId: string) => void;
 }) {
   const [selectedAnswers, setSelectedAnswers] = useState<Record<string, string>>({});
   const [submitted, setSubmitted] = useState<boolean>(false);
+  const [attemptSeed, setAttemptSeed] = useState<number>(0);
   const [activeStep, setActiveStep] = useState<1 | 2 | 3 | 4>(1);
   const [showAllSections, setShowAllSections] = useState<boolean>(false);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const stepTabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const copyTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     setSelectedAnswers({});
     setSubmitted(false);
+    setAttemptSeed(0);
     setActiveStep(1);
+    setCopiedKey(null);
     if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
       window.scrollTo({ top: 0, behavior: 'auto' });
     }
   }, [chapter.id]);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null && typeof window !== 'undefined') {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleCopyCommand = async (key: string, command: string) => {
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(command);
+        setCopiedKey(key);
+        if (typeof window !== 'undefined') {
+          if (copyTimerRef.current !== null) {
+            window.clearTimeout(copyTimerRef.current);
+          }
+          copyTimerRef.current = window.setTimeout(() => {
+            setCopiedKey(null);
+          }, 2200);
+        }
+      }
+    } catch {
+      // Clipboard blocked in sandboxed context; command remains visible inline.
+    }
+  };
 
   const handleSelectStep = (step: 1 | 2 | 3 | 4) => {
     setActiveStep(step);
@@ -129,12 +219,18 @@ export function ChapterReader({
   const handleRetakeQuiz = () => {
     setSelectedAnswers({});
     setSubmitted(false);
+    setAttemptSeed((prev) => prev + 1);
   };
+
+  const relatedIncidents = chapter.relatedIncidentPaths ?? [];
+  const relatedDsaKatas = chapter.relatedDsaKatas ?? [];
 
   const hasBridge = Boolean(
     chapter.relatedLabTrack ||
       chapter.relatedDrillIds.length > 0 ||
-      chapter.relatedExercisePath,
+      chapter.relatedExercisePath ||
+      relatedIncidents.length > 0 ||
+      relatedDsaKatas.length > 0,
   );
   const hasCodeOrInternals =
     chapter.codeComparisons.length > 0 ||
@@ -150,7 +246,9 @@ export function ChapterReader({
             <h1 className="chapter-title">
               {chapter.number}: {chapter.title}
             </h1>
-            <p className="chapter-subtitle">{chapter.subtitle}</p>
+            <p className="chapter-subtitle">
+              <InlineText text={chapter.subtitle} />
+            </p>
             <div className="chapter-meta-line">
               <span>~{chapter.estimatedMinutes} min read</span>
               <span aria-hidden="true">&middot;</span>
@@ -208,7 +306,11 @@ export function ChapterReader({
 
       {/* Focused 4-Step Study Stepper (WAI-ARIA Tablist + Full Scroll Toggle) */}
       <div className="chapter-stepper-bar">
-        <div className="chapter-stepper-tabs" role="tablist" aria-label="Chapter Study Steps">
+        <div
+          className="chapter-stepper-tabs"
+          role={showAllSections ? 'group' : 'tablist'}
+          aria-label="Chapter Study Steps"
+        >
           {(
             [
               { id: 1, label: '1. Story & Concepts' },
@@ -226,12 +328,13 @@ export function ChapterReader({
                 }}
                 id={`chapter-step-tab-${tab.id}`}
                 type="button"
-                role="tab"
-                aria-selected={selected}
-                aria-controls={`chapter-step-panel-${tab.id}`}
+                role={showAllSections ? undefined : 'tab'}
+                aria-selected={showAllSections ? undefined : selected}
+                aria-controls={showAllSections ? undefined : `chapter-step-panel-${tab.id}`}
+                aria-pressed={showAllSections ? false : undefined}
                 tabIndex={!showAllSections && !selected ? -1 : 0}
                 className={`chapter-step-btn ${selected ? 'active' : ''}`}
-                onKeyDown={(e) => handleStepTabKeyDown(e, tab.id)}
+                onKeyDown={showAllSections ? undefined : (e) => handleStepTabKeyDown(e, tab.id)}
                 onClick={() => {
                   setShowAllSections(false);
                   handleSelectStep(tab.id);
@@ -326,6 +429,8 @@ export function ChapterReader({
                   completedActivities={progress.completedActivities}
                   onCompleteActivity={onCompleteActivity}
                   onJumpToTrack={onJumpToTrack}
+                  gcpBudgetMode={gcpBudgetMode}
+                  onBudgetModeChange={onBudgetModeChange}
                 />
               ))}
             </section>
@@ -356,7 +461,9 @@ export function ChapterReader({
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"
-                    onClick={() => onJumpToTrack('chaos')}
+                    onClick={() =>
+                      onJumpToTrack('chaos', { drillId: chapter.relatedDrillIds[0] })
+                    }
                   >
                     <span>Practice Chaos Drills</span>
                     <ArrowRightIcon />
@@ -370,7 +477,14 @@ export function ChapterReader({
                   {chapter.relatedDrillIds.map((drillId) => {
                     const solved = progress.solvedDrills[drillId] !== undefined;
                     return (
-                      <span key={drillId} className={`badge mono ${solved ? 'badge-ok' : ''}`}>
+                      <button
+                        key={drillId}
+                        type="button"
+                        className={`badge mono ${solved ? 'badge-ok' : ''}`}
+                        style={{ cursor: 'pointer' }}
+                        aria-label={`Open chaos drill ${drillId}`}
+                        onClick={() => onJumpToTrack('chaos', { drillId })}
+                      >
                         <span>{drillId}</span>
                         {solved && (
                           <>
@@ -378,16 +492,95 @@ export function ChapterReader({
                             <span>Solved</span>
                           </>
                         )}
-                      </span>
+                      </button>
                     );
                   })}
                 </div>
               )}
 
-              {chapter.relatedExercisePath && (
-                <div className="row-wrap">
-                  <span className="field-label">Local Toolchain Kata:</span>
-                  <code className="inline-path-code">{chapter.relatedExercisePath}</code>
+              {chapter.relatedExercisePath && (() => {
+                const kataPack = resolveExerciseKataPack(chapter.relatedExercisePath);
+                const exerciseCmd = kataPack
+                  ? `exercises/python/.venv/bin/python exercises/kata.py reset ${kataPack} && exercises/python/.venv/bin/python exercises/kata.py test ${kataPack} --target practice`
+                  : null;
+                const copyKey = kataPack ? `exercise:${kataPack}` : '';
+                return (
+                  <div className="stack" style={{ gap: 8 }}>
+                    <div className="row-wrap">
+                      <span className="field-label">Local Toolchain Kata:</span>
+                      <code className="inline-path-code">{chapter.relatedExercisePath}</code>
+                    </div>
+                    {exerciseCmd && (
+                      <div className="cmd-copy-row">
+                        <pre className="code-block">{exerciseCmd}</pre>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => handleCopyCommand(copyKey, exerciseCmd)}
+                        >
+                          {copiedKey === copyKey ? 'Copied' : 'Copy Kata Cmd'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
+              {relatedIncidents.length > 0 && (
+                <div className="stack" style={{ gap: 8 }}>
+                  <span className="field-label">Broken-Repo Incident Labs:</span>
+                  {relatedIncidents.map((incidentPath) => {
+                    const incId = extractIncidentId(incidentPath);
+                    const initCmd = `exercises/python/.venv/bin/python incidents/arena.py init ${incId}`;
+                    const copyKey = `inc:${incId}`;
+                    return (
+                      <div key={incidentPath} className="cmd-copy-row">
+                        <div className="stack" style={{ gap: 4, flex: '1 1 auto' }}>
+                          <div className="row-wrap">
+                            <code className="inline-path-code">{incidentPath}</code>
+                          </div>
+                          <pre className="code-block">{initCmd}</pre>
+                        </div>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => handleCopyCommand(copyKey, initCmd)}
+                        >
+                          {copiedKey === copyKey ? 'Copied' : 'Copy Init'}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {relatedDsaKatas.length > 0 && (
+                <div className="stack" style={{ gap: 8 }}>
+                  <div className="row-wrap">
+                    <span className="field-label">Timed DE &amp; Systems DSA Katas:</span>
+                    <code className="inline-path-code">exercises/dsa/</code>
+                    {relatedDsaKatas.map((kataName) => (
+                      <span key={kataName} className="badge mono badge-accent">
+                        {kataName}
+                      </span>
+                    ))}
+                  </div>
+                  {relatedDsaKatas.map((kataName) => {
+                    const kataCmd = `exercises/python/.venv/bin/python exercises/kata.py timed-dsa --kata ${kataName}`;
+                    const copyKey = `dsa:${kataName}`;
+                    return (
+                      <div key={kataName} className="cmd-copy-row">
+                        <pre className="code-block">{kataCmd}</pre>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => handleCopyCommand(copyKey, kataCmd)}
+                        >
+                          {copiedKey === copyKey ? 'Copied' : 'Copy Kata'}
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </section>
@@ -491,10 +684,56 @@ export function ChapterReader({
               <p style={{ margin: 0, color: 'var(--text-primary)' }}>
                 <strong>Architecture Pattern:</strong> <InlineText text={chapter.gcpNotes.pattern} />
               </p>
-              <div className="callout callout-warn">
-                <strong>$300 Credit Guardrail:</strong>{' '}
-                <InlineText text={chapter.gcpNotes.creditGuardrail} />
-              </div>
+              {chapter.gcpNotes.cloudCrosswalk && (
+                <div
+                  className="cloud-crosswalk-grid"
+                  role="region"
+                  aria-label="Multi-Cloud Crosswalk"
+                >
+                  <div className="cloud-crosswalk-item">
+                    <strong>AWS</strong>
+                    <span>
+                      <InlineText text={chapter.gcpNotes.cloudCrosswalk.aws} />
+                    </span>
+                  </div>
+                  <div className="cloud-crosswalk-item">
+                    <strong>Azure</strong>
+                    <span>
+                      <InlineText text={chapter.gcpNotes.cloudCrosswalk.azure} />
+                    </span>
+                  </div>
+                  {chapter.gcpNotes.cloudCrosswalk.altDataStack && (
+                    <div className="cloud-crosswalk-item">
+                      <strong>Data Stack</strong>
+                      <span>
+                        <InlineText text={chapter.gcpNotes.cloudCrosswalk.altDataStack} />
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
+              {frugalLabProfile ? (
+                <div className="callout callout-warn">
+                  <strong>$10/mo GDP / $300 Trial Guardrail:</strong>{' '}
+                  <InlineText text={chapter.gcpNotes.creditGuardrail} />
+                </div>
+              ) : (
+                <details className="internals-drawer">
+                  <summary className="internals-summary">
+                    <span>Frugal Lab Profile Note ($10/mo GDP / $300 Trial Guardrail)</span>
+                    <span className="badge">
+                      <span>Budget Note</span>
+                      <ChevronDownIcon size={12} />
+                    </span>
+                  </summary>
+                  <div className="internals-body" style={{ paddingTop: 10 }}>
+                    <div className="callout callout-warn">
+                      <strong>$10/mo GDP / $300 Trial Guardrail:</strong>{' '}
+                      <InlineText text={chapter.gcpNotes.creditGuardrail} />
+                    </div>
+                  </div>
+                </details>
+              )}
             </section>
           )}
         </div>
@@ -571,76 +810,93 @@ export function ChapterReader({
               </div>
             ) : (
               <div className="stack">
-                {chapter.quiz.map((q, qIdx) => {
-                  const selectedId = selectedAnswers[q.id];
-                  const isCorrect = selectedId === q.correctOptionId;
-                  return (
-                    <div key={q.id} className="quiz-question-card">
-                      <div className="row-wrap">
-                        <strong>
-                          Q{qIdx + 1}. <InlineText text={q.question} />
-                        </strong>
-                        {submitted && (
-                          <span className={`badge ${isCorrect ? 'badge-ok' : 'badge-err'}`}>
-                            {isCorrect ? (
-                              <>
-                                <CheckIcon size={12} />
-                                <span>Correct</span>
-                              </>
-                            ) : (
-                              <>
-                                <XMarkIcon size={12} />
-                                <span>Incorrect</span>
-                              </>
-                            )}
-                          </span>
-                        )}
-                      </div>
-
-                      {q.codeSnippet && <pre className="code-block">{q.codeSnippet}</pre>}
-
-                      <div className="quiz-options">
-                        {q.options.map((opt) => {
-                          const isChosen = selectedId === opt.id;
-                          const isRightOption = opt.id === q.correctOptionId;
-                          let optionClass = 'quiz-option-btn';
-                          if (!submitted && isChosen) {
-                            optionClass += ' selected';
-                          } else if (submitted && isRightOption) {
-                            optionClass += ' correct';
-                          } else if (submitted && isChosen && !isRightOption) {
-                            optionClass += ' wrong';
-                          }
-
-                          return (
-                            <div key={opt.id} className="stack" style={{ gap: 4 }}>
-                              <button
-                                type="button"
-                                className={optionClass}
-                                aria-pressed={isChosen}
-                                disabled={submitted}
-                                onClick={() =>
-                                  setSelectedAnswers((prev) => ({ ...prev, [q.id]: opt.id }))
-                                }
-                              >
-                                <span className="quiz-option-key">{opt.id.toUpperCase()}</span>
-                                <span>
-                                  <InlineText text={opt.label} />
-                                </span>
-                              </button>
-                              {submitted && (isChosen || isRightOption) && (
-                                <div className="quiz-explanation">
-                                  <strong>{isRightOption ? 'Correct Answer:' : 'Your Choice:'}</strong>{' '}
-                                  <InlineText text={opt.explanation} />
-                                </div>
+                {(() => {
+                  const revealAnswerKey = currentPassed || isCompleted;
+                  return chapter.quiz.map((q, qIdx) => {
+                    const selectedId = selectedAnswers[q.id];
+                    const isCorrect = selectedId === q.correctOptionId;
+                    const shuffledOptions = deterministicShuffleOptions(
+                      `${chapter.id}:${q.id}:${attemptSeed}`,
+                      q.options,
+                    );
+                    return (
+                      <div key={q.id} className="quiz-question-card">
+                        <div className="row-wrap">
+                          <strong>
+                            Q{qIdx + 1}. <InlineText text={q.question} />
+                          </strong>
+                          {submitted && (
+                            <span className={`badge ${isCorrect ? 'badge-ok' : 'badge-err'}`}>
+                              {isCorrect ? (
+                                <>
+                                  <CheckIcon size={12} />
+                                  <span>Correct</span>
+                                </>
+                              ) : (
+                                <>
+                                  <XMarkIcon size={12} />
+                                  <span>Incorrect</span>
+                                </>
                               )}
-                            </div>
-                          );
-                        })}
+                            </span>
+                          )}
+                        </div>
+
+                        {q.codeSnippet && <pre className="code-block">{q.codeSnippet}</pre>}
+
+                        <div className="quiz-options">
+                          {shuffledOptions.map((opt, optIdx) => {
+                            const displayLetter = String.fromCharCode(65 + optIdx);
+                            const isChosen = selectedId === opt.id;
+                            const isRightOption = opt.id === q.correctOptionId;
+                            let optionClass = 'quiz-option-btn';
+                            if (!submitted && isChosen) {
+                              optionClass += ' selected';
+                            } else if (submitted && revealAnswerKey && isRightOption) {
+                              optionClass += ' correct';
+                            } else if (submitted && !revealAnswerKey && isChosen && isRightOption) {
+                              optionClass += ' correct';
+                            } else if (submitted && isChosen && !isRightOption) {
+                              optionClass += ' wrong';
+                            }
+
+                            const showExplanation =
+                              submitted && (revealAnswerKey ? isChosen || isRightOption : isChosen);
+
+                            return (
+                              <div key={opt.id} className="stack" style={{ gap: 4 }}>
+                                <button
+                                  type="button"
+                                  className={optionClass}
+                                  aria-pressed={isChosen}
+                                  disabled={submitted}
+                                  onClick={() =>
+                                    setSelectedAnswers((prev) => ({ ...prev, [q.id]: opt.id }))
+                                  }
+                                >
+                                  <span className="quiz-option-key">{displayLetter}</span>
+                                  <span>
+                                    <InlineText text={opt.label} />
+                                  </span>
+                                </button>
+                                {showExplanation && (
+                                  <div className="quiz-explanation">
+                                    <strong>
+                                      {isRightOption && (revealAnswerKey || isChosen)
+                                        ? 'Correct Answer:'
+                                        : 'Your Choice:'}
+                                    </strong>{' '}
+                                    <InlineText text={opt.explanation} />
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
                       </div>
-                    </div>
-                  );
-                })}
+                    );
+                  });
+                })()}
 
                 <div className="stack" aria-live="polite">
                   <div className="row-wrap">
@@ -669,6 +925,12 @@ export function ChapterReader({
                       </>
                     )}
                   </div>
+
+                  {submitted && !currentPassed && !isCompleted && (
+                    <div className="callout callout-warn">
+                      Options reshuffle on retake &mdash; review your missed questions and try again.
+                    </div>
+                  )}
 
                   {(currentPassed || isCompleted) && chapter.unlocksFlashcardIds.length > 0 && (
                     <div className="unlock-banner">

@@ -1,0 +1,6 @@
+{"event_id": "c7-evt-001", "tenant_id": "t-my-01", "user_id": "u-001", "version": 1, "currency": "MYR", "amount_cents": 4500, "event_ts": "2026-11-20T10:00:00Z", "ticket_note": "Customer ahmad.ali@example.com MyKad 900101-14-5678 asks about FPX-504"}
+{"event_id": "c7-evt-001", "tenant_id": "t-my-01", "user_id": "u-001", "version": 2, "currency": "MYR", "amount_cents": 4500, "event_ts": "2026-11-20T10:01:00Z", "ticket_note": "Duplicate version upgrade check for t-my-01"}
+{"event_id": "c7-evt-001", "tenant_id": "t-my-01", "user_id": "u-001", "version": 1, "currency": "MYR", "amount_cents": 1000, "event_ts": "2026-11-20T10:02:00Z", "ticket_note": "Stale replay must not downgrade v2"}
+{"event_id": "c7-evt-002", "tenant_id": "t-sg-02", "user_id": "u-002", "version": 1, "currency": "SGD", "amount_cents": 12800, "event_ts": "2026-11-20T10:05:00Z", "ticket_note": "Card 4532 0151 1283 0366 hit CARD-3DS-412 timeout"}
+{"event_id": "c7-evt-bad", "tenant_id": "t-my-01", "user_id": "u-003", "version": 1, "currency": "MYR", "amount_cents": -900, "event_ts": "2026-11-20T10:06:00Z", "ticket_note": "Invalid negative amount should quarantine"}
+{"event_id": "c7-evt-003", "tenant_id": "t-my-02", "user_id": "u_cold", "version": 1, "currency": "MYR", "amount_cents": 2200, "event_ts": "2026-11-20T10:10:00Z", "ticket_note": "Cold-start user query duit tak masuk status sangkut"}

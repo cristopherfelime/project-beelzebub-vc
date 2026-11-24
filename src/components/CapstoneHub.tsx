@@ -1,9 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangleIcon, ArrowLeftIcon, CheckIcon } from './UiIcons';
 import { InlineText } from './InlineText';
-import type { ActDefinition, CapstoneDefinition } from '../curriculum/types';
-import { validateCapstoneGradeJson } from '../state/progressStore';
-import type { CapstoneGradeRecord, ProgressSnapshot } from '../types/sandbox';
+import type { CapstoneDefinition } from '../curriculum/types';
+import { validateCapstoneGradeJson, validateCloudAuditJson } from '../state/progressStore';
+import type {
+  CapstoneGradeRecord,
+  CloudLabAuditRecord,
+  ProgressSnapshot,
+} from '../types/sandbox';
+
+export interface CapstoneActMeta {
+  id: string;
+  number: number;
+  title: string;
+}
 
 function formatModeBadge(mode: CapstoneDefinition['mode']): string {
   switch (mode) {
@@ -16,6 +26,25 @@ function formatModeBadge(mode: CapstoneDefinition['mode']): string {
   }
 }
 
+function buildGitAuditCommand(capstone: CapstoneDefinition): string {
+  const repoTarget =
+    capstone.mode !== 'solo'
+      ? `~/beelzebub-capstones/${capstone.id}/origin.git`
+      : capstone.id === 'cap-00'
+        ? '/tmp/beelzebub-cap-00'
+        : `~/beelzebub-capstones/${capstone.id}`;
+  const requireRevert =
+    capstone.id === 'cap-05' || capstone.id === 'cap-07' ? ' --require-revert' : '';
+  const maxDirectMain = capstone.id === 'cap-04' || capstone.id === 'cap-05' ? 2 : 0;
+  const minConvRate =
+    capstone.id === 'cap-04' || capstone.id === 'cap-06'
+      ? ' --min-conventional-rate 0.90'
+      : capstone.id === 'cap-03'
+        ? ' --min-conventional-rate 0.85'
+        : '';
+  return `python3 capstones/tools/git_audit.py ${repoTarget} --json --require-tag${requireRevert}${minConvRate} --max-direct-main ${maxDirectMain} > GIT_AUDIT.json`;
+}
+
 export function CapstoneHub({
   capstones,
   acts,
@@ -23,13 +52,15 @@ export function CapstoneHub({
   initialCapstoneId,
   onBackToRoadmap,
   onImportGrade,
+  onImportCloudAudit,
 }: {
-  capstones: CapstoneDefinition[];
-  acts: ActDefinition[];
+  capstones: readonly CapstoneDefinition[];
+  acts: readonly CapstoneActMeta[];
   progress: ProgressSnapshot;
   initialCapstoneId?: string | null;
   onBackToRoadmap: () => void;
   onImportGrade: (grade: CapstoneGradeRecord) => void;
+  onImportCloudAudit?: (audit: CloudLabAuditRecord) => void;
 }) {
   const [selectedId, setSelectedId] = useState<string>(() => {
     if (initialCapstoneId && capstones.some((c) => c.id === initialCapstoneId)) {
@@ -37,13 +68,19 @@ export function CapstoneHub({
     }
     return capstones[0]?.id ?? '';
   });
-  const [collabMode, setCollabMode] = useState<'local' | 'github'>('local');
+  const [collabMode, setCollabMode] = useState<'local' | 'github' | 'cloud'>('local');
   const [copyToast, setCopyToast] = useState<{ kind: 'ok' | 'warn'; text: string } | null>(null);
   const [gradeJsonInput, setGradeJsonInput] = useState<string>('');
   const [gradeFeedback, setGradeFeedback] = useState<{
     kind: 'ok' | 'err' | 'warn';
     text: string;
   } | null>(null);
+  const [cloudAuditInput, setCloudAuditInput] = useState<string>('');
+  const [cloudAuditFeedback, setCloudAuditFeedback] = useState<{
+    kind: 'ok' | 'err' | 'warn';
+    text: string;
+  } | null>(null);
+  const [localCloudAudits, setLocalCloudAudits] = useState<Record<string, CloudLabAuditRecord>>({});
 
   const toastTimerRef = useRef<number | null>(null);
 
@@ -51,6 +88,7 @@ export function CapstoneHub({
     if (initialCapstoneId && capstones.some((c) => c.id === initialCapstoneId)) {
       setSelectedId(initialCapstoneId);
       setGradeFeedback(null);
+      setCloudAuditFeedback(null);
     }
   }, [initialCapstoneId, capstones]);
 
@@ -67,12 +105,25 @@ export function CapstoneHub({
     [capstones, selectedId],
   );
 
+  useEffect(() => {
+    if (collabMode === 'cloud' && !activeCapstone?.cloudLabMode) {
+      setCollabMode('local');
+    }
+  }, [collabMode, activeCapstone]);
+
   const activeAct = useMemo(
     () => (activeCapstone ? acts.find((a) => a.id === activeCapstone.actId) : undefined),
     [acts, activeCapstone],
   );
 
   const activeGrade = activeCapstone ? progress.capstoneGrades[activeCapstone.id] : undefined;
+  const activeCloudLab = activeCapstone?.cloudLabMode;
+  const activeCloudAudit = activeCloudLab
+    ? progress.cloudLabAudits?.[activeCloudLab.labId] ?? localCloudAudits[activeCloudLab.labId]
+    : undefined;
+
+  const effectiveCollabMode: 'local' | 'github' | 'cloud' =
+    collabMode === 'cloud' && !activeCloudLab ? 'local' : collabMode;
 
   const triggerToast = (kind: 'ok' | 'warn', message: string) => {
     setCopyToast({ kind, text: message });
@@ -101,23 +152,56 @@ export function CapstoneHub({
 
   const handleImportGradeJson = () => {
     try {
-      const grade = validateCapstoneGradeJson(gradeJsonInput);
+      const cleaned = gradeJsonInput
+        .trim()
+        .replace(/^```(?:json)?\s*\r?\n?([\s\S]*?)\r?\n?```$/i, '$1')
+        .trim();
+
+      let targetCapstone = activeCapstone;
+      try {
+        const parsedPreview = JSON.parse(cleaned) as unknown;
+        if (
+          typeof parsedPreview === 'object' &&
+          parsedPreview !== null &&
+          !Array.isArray(parsedPreview) &&
+          typeof (parsedPreview as { capstoneId?: unknown }).capstoneId === 'string'
+        ) {
+          const parsedId = (parsedPreview as { capstoneId: string }).capstoneId.trim();
+          if (parsedId.length > 0) {
+            const matched = capstones.find((c) => c.id === parsedId);
+            if (!matched) {
+              throw new Error(
+                `Unknown capstoneId "${parsedId}". Expected one of: ${capstones.map((c) => c.id).join(', ')}.`,
+              );
+            }
+            targetCapstone = matched;
+          }
+        }
+      } catch (err) {
+        if (err instanceof Error && err.message.startsWith('Unknown capstoneId')) {
+          throw err;
+        }
+        // Let validateCapstoneGradeJson emit canonical parse/schema errors below.
+      }
+
+      const grade = validateCapstoneGradeJson(
+        gradeJsonInput,
+        targetCapstone
+          ? {
+              id: targetCapstone.id,
+              rubric: targetCapstone.rubric,
+              passingScore: targetCapstone.passingScore ?? 80,
+            }
+          : undefined,
+      );
       onImportGrade(grade);
       setGradeJsonInput('');
 
-      if (activeCapstone && grade.capstoneId !== activeCapstone.id) {
-        const matched = capstones.find((c) => c.id === grade.capstoneId);
-        if (matched) {
-          setSelectedId(matched.id);
-          setGradeFeedback({
-            kind: 'ok',
-            text: `Saved grade for ${matched.title} (${grade.totalScore}/${grade.maxScore}). Switched view to ${matched.id}.`,
-          });
-          return;
-        }
+      if (activeCapstone && grade.capstoneId !== activeCapstone.id && targetCapstone) {
+        setSelectedId(targetCapstone.id);
         setGradeFeedback({
-          kind: 'warn',
-          text: `Saved grade for "${grade.capstoneId}" (${grade.totalScore}/${grade.maxScore}), which differs from active capstone "${activeCapstone.id}".`,
+          kind: 'ok',
+          text: `Saved grade for ${targetCapstone.title} (${grade.totalScore}/${grade.maxScore}). Switched view to ${targetCapstone.id}.`,
         });
         return;
       }
@@ -130,6 +214,38 @@ export function CapstoneHub({
       setGradeFeedback({
         kind: 'err',
         text: err instanceof Error ? err.message : 'Failed to validate GRADE_REPORT.json payload.',
+      });
+    }
+  };
+
+  const handleImportCloudAuditJson = () => {
+    if (!activeCloudLab) {
+      return;
+    }
+    try {
+      const audit = validateCloudAuditJson(cloudAuditInput, activeCloudLab.labId);
+      setLocalCloudAudits((prev) => ({
+        ...prev,
+        [audit.labId]: audit,
+      }));
+      onImportCloudAudit?.(audit);
+      setCloudAuditInput('');
+
+      if (audit.zeroBillableIdle && audit.violationsCount === 0) {
+        setCloudAuditFeedback({
+          kind: 'ok',
+          text: `Verified Zero Billable Idle for ${audit.labId} (project ${audit.projectId}, digest ${audit.auditDigest.slice(0, 12)}).`,
+        });
+      } else {
+        setCloudAuditFeedback({
+          kind: 'warn',
+          text: `Audit imported with ${audit.violationsCount} billing/idle violation(s) on ${audit.projectId}. Run teardownCmd and re-audit.`,
+        });
+      }
+    } catch (err) {
+      setCloudAuditFeedback({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'Failed to validate CLOUD_AUDIT.json payload.',
       });
     }
   };
@@ -155,7 +271,10 @@ export function CapstoneHub({
     (activeCapstone.mode === 'solo'
       ? `mkdir -p /tmp/beelzebub-${activeCapstone.id} && git -C /tmp/beelzebub-${activeCapstone.id} init -b main`
       : `python3 capstones/tools/setup_team_sim.py --capstone ${activeCapstone.id} --out /tmp/beelzebub-${activeCapstone.id} --teammates ${activeCapstone.mode === 'collab-2' ? 2 : 1}`);
-  const gitAuditCmd = `python3 capstones/tools/git_audit.py /tmp/beelzebub-${activeCapstone.id} --json --require-tag --max-direct-main 0 > GIT_AUDIT.json`;
+  const gitAuditCmd = buildGitAuditCommand(activeCapstone);
+  const verifierCmd =
+    activeCapstone.verifierCmd ??
+    `python3 capstones/tools/verify_capstone.py --capstone ${activeCapstone.id} --repo /tmp/beelzebub-${activeCapstone.id} --json > VERIFY_REPORT.json`;
 
   return (
     <div className="stack">
@@ -187,47 +306,58 @@ export function CapstoneHub({
       <div className="capstone-hub-grid">
         {/* Left Capstone Selector Rail */}
         <aside className="capstone-rail" aria-label="Capstone Missions">
-          {capstones.map((cap) => {
-            const act = acts.find((a) => a.id === cap.actId);
-            const grade = progress.capstoneGrades[cap.id];
-            const isSelected = cap.id === activeCapstone.id;
+          <div
+            role="group"
+            aria-label="Select Capstone Mission"
+            style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
+          >
+            {capstones.map((cap) => {
+              const act = acts.find((a) => a.id === cap.actId);
+              const grade = progress.capstoneGrades[cap.id];
+              const isSelected = cap.id === activeCapstone.id;
 
-            return (
-              <button
-                key={cap.id}
-                type="button"
-                className={`capstone-rail-btn ${isSelected ? 'active' : ''}`}
-                onClick={() => {
-                  setSelectedId(cap.id);
-                  setGradeFeedback(null);
-                }}
-              >
-                <div className="row-wrap">
-                  <span className="nav-meta-tag">Act {act?.number ?? '?'}</span>
-                  <span className="badge badge-accent">{formatModeBadge(cap.mode)}</span>
-                  {grade ? (
-                    <span className={`badge ${grade.passed ? 'badge-ok' : 'badge-warn'}`}>
-                      {grade.passed ? (
-                        <>
-                          <CheckIcon size={12} />
-                          <span>Pass</span>
-                        </>
-                      ) : (
-                        'Revise'
-                      )}{' '}
-                      {grade.totalScore}/{grade.maxScore}
-                    </span>
-                  ) : (
-                    <span className="badge">Pending</span>
-                  )}
-                </div>
-                <strong style={{ fontSize: 13.5, lineHeight: 1.35 }}>{cap.title}</strong>
-                <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-                  {cap.difficulty.toUpperCase()} &middot; {cap.estimatedHours}
-                </span>
-              </button>
-            );
-          })}
+              return (
+                <button
+                  key={cap.id}
+                  type="button"
+                  aria-pressed={isSelected}
+                  className={`capstone-rail-btn ${isSelected ? 'active' : ''}`}
+                  onClick={() => {
+                    setSelectedId(cap.id);
+                    setGradeFeedback(null);
+                    setCloudAuditFeedback(null);
+                    if (!cap.cloudLabMode && collabMode === 'cloud') {
+                      setCollabMode('local');
+                    }
+                  }}
+                >
+                  <div className="row-wrap">
+                    <span className="nav-meta-tag">Act {act?.number ?? '?'}</span>
+                    <span className="badge badge-accent">{formatModeBadge(cap.mode)}</span>
+                    {grade ? (
+                      <span className={`badge ${grade.passed ? 'badge-ok' : 'badge-warn'}`}>
+                        {grade.passed ? (
+                          <>
+                            <CheckIcon size={12} />
+                            <span>Pass</span>
+                          </>
+                        ) : (
+                          'Revise'
+                        )}{' '}
+                        {grade.totalScore}/{grade.maxScore}
+                      </span>
+                    ) : (
+                      <span className="badge">Pending</span>
+                    )}
+                  </div>
+                  <strong style={{ fontSize: 13.5, lineHeight: 1.35 }}>{cap.title}</strong>
+                  <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                    {cap.difficulty.toUpperCase()} &middot; {cap.estimatedHours}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </aside>
 
         {/* Right Mission Detail Panel */}
@@ -256,6 +386,11 @@ export function CapstoneHub({
               <span className="field-label">Spec Path:</span>
               <code className="inline-path-code">{activeCapstone.specPath}</code>
             </div>
+            <p className="panel-subtitle" style={{ marginTop: 0 }}>
+              Local fixture datasets and incident artifacts live in{' '}
+              <code className="inline-code">capstones/datasets/</code> and{' '}
+              <code className="inline-code">incidents/</code>.
+            </p>
 
             {activeCapstone.asmodeusScaffoldCmd && (
               <div className="field">
@@ -325,7 +460,9 @@ export function CapstoneHub({
                   {activeCapstone.rubric.map((row) => (
                     <tr key={row.id}>
                       <td>
-                        <strong>{row.label}</strong>
+                        <strong>
+                          <InlineText text={row.label} />
+                        </strong>
                         <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                           {row.id}
                         </div>
@@ -347,33 +484,56 @@ export function CapstoneHub({
               <div>
                 <h3 className="panel-title">Collaboration &amp; Grading Workflow</h3>
                 <p className="panel-subtitle">
-                  Run 100% offline with a local bare-remote simulator, or pair with private GitHub PRs.
+                  Base 100-pt grading stays 100% offline via bare-remote simulation; pair with
+                  private GitHub PRs or opt into bounded $10/mo live GCP deployment.
                 </p>
               </div>
               <div className="mode-switch" role="tablist" aria-label="Collaboration Mode">
                 <button
+                  id="capstone-mode-tab-local"
                   type="button"
                   role="tab"
-                  aria-selected={collabMode === 'local'}
-                  className={`mode-btn ${collabMode === 'local' ? 'active' : ''}`}
+                  aria-selected={effectiveCollabMode === 'local'}
+                  aria-controls="capstone-mode-panel-local"
+                  className={`mode-btn ${effectiveCollabMode === 'local' ? 'active' : ''}`}
                   onClick={() => setCollabMode('local')}
                 >
                   Mode A: Offline Bare-Remote Sim
                 </button>
                 <button
+                  id="capstone-mode-tab-github"
                   type="button"
                   role="tab"
-                  aria-selected={collabMode === 'github'}
-                  className={`mode-btn ${collabMode === 'github' ? 'active' : ''}`}
+                  aria-selected={effectiveCollabMode === 'github'}
+                  aria-controls="capstone-mode-panel-github"
+                  className={`mode-btn ${effectiveCollabMode === 'github' ? 'active' : ''}`}
                   onClick={() => setCollabMode('github')}
                 >
                   Mode B: Private GitHub PRs
                 </button>
+                {activeCloudLab && (
+                  <button
+                    id="capstone-mode-tab-cloud"
+                    type="button"
+                    role="tab"
+                    aria-selected={effectiveCollabMode === 'cloud'}
+                    aria-controls="capstone-mode-panel-cloud"
+                    className={`mode-btn ${effectiveCollabMode === 'cloud' ? 'active' : ''}`}
+                    onClick={() => setCollabMode('cloud')}
+                  >
+                    Mode C: Live GCP ($10/mo Optional)
+                  </button>
+                )}
               </div>
             </div>
 
-            {collabMode === 'local' ? (
-              <div className="stack">
+            {effectiveCollabMode === 'local' ? (
+              <div
+                id="capstone-mode-panel-local"
+                role="tabpanel"
+                aria-labelledby="capstone-mode-tab-local"
+                className="stack"
+              >
                 <div className="field">
                   <span className="field-label">1. Initialize Local Bare Remote &amp; Worktrees</span>
                   <div className="cmd-copy-row">
@@ -400,14 +560,190 @@ export function CapstoneHub({
                     </button>
                   </div>
                 </div>
+                <div className="field">
+                  <span className="field-label">3. Run Deterministic Capstone Verifier</span>
+                  <div className="cmd-copy-row">
+                    <pre className="code-block">{verifierCmd}</pre>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => handleCopyText(verifierCmd, 'verifier command')}
+                    >
+                      Copy Verifier
+                    </button>
+                  </div>
+                </div>
               </div>
-            ) : (
-              <ol className="lesson-bullets" style={{ paddingLeft: 22 }}>
-                {activeCapstone.githubModeSteps.map((step, idx) => (
-                  <li key={idx}>{step}</li>
-                ))}
-              </ol>
-            )}
+            ) : effectiveCollabMode === 'github' ? (
+              <div
+                id="capstone-mode-panel-github"
+                role="tabpanel"
+                aria-labelledby="capstone-mode-tab-github"
+              >
+                <ol className="lesson-bullets" style={{ paddingLeft: 22 }}>
+                  {activeCapstone.githubModeSteps.map((step, idx) => (
+                    <li key={idx}>
+                      <InlineText text={step} />
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            ) : activeCloudLab ? (
+              <div
+                id="capstone-mode-panel-cloud"
+                role="tabpanel"
+                aria-labelledby="capstone-mode-tab-cloud"
+                className="stack"
+              >
+                <div className="callout">
+                  <strong>Optional Live GCP Track:</strong> Base 100-pt capstone grading stays 100%
+                  offline in Mode A. Run Mode C only when verifying live cloud deployment inside{' '}
+                  <code>$10/mo GDP</code> or <code>$300 Trial</code> $0-idle limits.
+                </div>
+
+                <div className="stack" style={{ gap: 6 }}>
+                  <div className="row-wrap">
+                    <strong style={{ fontSize: 14.5 }}>{activeCloudLab.title}</strong>
+                    <span className="badge badge-accent">{activeCloudLab.estMonthlyUsd}</span>
+                    <span className="badge mono">{activeCloudLab.labId}</span>
+                  </div>
+                  <div className="row-wrap">
+                    <span className="field-label">Terraform / Lab Path:</span>
+                    <code className="inline-path-code">{activeCloudLab.labPath}</code>
+                  </div>
+                </div>
+
+                {activeCloudLab.guardrails.length > 0 && (
+                  <div className="callout callout-warn">
+                    <strong>Cost &amp; IAM Guardrails:</strong>
+                    <ul className="lesson-bullets" style={{ marginTop: 6 }}>
+                      {activeCloudLab.guardrails.map((rule, idx) => (
+                        <li key={idx}>
+                          <InlineText text={rule} />
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                <div className="field">
+                  <span className="field-label">1. Deploy Bounded Cloud Lab</span>
+                  <div className="cmd-copy-row">
+                    <pre className="code-block">{activeCloudLab.deployCmd}</pre>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => handleCopyText(activeCloudLab.deployCmd, 'deploy command')}
+                    >
+                      Copy Deploy
+                    </button>
+                  </div>
+                </div>
+
+                <div className="field">
+                  <span className="field-label">2. Generate Signed CLOUD_AUDIT.json</span>
+                  <div className="cmd-copy-row">
+                    <pre className="code-block">{activeCloudLab.auditCmd}</pre>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => handleCopyText(activeCloudLab.auditCmd, 'cloud audit command')}
+                    >
+                      Copy Audit
+                    </button>
+                  </div>
+                </div>
+
+                <div className="field">
+                  <span className="field-label">3. Teardown to $0 Billable Idle</span>
+                  <div className="cmd-copy-row">
+                    <pre className="code-block">{activeCloudLab.teardownCmd}</pre>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => handleCopyText(activeCloudLab.teardownCmd, 'teardown command')}
+                    >
+                      Copy Teardown
+                    </button>
+                  </div>
+                </div>
+
+                {activeCloudAudit && (
+                  <div
+                    className={`callout ${
+                      activeCloudAudit.zeroBillableIdle && activeCloudAudit.violationsCount === 0
+                        ? 'callout-ok'
+                        : 'callout-err'
+                    }`}
+                  >
+                    <div className="row-wrap">
+                      {activeCloudAudit.zeroBillableIdle &&
+                      activeCloudAudit.violationsCount === 0 ? (
+                        <span className="badge badge-ok">
+                          <CheckIcon size={12} />
+                          <span>Zero Billable Idle</span>
+                        </span>
+                      ) : (
+                        <span className="badge badge-err">
+                          <AlertTriangleIcon size={12} />
+                          <span>
+                            Audit Violation ({activeCloudAudit.violationsCount} issue(s))
+                          </span>
+                        </span>
+                      )}
+                      <span className="badge mono">project: {activeCloudAudit.projectId}</span>
+                      <span className="badge mono">
+                        digest: {activeCloudAudit.auditDigest.slice(0, 14)}
+                      </span>
+                      <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                        Audited {new Date(activeCloudAudit.auditedAt).toLocaleString()}
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                {cloudAuditFeedback && (
+                  <div
+                    role={cloudAuditFeedback.kind === 'err' ? 'alert' : 'status'}
+                    aria-live={cloudAuditFeedback.kind === 'err' ? 'assertive' : 'polite'}
+                    className={`callout ${
+                      cloudAuditFeedback.kind === 'ok'
+                        ? 'callout-ok'
+                        : cloudAuditFeedback.kind === 'warn'
+                          ? 'callout-warn'
+                          : 'callout-err'
+                    }`}
+                  >
+                    {cloudAuditFeedback.text}
+                  </div>
+                )}
+
+                <div className="field">
+                  <label className="field-label" htmlFor="capstone-cloud-audit-json">
+                    Import CLOUD_AUDIT.json ({activeCloudLab.labId})
+                  </label>
+                  <textarea
+                    id="capstone-cloud-audit-json"
+                    className="input mono"
+                    rows={4}
+                    placeholder={`{"labId":"${activeCloudLab.labId}","projectId":"my-gcp-project","zeroBillableIdle":true,"violationsCount":0,"auditDigest":"sha256-...","auditedAt":${Date.now()}}`}
+                    value={cloudAuditInput}
+                    onChange={(e) => setCloudAuditInput(e.target.value)}
+                  />
+                </div>
+
+                <div className="row-wrap">
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    disabled={cloudAuditInput.trim().length === 0}
+                    onClick={handleImportCloudAuditJson}
+                  >
+                    Validate &amp; Import CLOUD_AUDIT.json
+                  </button>
+                </div>
+              </div>
+            ) : null}
 
             <div className="row-wrap">
               <button

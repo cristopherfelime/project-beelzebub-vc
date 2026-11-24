@@ -1,0 +1,16 @@
+{"offset": 0, "partition": 0, "event_id": "evt-001", "partition_key": "merchant:alpha", "event_ts_ms": 1763630400000, "version": 1, "amount_cents": 1500, "schema_version": 1}
+{"offset": 1, "partition": 0, "event_id": "evt-002", "partition_key": "merchant:hot-mega-mart", "event_ts_ms": 1763630410000, "version": 3, "amount_cents": 8900, "schema_version": 1}
+{"offset": 2, "partition": 0, "event_id": "evt-002", "partition_key": "merchant:hot-mega-mart", "event_ts_ms": 1763630410000, "version": 1, "amount_cents": 4500, "schema_version": 1}
+{"offset": 3, "partition": 0, "event_id": "evt-003", "partition_key": "merchant:hot-mega-mart", "event_ts_ms": 1763630420000, "version": 1, "amount_cents": 2300, "schema_version": 1}
+{"offset": 4, "partition": 0, "event_id": "evt-004", "partition_key": "merchant:hot-mega-mart", "event_ts_ms": 1763630430000, "version": 1, "amount_cents":
+{"offset": 5, "partition": 0, "event_id": "evt-002", "partition_key": "merchant:hot-mega-mart", "event_ts_ms": 1763630410000, "version": 2, "amount_cents": 6200, "schema_version": 1}
+{"offset": 6, "partition": 0, "event_id": "evt-005", "partition_key": "merchant:beta", "event_ts_ms": 1763630440000, "version": 1, "amount_cents": -500, "schema_version": 1}
+{"offset": 7, "partition": 0, "event_id": "evt-006", "partition_key": "merchant:hot-mega-mart", "event_ts_ms": 1763630450000, "version": 1, "amount_cents": 3100, "schema_version": 1}
+{"offset": 8, "partition": 0, "event_id": "evt-007", "partition_key": "merchant:gamma", "event_ts_ms": 1763630480000, "version": 1, "amount_cents": 7750, "schema_version": 1}
+{"offset": 9, "partition": 0, "event_id": "evt-008", "partition_key": "merchant:hot-mega-mart", "event_ts_ms": 1763630530000, "version": 1, "amount_cents": 1990, "schema_version": 1}
+{"offset": 10, "partition": 0, "event_id": "evt-009", "partition_key": "merchant:hot-mega-mart", "event_ts_ms": 1763630550000, "version": 1, "amount_cents": 5400, "schema_version": 1}
+{"offset": 11, "partition": 0, "event_id": "evt-010-late", "partition_key": "merchant:alpha", "event_ts_ms": 1763630390000, "version": 1, "amount_cents": 1200, "schema_version": 1}
+{"offset": 12, "partition": 0, "event_id": "evt-011", "partition_key": "", "event_ts_ms": 1763630560000, "version": 1, "amount_cents": 900, "schema_version": 1}
+{"offset": 13, "partition": 0, "event_id": "evt-012", "partition_key": "merchant:hot-mega-mart", "event_ts_ms": 1763630570000, "version": 2, "amount_cents": 4100, "schema_version": 1}
+{"offset": 14, "partition": 0, "event_id": "evt-013", "partition_key": "merchant:delta", "event_ts_ms": 1763630580000, "version": 1, "amount_cents": 10, "schema_version": 1}
+{"offset": 15, "partition": 0, "event_id": "evt-014", "partition_key": "merchant:delta", "event_ts_ms": 1763630585000, "version": 1, "amount_cents": 20, "schema_version": 1}

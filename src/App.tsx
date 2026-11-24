@@ -1,24 +1,34 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { ArrowLeftIcon } from './components/UiIcons';
-import { CapstoneHub } from './components/CapstoneHub';
-import { ChapterReader } from './components/ChapterReader';
-import { RoadmapView } from './components/RoadmapView';
 import {
-  ALL_CHAPTERS,
-  CAPSTONES,
-  CURRICULUM_ACTS,
-  getChapterById,
-  getUnlockedFlashcardIds,
-} from './curriculum/registry';
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react';
+import { ArrowLeftIcon } from './components/UiIcons';
+import { RoadmapView, type RoadmapActSummary } from './components/RoadmapView';
+import type { SandboxJumpTarget } from './components/ChapterReader';
+import {
+  ACT_INDEX,
+  ALL_CHAPTER_INDEX,
+  CAPSTONE_INDEX,
+  getChapterIndexById,
+  getUnlockedFlashcardIdsFromIndex,
+  loadActModule,
+  loadAllCapstones,
+  type LoadedActModule,
+} from './curriculum/actIndex';
+import type { CapstoneDefinition } from './curriculum/types';
 import { CHAOS_DRILLS } from './data/chaosDrills';
 import { FLASHCARDS } from './data/flashcards';
-import { ChaosDrillsLab } from './labs/ChaosDrillsLab';
-import { DataEngineeringLab } from './labs/DataEngineeringLab';
-import { GitCloudLab } from './labs/GitCloudLab';
-import { MlOpsGenAiLab } from './labs/MlOpsGenAiLab';
-import { RefreshCallbackLab } from './labs/RefreshCallbackLab';
-import { RustGoLab } from './labs/RustGoLab';
-import { ScalaSparkLab } from './labs/ScalaSparkLab';
+import type { DeTab } from './labs/DataEngineeringLab';
+import type { GitCloudTab } from './labs/GitCloudLab';
+import type { MlOpsTab } from './labs/MlOpsGenAiLab';
+import type { SystemsTab } from './labs/RustGoLab';
+import type { ScalaSparkTab } from './labs/ScalaSparkLab';
 import {
   computeMasteryStats,
   createInitialProgress,
@@ -33,29 +43,72 @@ import {
 import type {
   AppMode,
   CapstoneGradeRecord,
+  CloudLabAuditRecord,
+  DiagnosticResultRecord,
+  GcpBudgetMode,
+  InterviewAttemptRecord,
   LabMeta,
   ProgressSnapshot,
   ReviewRating,
+  RoleTrackId,
   TrackId,
 } from './types/sandbox';
+
+const ChapterReader = lazy(() =>
+  import('./components/ChapterReader').then((m) => ({ default: m.ChapterReader })),
+);
+const CapstoneHub = lazy(() =>
+  import('./components/CapstoneHub').then((m) => ({ default: m.CapstoneHub })),
+);
+const InterviewCrucibleModal = lazy(() =>
+  import('./components/InterviewCrucibleModal').then((m) => ({
+    default: m.InterviewCrucibleModal,
+  })),
+);
+const DataEngineeringLab = lazy(() =>
+  import('./labs/DataEngineeringLab').then((m) => ({ default: m.DataEngineeringLab })),
+);
+const MlOpsGenAiLab = lazy(() =>
+  import('./labs/MlOpsGenAiLab').then((m) => ({ default: m.MlOpsGenAiLab })),
+);
+const RustGoLab = lazy(() =>
+  import('./labs/RustGoLab').then((m) => ({ default: m.RustGoLab })),
+);
+const ScalaSparkLab = lazy(() =>
+  import('./labs/ScalaSparkLab').then((m) => ({ default: m.ScalaSparkLab })),
+);
+const GitCloudLab = lazy(() =>
+  import('./labs/GitCloudLab').then((m) => ({ default: m.GitCloudLab })),
+);
+const ChaosDrillsLab = lazy(() =>
+  import('./labs/ChaosDrillsLab').then((m) => ({ default: m.ChaosDrillsLab })),
+);
+const RefreshCallbackLab = lazy(() =>
+  import('./labs/RefreshCallbackLab').then((m) => ({ default: m.RefreshCallbackLab })),
+);
 
 type AcademyViewState =
   | { kind: 'roadmap' }
   | { kind: 'chapter'; chapterId: string }
   | { kind: 'capstone'; capstoneId?: string };
 
+interface SandboxDeepLink {
+  tab?: string;
+  drillId?: string;
+}
+
 const LABS: LabMeta[] = [
   {
     id: 'de',
     title: 'Data Engineering',
-    subtitle: 'Kafka DLQ, Docker DNS, Airflow & Flink',
+    subtitle: 'Kafka DLQ, Docker DNS, Airflow, Flink & SQL Crucible',
     shortcut: '1',
     accent: '#f97316',
   },
   {
     id: 'mlops',
     title: 'MLOps & GenAI',
-    subtitle: 'VRAM, Hybrid RAG, Manglish & Feast PIT',
+    subtitle: 'VRAM, Hybrid RAG, A/B CUPED, Drift SLO & Eval Gates',
     shortcut: '2',
     accent: '#38bdf8',
   },
@@ -90,25 +143,103 @@ const LABS: LabMeta[] = [
   {
     id: 'git-cloud',
     title: 'Git, GCP & K8s',
-    subtitle: 'Commit DAGs, Vertex AI, GKE & $300 credit budget',
+    subtitle: 'Commit DAGs, Vertex AI, GKE, $10/mo GDP & $300 credit budget',
     shortcut: '7',
     accent: '#14b8a6',
   },
 ];
 
-const TOTAL_LAB_ACTIVITIES = 15;
+const REGISTERED_LAB_ACTIVITY_IDS = [
+  // DataEngineeringLab (6)
+  'de-kafka-dlq',
+  'de-boundary-dns',
+  'de-airflow-flink',
+  'de-lakehouse-crossover',
+  'de-sql-crucible',
+  'de-design-pushback',
+  // MlOpsGenAiLab (6)
+  'mlops-vram-budget',
+  'mlops-hybrid-rag',
+  'mlops-manglish-eval',
+  'mlops-ab-cuped',
+  'mlops-drift-slo',
+  'mlops-rag-eval',
+  // RustGoLab (3)
+  'rust-ownership-lab',
+  'go-concurrency-lab',
+  'polyglot-idioms-lab',
+  // ScalaSparkLab (3)
+  'spark-dag-lab',
+  'scala-types-lab',
+  'distributed-systems-lab',
+  // GitCloudLab (3)
+  'git-dag-visualizer',
+  'gcp-cloud-blueprint',
+  'gcp-net-iam',
+] as const;
+
+const REGISTERED_LAB_ACTIVITY_SET = new Set<string>(REGISTERED_LAB_ACTIVITY_IDS);
+const TOTAL_LAB_ACTIVITIES = REGISTERED_LAB_ACTIVITY_IDS.length;
+
+const VALID_DE_TABS = new Set<DeTab>(['kafka', 'dns', 'airflow-flink', 'lakehouse', 'crucible']);
+const VALID_MLOPS_TABS = new Set<MlOpsTab>([
+  'vram',
+  'rag',
+  'eval-pit',
+  'ab-cuped',
+  'drift-slo',
+  'rag-eval',
+]);
+const VALID_GIT_CLOUD_TABS = new Set<GitCloudTab>(['git', 'gcp', 'net-iam']);
+const VALID_RUST_GO_TABS = new Set<SystemsTab>(['rust', 'go', 'memory']);
+const VALID_SCALA_SPARK_TABS = new Set<ScalaSparkTab>(['spark', 'scala', 'theory']);
+
+function resolveDeTab(tab?: string): DeTab | undefined {
+  return tab && VALID_DE_TABS.has(tab as DeTab) ? (tab as DeTab) : undefined;
+}
+
+function resolveMlOpsTab(tab?: string): MlOpsTab | undefined {
+  return tab && VALID_MLOPS_TABS.has(tab as MlOpsTab) ? (tab as MlOpsTab) : undefined;
+}
+
+function resolveGitCloudTab(tab?: string): GitCloudTab | undefined {
+  return tab && VALID_GIT_CLOUD_TABS.has(tab as GitCloudTab) ? (tab as GitCloudTab) : undefined;
+}
+
+export function resolveRustGoTab(tab?: string): SystemsTab | undefined {
+  if (tab === 'idioms') {
+    return 'memory';
+  }
+  return tab && VALID_RUST_GO_TABS.has(tab as SystemsTab) ? (tab as SystemsTab) : undefined;
+}
+
+export function resolveScalaSparkTab(tab?: string): ScalaSparkTab | undefined {
+  return tab && VALID_SCALA_SPARK_TABS.has(tab as ScalaSparkTab)
+    ? (tab as ScalaSparkTab)
+    : undefined;
+}
 
 export function App() {
   const [mode, setMode] = useState<AppMode>('academy');
   const [academyView, setAcademyView] = useState<AcademyViewState>({ kind: 'roadmap' });
   const [activeTrack, setActiveTrack] = useState<TrackId>('de');
+  const [sandboxDeepLink, setSandboxDeepLink] = useState<SandboxDeepLink>({});
   const [focusMode, setFocusMode] = useState<boolean>(false);
   const [mobileNavOpen, setMobileNavOpen] = useState<boolean>(false);
   const [progress, setProgress] = useState<ProgressSnapshot>(() => loadProgress());
   const [modalOpen, setModalOpen] = useState(false);
+  const [crucibleModalMode, setCrucibleModalMode] = useState<'diagnostic' | 'interview' | null>(null);
   const [importText, setImportText] = useState('');
   const [modalNotice, setModalNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+
+  const [loadedActModules, setLoadedActModules] = useState<Record<string, LoadedActModule>>({});
+  const [actLoadError, setActLoadError] = useState<{ actId: string; message: string } | null>(null);
+  const [actRetryNonce, setActRetryNonce] = useState<number>(0);
+
+  const [loadedCapstones, setLoadedCapstones] = useState<CapstoneDefinition[] | null>(null);
+  const [capstonesLoadError, setCapstonesLoadError] = useState<string | null>(null);
+  const [capstonesRetryNonce, setCapstonesRetryNonce] = useState<number>(0);
 
   const modalDialogRef = useRef<HTMLDivElement | null>(null);
   const modalCloseBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -121,6 +252,7 @@ export function App() {
     if (typeof document !== 'undefined') {
       lastModalTriggerRef.current = document.activeElement as HTMLElement | null;
     }
+    setCrucibleModalMode(null);
     setModalNotice(null);
     setConfirmReset(false);
     setModalOpen(true);
@@ -128,6 +260,30 @@ export function App() {
 
   const closeProgressModal = useCallback(() => {
     setModalOpen(false);
+    const trigger = lastModalTriggerRef.current;
+    if (trigger && typeof window !== 'undefined') {
+      window.requestAnimationFrame(() => {
+        if (trigger.isConnected) {
+          trigger.focus();
+        }
+      });
+    }
+  }, []);
+
+  const openCrucibleModal = useCallback((initialTab: 'diagnostic' | 'interview') => {
+    if (typeof document !== 'undefined') {
+      lastModalTriggerRef.current = document.activeElement as HTMLElement | null;
+    }
+    setModalOpen(false);
+    setMobileNavOpen(false);
+    setCrucibleModalMode(initialTab);
+  }, []);
+
+  const closeCrucibleModal = useCallback((restoreFocus = true) => {
+    setCrucibleModalMode(null);
+    if (!restoreFocus) {
+      return;
+    }
     const trigger = lastModalTriggerRef.current;
     if (trigger && typeof window !== 'undefined') {
       window.requestAnimationFrame(() => {
@@ -147,6 +303,65 @@ export function App() {
       window.scrollTo({ top: 0, behavior: 'auto' });
     }
   }, [mode, academyView, activeTrack]);
+
+  const activeChapterMeta = useMemo(
+    () => (academyView.kind === 'chapter' ? getChapterIndexById(academyView.chapterId) : undefined),
+    [academyView],
+  );
+
+  useEffect(() => {
+    if (mode !== 'academy' || academyView.kind !== 'chapter' || !activeChapterMeta) {
+      return;
+    }
+    const targetActId = activeChapterMeta.act.id;
+    if (loadedActModules[targetActId]) {
+      setActLoadError(null);
+      return;
+    }
+    let cancelled = false;
+    setActLoadError(null);
+    loadActModule(targetActId)
+      .then((mod) => {
+        if (!cancelled) {
+          setLoadedActModules((prev) => ({ ...prev, [targetActId]: mod }));
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setActLoadError({
+            actId: targetActId,
+            message: err instanceof Error ? err.message : `Failed to load ${targetActId}.`,
+          });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [mode, academyView.kind, activeChapterMeta, loadedActModules, actRetryNonce]);
+
+  useEffect(() => {
+    if (mode !== 'academy' || academyView.kind !== 'capstone' || loadedCapstones !== null) {
+      return;
+    }
+    let cancelled = false;
+    setCapstonesLoadError(null);
+    loadAllCapstones()
+      .then((capstones) => {
+        if (!cancelled) {
+          setLoadedCapstones(capstones);
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setCapstonesLoadError(
+            err instanceof Error ? err.message : 'Failed to load capstone specifications.',
+          );
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [mode, academyView.kind, loadedCapstones, capstonesRetryNonce]);
 
   useEffect(() => {
     if (!modalOpen) {
@@ -168,10 +383,16 @@ export function App() {
       }
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
+      const active = document.activeElement as HTMLElement | null;
+      if (!active || !modalDialogRef.current.contains(active)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+        return;
+      }
+      if (event.shiftKey && active === first) {
         event.preventDefault();
         last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
+      } else if (!event.shiftKey && active === last) {
         event.preventDefault();
         first.focus();
       }
@@ -186,7 +407,12 @@ export function App() {
     prevMobileNavOpenRef.current = mobileNavOpen;
 
     if (!mobileNavOpen) {
-      if (wasOpen && !modalOpen && mobileMenuBtnRef.current?.isConnected) {
+      if (
+        wasOpen &&
+        !modalOpen &&
+        !crucibleModalMode &&
+        mobileMenuBtnRef.current?.isConnected
+      ) {
         window.requestAnimationFrame(() => mobileMenuBtnRef.current?.focus());
       }
       return;
@@ -212,10 +438,19 @@ export function App() {
       }
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
+      const active = document.activeElement as HTMLElement | null;
+      const insideTrap =
+        Boolean(active) &&
+        (sidebarRef.current.contains(active) || active === mobileMenuBtnRef.current);
+      if (!insideTrap) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+        return;
+      }
+      if (event.shiftKey && active === first) {
         event.preventDefault();
         last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
+      } else if (!event.shiftKey && active === last) {
         event.preventDefault();
         first.focus();
       }
@@ -223,7 +458,7 @@ export function App() {
 
     document.addEventListener('keydown', onDrawerKeyDown);
     return () => document.removeEventListener('keydown', onDrawerKeyDown);
-  }, [mobileNavOpen, modalOpen]);
+  }, [mobileNavOpen, modalOpen, crucibleModalMode]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -231,11 +466,24 @@ export function App() {
         return;
       }
       if (event.key === 'Escape') {
+        if (crucibleModalMode) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          event.stopPropagation();
+          closeCrucibleModal();
+          return;
+        }
         if (modalOpen) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          event.stopPropagation();
           closeProgressModal();
           return;
         }
         if (mobileNavOpen) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          event.stopPropagation();
           setMobileNavOpen(false);
           return;
         }
@@ -250,17 +498,18 @@ export function App() {
       ) {
         return;
       }
-      if (mode === 'sandbox' && !modalOpen) {
+      if (mode === 'sandbox' && !modalOpen && !crucibleModalMode) {
         const matched = LABS.find((lab) => lab.shortcut === event.key);
         if (matched) {
+          setSandboxDeepLink({});
           setActiveTrack(matched.id);
         }
       }
     };
 
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [modalOpen, mobileNavOpen, mode, closeProgressModal]);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [modalOpen, crucibleModalMode, mobileNavOpen, mode, closeProgressModal, closeCrucibleModal]);
 
   const handleCompleteActivity = useCallback((activityId: string) => {
     setProgress((prev) => {
@@ -315,6 +564,61 @@ export function App() {
     }));
   }, []);
 
+  const frugalLabProfile = progress.frugalLabProfile ?? true;
+  const activeRoleTrack: RoleTrackId = progress.activeRoleTrack ?? 'full-staff';
+  const gcpBudgetMode: GcpBudgetMode = progress.gcpBudgetMode ?? 'gdp-10-monthly';
+
+  const handleToggleFrugalProfile = useCallback(() => {
+    setProgress((prev) => ({
+      ...prev,
+      frugalLabProfile: !(prev.frugalLabProfile ?? true),
+      updatedAt: Date.now(),
+    }));
+  }, []);
+
+  const handleChangeRoleTrack = useCallback((track: RoleTrackId) => {
+    setProgress((prev) => ({
+      ...prev,
+      activeRoleTrack: track,
+      updatedAt: Date.now(),
+    }));
+  }, []);
+
+  const handleBudgetModeChange = useCallback((nextMode: GcpBudgetMode) => {
+    setProgress((prev) => ({
+      ...prev,
+      gcpBudgetMode: nextMode,
+      updatedAt: Date.now(),
+    }));
+  }, []);
+
+  const handleSaveDiagnostic = useCallback((result: DiagnosticResultRecord) => {
+    setProgress((prev) => ({
+      ...prev,
+      diagnosticResult: result,
+      updatedAt: Date.now(),
+    }));
+  }, []);
+
+  const handleSaveInterviewAttempt = useCallback((record: InterviewAttemptRecord) => {
+    setProgress((prev) => ({
+      ...prev,
+      interviewHistory: [...(prev.interviewHistory ?? []), record],
+      updatedAt: Date.now(),
+    }));
+  }, []);
+
+  const handleImportCloudAudit = useCallback((audit: CloudLabAuditRecord) => {
+    setProgress((prev) => ({
+      ...prev,
+      cloudLabAudits: {
+        ...(prev.cloudLabAudits ?? {}),
+        [audit.labId]: audit,
+      },
+      updatedAt: Date.now(),
+    }));
+  }, []);
+
   const handleOpenChapter = useCallback((chapterId: string) => {
     setMode('academy');
     setAcademyView({ kind: 'chapter', chapterId });
@@ -342,11 +646,16 @@ export function App() {
     if (track) {
       setActiveTrack(track);
     }
+    setSandboxDeepLink({});
     setMode('sandbox');
     setMobileNavOpen(false);
   }, []);
 
-  const handleJumpToTrack = useCallback((trackId: TrackId) => {
+  const handleJumpToTrack = useCallback((trackId: TrackId, target?: SandboxJumpTarget) => {
+    setSandboxDeepLink({
+      tab: target?.tab,
+      drillId: target?.drillId,
+    });
     setActiveTrack(trackId);
     setMode('sandbox');
     setMobileNavOpen(false);
@@ -396,10 +705,10 @@ export function App() {
     }));
   }, []);
 
-  const hasCurriculumChapters = ALL_CHAPTERS.length > 0;
+  const hasCurriculumChapters = ALL_CHAPTER_INDEX.length > 0;
 
   const unlockedCardIds = useMemo(
-    () => getUnlockedFlashcardIds(progress.completedChapters),
+    () => getUnlockedFlashcardIdsFromIndex(progress.completedChapters),
     [progress.completedChapters],
   );
 
@@ -415,18 +724,46 @@ export function App() {
     [progress, visibleFlashcards],
   );
 
-  const activeLab = LABS.find((lab) => lab.id === activeTrack) ?? LABS[0];
-  const activeChapterEntry = useMemo(
-    () => (academyView.kind === 'chapter' ? getChapterById(academyView.chapterId) : undefined),
-    [academyView],
+  const registeredActivitiesCount = useMemo(
+    () =>
+      progress.completedActivities.filter((id) => REGISTERED_LAB_ACTIVITY_SET.has(id)).length,
+    [progress.completedActivities],
   );
-  const lastChapterEntry = useMemo(
-    () => (progress.lastChapterId ? getChapterById(progress.lastChapterId) : undefined),
+
+  const roadmapActs: readonly RoadmapActSummary[] = useMemo(
+    () =>
+      ACT_INDEX.map((act) => ({
+        ...act,
+        chapters: act.chapters.map((ch) => ({
+          ...ch,
+          sectionCount: ch.sectionsCount,
+          visualCount: ch.visualsCount,
+          quizCount: ch.quizCount,
+        })),
+      })),
+    [],
+  );
+
+  const activeLab = LABS.find((lab) => lab.id === activeTrack) ?? LABS[0];
+  const lastChapterMeta = useMemo(
+    () => (progress.lastChapterId ? getChapterIndexById(progress.lastChapterId) : undefined),
     [progress.lastChapterId],
   );
 
-  const validChapterIdSet = useMemo(() => new Set(ALL_CHAPTERS.map((ch) => ch.id)), []);
-  const validCapstoneIdSet = useMemo(() => new Set(CAPSTONES.map((cap) => cap.id)), []);
+  const loadedActiveModule = activeChapterMeta
+    ? loadedActModules[activeChapterMeta.act.id]
+    : undefined;
+  const loadedActiveChapter = useMemo(() => {
+    if (!loadedActiveModule || !activeChapterMeta) {
+      return undefined;
+    }
+    return loadedActiveModule.act.chapters.find(
+      (item) => item.id === activeChapterMeta.chapter.id,
+    );
+  }, [loadedActiveModule, activeChapterMeta]);
+
+  const validChapterIdSet = useMemo(() => new Set(ALL_CHAPTER_INDEX.map((ch) => ch.id)), []);
+  const validCapstoneIdSet = useMemo(() => new Set(CAPSTONE_INDEX.map((cap) => cap.id)), []);
 
   const completedChaptersCount = useMemo(
     () => progress.completedChapters.filter((id) => validChapterIdSet.has(id)).length,
@@ -450,9 +787,9 @@ export function App() {
         subtitle: activeLab.subtitle,
       };
     }
-    if (academyView.kind === 'chapter' && activeChapterEntry) {
+    if (academyView.kind === 'chapter' && activeChapterMeta) {
       return {
-        title: `Unit ${activeChapterEntry.act.number} · ${activeChapterEntry.act.title}`,
+        title: `Unit ${activeChapterMeta.act.number} · ${activeChapterMeta.act.title}`,
         subtitle: '',
       };
     }
@@ -466,13 +803,13 @@ export function App() {
       title: 'Academy Roadmap',
       subtitle: 'Guided 8-Act visual path across Git, DE, GCP/K8s, Systems & GenAI',
     };
-  }, [mode, activeLab, academyView, activeChapterEntry]);
+  }, [mode, activeLab, academyView, activeChapterMeta]);
 
   const quietProgressSummary = hasCurriculumChapters
-    ? `${completedChaptersCount}/${ALL_CHAPTERS.length} Ch · ${passedCapstonesCount}/${CAPSTONES.length} Cap · ${stats.drillsSolvedCount}/${CHAOS_DRILLS.length} Drills`
+    ? `${completedChaptersCount}/${ALL_CHAPTER_INDEX.length} Ch · ${passedCapstonesCount}/${CAPSTONE_INDEX.length} Cap · ${stats.drillsSolvedCount}/${CHAOS_DRILLS.length} Drills`
     : `${stats.drillsSolvedCount}/${CHAOS_DRILLS.length} Drills · ${stats.masteredCardsCount}/${visibleFlashcards.length || FLASHCARDS.length} Cards`;
 
-  const quietProgressTitle = `${stats.activitiesCount}/${TOTAL_LAB_ACTIVITIES} lab activities | ${stats.masteredCardsCount}/${visibleFlashcards.length || FLASHCARDS.length} flashcards mastered`;
+  const quietProgressTitle = `${registeredActivitiesCount}/${TOTAL_LAB_ACTIVITIES} lab activities | ${stats.masteredCardsCount}/${visibleFlashcards.length || FLASHCARDS.length} flashcards mastered`;
 
   const showTopbar =
     mode === 'sandbox' ||
@@ -482,8 +819,15 @@ export function App() {
 
   const isViewingLastChapter =
     academyView.kind === 'chapter' &&
-    lastChapterEntry !== undefined &&
-    academyView.chapterId === lastChapterEntry.chapter.id;
+    lastChapterMeta !== undefined &&
+    academyView.chapterId === lastChapterMeta.chapter.id;
+
+  const diagnosticPct =
+    progress.diagnosticResult && progress.diagnosticResult.totalQuestions > 0
+      ? Math.round(
+          (progress.diagnosticResult.totalCorrect / progress.diagnosticResult.totalQuestions) * 100,
+        )
+      : null;
 
   const handleCopyJson = async () => {
     try {
@@ -559,7 +903,7 @@ export function App() {
         </div>
         <span className="mobile-nav-progress mono" title={quietProgressTitle}>
           {hasCurriculumChapters
-            ? `${completedChaptersCount}/${ALL_CHAPTERS.length} Ch`
+            ? `${completedChaptersCount}/${ALL_CHAPTER_INDEX.length} Ch`
             : `${stats.drillsSolvedCount}/${CHAOS_DRILLS.length} Drills`}
         </span>
         <div className="row" style={{ gap: 8 }}>
@@ -604,11 +948,10 @@ export function App() {
         </div>
 
         <div className="nav-section-label">Workspace Mode</div>
-        <div className="mode-switcher row-wrap" role="tablist" aria-label="Workspace Mode">
+        <div className="mode-switcher row-wrap" role="group" aria-label="Workspace Mode">
           <button
             type="button"
-            role="tab"
-            aria-selected={mode === 'academy'}
+            aria-pressed={mode === 'academy'}
             className={`pill ${mode === 'academy' ? 'active' : ''}`}
             onClick={() => {
               setMode('academy');
@@ -619,8 +962,7 @@ export function App() {
           </button>
           <button
             type="button"
-            role="tab"
-            aria-selected={mode === 'sandbox'}
+            aria-pressed={mode === 'sandbox'}
             className={`pill ${mode === 'sandbox' ? 'active' : ''}`}
             onClick={() => {
               setMode('sandbox');
@@ -655,7 +997,7 @@ export function App() {
               <button
                 type="button"
                 className={`nav-item ${academyView.kind === 'capstone' ? 'active' : ''}`}
-                onClick={() => handleOpenCapstone(CAPSTONES[0]?.id)}
+                onClick={() => handleOpenCapstone(CAPSTONE_INDEX[0]?.id)}
                 aria-current={academyView.kind === 'capstone' ? 'page' : undefined}
               >
                 <span className="nav-item-main">
@@ -672,16 +1014,35 @@ export function App() {
                 <span className="nav-meta-tag">PR</span>
               </button>
 
-              {lastChapterEntry && !isViewingLastChapter && (
+              <button
+                type="button"
+                className={`nav-item ${crucibleModalMode !== null ? 'active' : ''}`}
+                onClick={() => openCrucibleModal('diagnostic')}
+              >
+                <span className="nav-item-main">
+                  <span className="nav-item-title">
+                    <span>Diagnostic &amp; Mock Interview</span>
+                    {diagnosticPct !== null && (
+                      <span className="badge badge-accent">{diagnosticPct}%</span>
+                    )}
+                  </span>
+                  <span className="nav-item-subtitle">
+                    15m placement exam &amp; 30m timed crucible
+                  </span>
+                </span>
+                <span className="nav-meta-tag">Exam</span>
+              </button>
+
+              {lastChapterMeta && !isViewingLastChapter && (
                 <button
                   type="button"
                   className="nav-item"
-                  onClick={() => handleOpenChapter(lastChapterEntry.chapter.id)}
+                  onClick={() => handleOpenChapter(lastChapterMeta.chapter.id)}
                 >
                   <span className="nav-item-main">
                     <span className="nav-item-title">Resume Chapter</span>
                     <span className="nav-item-subtitle">
-                      {lastChapterEntry.chapter.number} {lastChapterEntry.chapter.title}
+                      {lastChapterMeta.chapter.number} {lastChapterMeta.chapter.title}
                     </span>
                   </span>
                   <span className="nav-meta-tag">Go</span>
@@ -706,14 +1067,14 @@ export function App() {
               </button>
             </nav>
 
-            {CURRICULUM_ACTS.length > 0 && (
+            {ACT_INDEX.length > 0 && (
               <details className="sidebar-acts-drawer">
                 <summary className="sidebar-acts-summary">
                   <span>Jump to Unit (0-7)</span>
-                  <span className="nav-meta-tag">{CURRICULUM_ACTS.length}</span>
+                  <span className="nav-meta-tag">{ACT_INDEX.length}</span>
                 </summary>
                 <nav className="nav-list sidebar-acts-list" aria-label="Curriculum Acts">
-                  {CURRICULUM_ACTS.map((act) => {
+                  {ACT_INDEX.map((act) => {
                     const completedInAct = act.chapters.filter((ch) =>
                       progress.completedChapters.includes(ch.id),
                     ).length;
@@ -721,8 +1082,7 @@ export function App() {
                       act.chapters.find((ch) => !progress.completedChapters.includes(ch.id)) ??
                       act.chapters[0];
                     const isActActive =
-                      academyView.kind === 'chapter' &&
-                      activeChapterEntry?.act.id === act.id;
+                      academyView.kind === 'chapter' && activeChapterMeta?.act.id === act.id;
                     const style = { '--track-accent': act.accent } as CSSProperties;
 
                     return (
@@ -771,6 +1131,7 @@ export function App() {
                     className={`nav-item ${isActive ? 'active' : ''}`}
                     style={style}
                     onClick={() => {
+                      setSandboxDeepLink({});
                       setActiveTrack(lab.id);
                       setMobileNavOpen(false);
                     }}
@@ -797,6 +1158,21 @@ export function App() {
           <div className="sidebar-status-line mono" title={quietProgressTitle}>
             {quietProgressSummary}
           </div>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            aria-pressed={frugalLabProfile}
+            title={
+              frugalLabProfile
+                ? 'Frugal Cloud Profile ($10/mo GDP / $300 Trial): shows GCP cost guardrails prominently. Click for Enterprise mode.'
+                : 'Enterprise Profile: prioritizes multi-cloud crosswalk and collapses $10/mo GDP & $300 Trial guardrails.'
+            }
+            onClick={handleToggleFrugalProfile}
+          >
+            {frugalLabProfile
+              ? 'Frugal Cloud ($10/mo GDP / $300 Trial)'
+              : 'Profile: Enterprise'}
+          </button>
           <div className="sidebar-footer-actions">
             <button
               type="button"
@@ -819,7 +1195,7 @@ export function App() {
 
       <div className="main-area">
         {showTopbar &&
-          (mode === 'academy' && academyView.kind === 'chapter' && activeChapterEntry ? (
+          (mode === 'academy' && academyView.kind === 'chapter' && activeChapterMeta ? (
             <header className="topbar topbar-minimal">
               <div className="row-wrap" style={{ gap: 10 }}>
                 <button
@@ -834,7 +1210,7 @@ export function App() {
                   /
                 </span>
                 <span className="topbar-breadcrumb">
-                  Unit {activeChapterEntry.act.number}: {activeChapterEntry.act.title}
+                  Unit {activeChapterMeta.act.number}: {activeChapterMeta.act.title}
                 </span>
               </div>
               {focusMode && (
@@ -954,134 +1330,246 @@ export function App() {
           ))}
 
         <main className="content-container">
-          {mode === 'academy' ? (
-            CURRICULUM_ACTS.length === 0 ? (
-              <div className="panel stack">
-                <div className="panel-header">
-                  <div>
-                    <h2 className="panel-title">Academy Roadmap Shell Ready</h2>
+          <Suspense fallback={<div className="panel">Loading module...</div>}>
+            {mode === 'academy' ? (
+              ACT_INDEX.length === 0 ? (
+                <div className="panel stack">
+                  <div className="panel-header">
+                    <div>
+                      <h2 className="panel-title">Academy Roadmap Shell Ready</h2>
+                      <p className="panel-subtitle">
+                        No curriculum acts are registered yet in this workspace build. Switch to Free
+                        Sandbox to use all 7 interactive labs, Chaos Drills, and SM-2 Flashcards.
+                      </p>
+                    </div>
+                    <span className="badge badge-accent">0 Acts Loaded</span>
+                  </div>
+
+                  <div className="callout">
+                    Once curriculum acts and capstones are indexed in{' '}
+                    <code>src/curriculum/actIndex.ts</code>, the 8-Act Roadmap, Chapter Reader, and
+                    Capstone Hub appear here automatically.
+                  </div>
+
+                  <div className="row-wrap">
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={() => handleOpenSandbox('de')}
+                    >
+                      Switch to Free Sandbox
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => handleOpenSandbox('git-cloud')}
+                    >
+                      Open Git, GCP &amp; K8s Lab
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => handleOpenSandbox('refresh')}
+                    >
+                      Open Refresh Callback ({stats.dueCardsCount} due)
+                    </button>
+                  </div>
+                </div>
+              ) : academyView.kind === 'chapter' ? (
+                !activeChapterMeta ? (
+                  <div className="panel stack">
+                    <div className="panel-header">
+                      <h2 className="panel-title">Chapter Not Found</h2>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={handleBackToRoadmap}
+                      >
+                        Back to Roadmap
+                      </button>
+                    </div>
                     <p className="panel-subtitle">
-                      No curriculum acts are registered yet in this workspace build. Switch to Free
-                      Sandbox to use all 7 interactive labs, Chaos Drills, and SM-2 Flashcards.
+                      No chapter matches ID <code>{academyView.chapterId}</code>.
                     </p>
                   </div>
-                  <span className="badge badge-accent">0 Acts Loaded</span>
-                </div>
-
-                <div className="callout">
-                  Once curriculum acts and capstones are wired into{' '}
-                  <code>src/curriculum/registry.ts</code>, the 8-Act Roadmap, Chapter Reader, and
-                  Capstone Hub appear here automatically.
-                </div>
-
-                <div className="row-wrap">
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    onClick={() => handleOpenSandbox('de')}
-                  >
-                    Switch to Free Sandbox
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={() => handleOpenSandbox('git-cloud')}
-                  >
-                    Open Git, GCP &amp; K8s Lab
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={() => handleOpenSandbox('refresh')}
-                  >
-                    Open Refresh Callback ({stats.dueCardsCount} due)
-                  </button>
-                </div>
-              </div>
-            ) : academyView.kind === 'chapter' && activeChapterEntry ? (
-              <ChapterReader
-                key={activeChapterEntry.chapter.id}
-                act={activeChapterEntry.act}
-                chapter={activeChapterEntry.chapter}
-                allActs={CURRICULUM_ACTS}
-                progress={progress}
-                onSelectChapter={handleOpenChapter}
-                onOpenCapstone={handleOpenCapstone}
-                onPassQuiz={handlePassQuiz}
-                onJumpToTrack={handleJumpToTrack}
-                onCompleteActivity={handleCompleteActivity}
-              />
-            ) : academyView.kind === 'capstone' ? (
-              <CapstoneHub
-                capstones={CAPSTONES}
-                acts={CURRICULUM_ACTS}
-                progress={progress}
-                initialCapstoneId={academyView.capstoneId}
-                onBackToRoadmap={handleBackToRoadmap}
-                onImportGrade={handleImportGrade}
-              />
+                ) : actLoadError && actLoadError.actId === activeChapterMeta.act.id ? (
+                  <div className="panel stack" role="alert">
+                    <div className="panel-header">
+                      <h2 className="panel-title">
+                        Failed to Load Unit {activeChapterMeta.act.number}
+                      </h2>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={handleBackToRoadmap}
+                      >
+                        Back to Roadmap
+                      </button>
+                    </div>
+                    <p className="panel-subtitle">{actLoadError.message}</p>
+                    <div className="row-wrap">
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        onClick={() => setActRetryNonce((n) => n + 1)}
+                      >
+                        Retry Load
+                      </button>
+                    </div>
+                  </div>
+                ) : !loadedActiveModule || !loadedActiveChapter ? (
+                  <div className="panel">
+                    Loading Unit {activeChapterMeta.act.number}: {activeChapterMeta.chapter.number}{' '}
+                    {activeChapterMeta.chapter.title}...
+                  </div>
+                ) : (
+                  <ChapterReader
+                    key={loadedActiveChapter.id}
+                    act={loadedActiveModule.act}
+                    chapter={loadedActiveChapter}
+                    allActs={ACT_INDEX}
+                    progress={progress}
+                    frugalLabProfile={frugalLabProfile}
+                    gcpBudgetMode={progress.gcpBudgetMode ?? 'gdp-10-monthly'}
+                    onBudgetModeChange={handleBudgetModeChange}
+                    onSelectChapter={handleOpenChapter}
+                    onOpenCapstone={handleOpenCapstone}
+                    onPassQuiz={handlePassQuiz}
+                    onJumpToTrack={handleJumpToTrack}
+                    onCompleteActivity={handleCompleteActivity}
+                  />
+                )
+              ) : academyView.kind === 'capstone' ? (
+                capstonesLoadError ? (
+                  <div className="panel stack" role="alert">
+                    <div className="panel-header">
+                      <h2 className="panel-title">Failed to Load Capstone Specifications</h2>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={handleBackToRoadmap}
+                      >
+                        Back to Roadmap
+                      </button>
+                    </div>
+                    <p className="panel-subtitle">{capstonesLoadError}</p>
+                    <div className="row-wrap">
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        onClick={() => setCapstonesRetryNonce((n) => n + 1)}
+                      >
+                        Retry Load
+                      </button>
+                    </div>
+                  </div>
+                ) : loadedCapstones === null ? (
+                  <div className="panel">Loading 8-Act Capstones &amp; Rubrics...</div>
+                ) : (
+                  <CapstoneHub
+                    capstones={loadedCapstones}
+                    acts={ACT_INDEX}
+                    progress={progress}
+                    initialCapstoneId={academyView.capstoneId}
+                    onBackToRoadmap={handleBackToRoadmap}
+                    onImportGrade={handleImportGrade}
+                    onImportCloudAudit={handleImportCloudAudit}
+                  />
+                )
+              ) : (
+                <RoadmapView
+                  acts={roadmapActs}
+                  capstones={CAPSTONE_INDEX}
+                  progress={progress}
+                  onOpenChapter={handleOpenChapter}
+                  onOpenCapstone={handleOpenCapstone}
+                  onOpenSandbox={handleOpenSandbox}
+                  activeRoleTrack={activeRoleTrack}
+                  onChangeRoleTrack={handleChangeRoleTrack}
+                  onOpenDiagnostic={() => openCrucibleModal('diagnostic')}
+                  onOpenInterviewCrucible={() => openCrucibleModal('interview')}
+                />
+              )
             ) : (
-              <RoadmapView
-                acts={CURRICULUM_ACTS}
-                capstones={CAPSTONES}
-                progress={progress}
-                onOpenChapter={handleOpenChapter}
-                onOpenCapstone={handleOpenCapstone}
-                onOpenSandbox={handleOpenSandbox}
-              />
-            )
-          ) : (
-            <>
-              {activeTrack === 'de' && (
-                <DataEngineeringLab
-                  completedActivities={progress.completedActivities}
-                  onCompleteActivity={handleCompleteActivity}
-                />
-              )}
-              {activeTrack === 'mlops' && (
-                <MlOpsGenAiLab
-                  completedActivities={progress.completedActivities}
-                  onCompleteActivity={handleCompleteActivity}
-                />
-              )}
-              {activeTrack === 'rust-go' && (
-                <RustGoLab
-                  completedActivities={progress.completedActivities}
-                  onCompleteActivity={handleCompleteActivity}
-                />
-              )}
-              {activeTrack === 'scala-spark' && (
-                <ScalaSparkLab
-                  completedActivities={progress.completedActivities}
-                  onCompleteActivity={handleCompleteActivity}
-                />
-              )}
-              {activeTrack === 'git-cloud' && (
-                <GitCloudLab
-                  completedActivities={progress.completedActivities}
-                  onCompleteActivity={handleCompleteActivity}
-                />
-              )}
-              {activeTrack === 'chaos' && (
-                <ChaosDrillsLab
-                  solvedDrills={progress.solvedDrills}
-                  onSolveDrill={handleSolveDrill}
-                />
-              )}
-              {activeTrack === 'refresh' && (
-                <RefreshCallbackLab
-                  cardReviews={progress.cardReviews}
-                  onRateCard={handleRateCard}
-                  unlockedCardIds={unlockedCardIds}
-                  unlockAllCards={progress.unlockAllCards}
-                  onToggleUnlockAll={handleToggleUnlockAll}
-                  hasCurriculumChapters={hasCurriculumChapters}
-                />
-              )}
-            </>
-          )}
+              <>
+                {activeTrack === 'de' && (
+                  <DataEngineeringLab
+                    completedActivities={progress.completedActivities}
+                    onCompleteActivity={handleCompleteActivity}
+                    initialTab={resolveDeTab(sandboxDeepLink.tab)}
+                  />
+                )}
+                {activeTrack === 'mlops' && (
+                  <MlOpsGenAiLab
+                    completedActivities={progress.completedActivities}
+                    onCompleteActivity={handleCompleteActivity}
+                    initialTab={resolveMlOpsTab(sandboxDeepLink.tab)}
+                  />
+                )}
+                {activeTrack === 'rust-go' && (
+                  <RustGoLab
+                    completedActivities={progress.completedActivities}
+                    onCompleteActivity={handleCompleteActivity}
+                    initialTab={resolveRustGoTab(sandboxDeepLink.tab)}
+                  />
+                )}
+                {activeTrack === 'scala-spark' && (
+                  <ScalaSparkLab
+                    completedActivities={progress.completedActivities}
+                    onCompleteActivity={handleCompleteActivity}
+                    initialTab={resolveScalaSparkTab(sandboxDeepLink.tab)}
+                  />
+                )}
+                {activeTrack === 'git-cloud' && (
+                  <GitCloudLab
+                    completedActivities={progress.completedActivities}
+                    onCompleteActivity={handleCompleteActivity}
+                    initialTab={resolveGitCloudTab(sandboxDeepLink.tab) ?? 'git'}
+                    initialBudgetMode={gcpBudgetMode}
+                    onBudgetModeChange={handleBudgetModeChange}
+                  />
+                )}
+                {activeTrack === 'chaos' && (
+                  <ChaosDrillsLab
+                    solvedDrills={progress.solvedDrills}
+                    onSolveDrill={handleSolveDrill}
+                    initialDrillId={sandboxDeepLink.drillId}
+                  />
+                )}
+                {activeTrack === 'refresh' && (
+                  <RefreshCallbackLab
+                    cardReviews={progress.cardReviews}
+                    onRateCard={handleRateCard}
+                    unlockedCardIds={unlockedCardIds}
+                    unlockAllCards={progress.unlockAllCards}
+                    onToggleUnlockAll={handleToggleUnlockAll}
+                    hasCurriculumChapters={hasCurriculumChapters}
+                  />
+                )}
+              </>
+            )}
+          </Suspense>
         </main>
       </div>
+
+      {crucibleModalMode !== null && (
+        <Suspense
+          fallback={
+            <div className="modal-backdrop" role="status">
+              <div className="modal-dialog">Loading Crucible Assessment...</div>
+            </div>
+          }
+        >
+          <InterviewCrucibleModal
+            initialTab={crucibleModalMode}
+            progress={progress}
+            onClose={closeCrucibleModal}
+            onOpenChapter={handleOpenChapter}
+            onSaveDiagnostic={handleSaveDiagnostic}
+            onSaveInterviewAttempt={handleSaveInterviewAttempt}
+          />
+        </Suspense>
+      )}
 
       {modalOpen && (
         <div
@@ -1099,7 +1587,8 @@ export function App() {
                 </h2>
                 <p className="panel-subtitle">
                   Export or restore v2 Academy chapters, capstone grades, SM-2 reviews, Chaos
-                  drills, and lab completions via JSON (v1 snapshots auto-migrate).
+                  drills, lab completions, diagnostic scores, interview history, role fast-track,
+                  and imported cloud audits via JSON (v1 snapshots auto-migrate).
                 </p>
               </div>
               <button
@@ -1128,7 +1617,11 @@ export function App() {
                 <button type="button" className="btn btn-primary btn-sm" onClick={handleCopyJson}>
                   Copy Snapshot JSON
                 </button>
-                <button type="button" className="btn btn-secondary btn-sm" onClick={handleDownloadJson}>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={handleDownloadJson}
+                >
                   Download .json
                 </button>
               </div>
@@ -1139,7 +1632,9 @@ export function App() {
                 </span>
                 <pre
                   id="export-preview"
+                  role="region"
                   aria-labelledby="export-preview-label"
+                  tabIndex={0}
                   className="code-block"
                   style={{ maxHeight: 160 }}
                 >

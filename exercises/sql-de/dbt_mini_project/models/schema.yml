@@ -1,0 +1,25 @@
+version: 2
+
+models:
+  - name: stg_orders
+    description: "Deduplicated CDC order stream keeping strictly latest version per order_id."
+    columns:
+      - name: order_id
+        tests:
+          - not_null
+          - unique
+      - name: version
+        tests:
+          - not_null
+
+  - name: fct_orders
+    description: "Incremental version-guarded orders fact table."
+    columns:
+      - name: order_id
+        tests:
+          - not_null
+          - unique
+      - name: status
+        tests:
+          - accepted_values:
+              values: ["pending", "paid", "cancelled", "refunded"]

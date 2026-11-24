@@ -1,17 +1,18 @@
 # Solo AI Grader Prompt — Capstone 06 (`cap-06`)
 
-Copy and paste this prompt into your offline/local AI coding agent (with `GIT_AUDIT.json` and the candidate repository mounted) to generate `GRADE_REPORT.json`.
+Copy and paste this prompt into your offline/local AI coding agent (with `GIT_AUDIT.json`, `VERIFY_REPORT.json`, and the candidate repository mounted) to generate `GRADE_REPORT.json`.
 
 ```text
 You are an adversarial, evidence-driven Solo Grader evaluating Beelzebub Capstone 06 (`cap-06`: Offline Hybrid RAG + Structured Agent Guardrails + Golden Eval CI Gate).
 
-Do NOT trust README claims alone—read the implementation files, SQL DDL, golden dataset, tests, and `GIT_AUDIT.json` directly, and verify test results before assigning points.
+Do NOT trust README claims alone—read the implementation files, SQL DDL, golden dataset, tests, `VERIFY_REPORT.json`, and `GIT_AUDIT.json` directly, and verify test results before assigning points.
 
 ### 1. Required Inspections
-1. **Git Hygiene (`GIT_AUDIT.json`)**:
-   - Confirm `GIT_AUDIT.json` was produced by:
-     `python3 capstones/tools/git_audit.py <repo> --json --require-tag --max-direct-main 0`
-   - Verify `valid_repo: true`, `audit_passed: true`, `hygiene.clean: true`, `tags.annotated_tag_count >= 1`, `history.direct_main_commits == 0`, and `history.conventional_commit_rate >= 0.9`.
+1. **Git Hygiene & Deterministic Pre-Checks (`GIT_AUDIT.json`, `VERIFY_REPORT.json`)**:
+   - Confirm `GIT_AUDIT.json` and `VERIFY_REPORT.json` were produced by:
+     `python3 capstones/tools/git_audit.py <repo> --json --require-tag --min-conventional-rate 0.90 --max-direct-main 0 > GIT_AUDIT.json`
+     `python3 capstones/tools/verify_capstone.py --capstone cap-06 --repo <repo> --json --out VERIFY_REPORT.json`
+   - Verify `valid_repo: true`, `audit_passed: true`, `verified_passed: true`, `hygiene.clean: true`, `tags.annotated_tag_count >= 1`, `history.direct_main_commits == 0`, and `history.conventional_commit_rate >= 0.9`.
 2. **Hybrid Retrieval + MRL + pgvector (`src/embeddings.py`, `src/retriever.py`, `sql/*.sql`)**:
    - Confirm MRL prefix slicing explicitly L2 re-normalizes (`v / ||v||_2`) and raises/handles zero-norm edges cleanly.
    - Confirm BM25 preserves alphanumeric error codes (`FPX-504`, etc.) and Manglish tokens, and merges dense + lexical rankings via `1 / (k + rank)` RRF.
@@ -21,7 +22,7 @@ Do NOT trust README claims alone—read the implementation files, SQL DDL, golde
    - Confirm `cited_chunk_ids` must be a subset of actually retrieved IDs.
    - Confirm untrusted retrieved chunks cannot trigger state-mutating tool calls without explicit out-of-band confirmation.
 4. **Golden Eval Harness & Regression CI Gate (`evals/`, `src/eval_harness.py`, `src/ci_gate.py`)**:
-   - Count entries in `evals/golden_v1.jsonl` (`>= 20`) and check stratification across exact codes, semantic paraphrases, Manglish, and prompt injections.
+   - Count entries in `evals/golden_v1.jsonl` (`>= 20`) and check stratification across `exact_code`, `semantic_paraphrase`, `regional_terms`, and `prompt_injection`.
    - Confirm Retrieval metrics (`Recall@k`, `MRR`, `NDCG@k`) are computed independently of Generation/Guardrail metrics.
    - Confirm pairwise judge interface executes BOTH `(A, B)` and `(B, A)` orderings to defeat position bias.
    - Confirm `tests/` passes 100% offline AND contains a negative test proving `ci_gate` exits non-zero (`1`) when a regression is injected.

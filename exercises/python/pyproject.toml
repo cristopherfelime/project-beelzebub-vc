@@ -5,6 +5,8 @@ description = "Offline Python DE/systems coding challenges for project-beelzebub
 requires-python = ">=3.12"
 dependencies = [
     "pydantic>=2.9",
+    "duckdb>=1.1",
+    "polars>=1.0",
 ]
 
 [dependency-groups]

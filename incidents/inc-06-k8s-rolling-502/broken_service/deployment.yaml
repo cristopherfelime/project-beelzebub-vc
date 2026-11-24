@@ -1,0 +1,19 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: checkout-api
+  namespace: prod-payments
+spec:
+  replicas: 3
+  template:
+    spec:
+      containers:
+        - name: checkout-api
+          image: registry.internal/beelzebub/checkout-api:v3.1.0
+          ports:
+            - containerPort: 8080
+          env:
+            - name: KAFKA_BOOTSTRAP
+              value: "localhost:19092"
+            - name: LOG_LEVEL
+              value: "info"

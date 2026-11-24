@@ -1,0 +1,25 @@
+# Example ~/.dbt/profiles.yml snippet using keyless Application Default Credentials (OAuth).
+# Prerequisite:
+#   gcloud auth application-default login
+#   gcloud auth application-default set-quota-project beelzebub-sandbox-01
+# Zero static JSON keyfile paths are used here.
+
+beelzebub_lakehouse:
+  target: sandbox
+  outputs:
+    sandbox:
+      type: bigquery
+      method: oauth
+      project: "{{ env_var('GCP_PROJECT_ID', 'beelzebub-sandbox-01') }}"
+      dataset: beelzebub_lakehouse
+      location: us-central1
+      threads: 2
+      job_execution_timeout_seconds: 120
+      job_retries: 1
+      priority: interactive
+      # Hard per-query guardrail: 100 MiB (104,857,600 bytes)
+      maximum_bytes_billed: 104857600
+      labels:
+        env: sandbox
+        budget_tier: gdp-10-monthly
+        lab: lab-01-lakehouse-bq

@@ -11,6 +11,7 @@ import {
   saveProgress,
   scheduleReview,
   validateCapstoneGradeJson,
+  validateCloudAuditJson,
 } from '../state/progressStore';
 import type {
   CapstoneGradeRecord,
@@ -463,5 +464,318 @@ describe('progressStore v2 SM-2, migration & validation', () => {
       updatedAt: 1,
     });
     expect(() => importProgressJson(mismatchedCapstoneKey)).toThrow(/does not match capstoneId/);
+  });
+
+  it('enforces strict expectedCapstone rubric alignment, score sums, passingScore, and frugalLabProfile round-trip', () => {
+    const contract = {
+      id: 'cap-01',
+      passingScore: 80,
+      rubric: [
+        { id: 'c1', maxScore: 60 },
+        { id: 'c2', maxScore: 40 },
+      ],
+    };
+
+    const validStrict = {
+      capstoneId: 'cap-01',
+      mode: 'solo' as const,
+      graderAgent: 'ezra-reviewer',
+      totalScore: 85,
+      maxScore: 100,
+      passed: true,
+      summary: 'Solid pipeline and audit.',
+      rubricScores: [
+        { criterionId: 'c1', label: 'Core', score: 50, maxScore: 60, passed: true, notes: 'ok' },
+        { criterionId: 'c2', label: 'Git', score: 35, maxScore: 40, passed: true, notes: 'ok' },
+      ],
+      gitHygieneNotes: [],
+      revisionRequests: [],
+      gradedAt: 1_700_000_000,
+    };
+
+    expect(validateCapstoneGradeJson(JSON.stringify(validStrict), contract).totalScore).toBe(85);
+
+    expect(() =>
+      validateCapstoneGradeJson(JSON.stringify({ ...validStrict, capstoneId: 'cap-99' }), contract),
+    ).toThrow(/does not match expected/);
+
+    expect(() =>
+      validateCapstoneGradeJson(JSON.stringify({ ...validStrict, totalScore: 95 }), contract),
+    ).toThrow(/does not equal sum of rubricScores/);
+
+    expect(() =>
+      validateCapstoneGradeJson(
+        JSON.stringify({
+          ...validStrict,
+          totalScore: 70,
+          passed: true,
+          rubricScores: [
+            { criterionId: 'c1', label: 'Core', score: 40, maxScore: 60, passed: false, notes: 'low' },
+            { criterionId: 'c2', label: 'Git', score: 30, maxScore: 40, passed: true, notes: 'ok' },
+          ],
+        }),
+        contract,
+      ),
+    ).toThrow(/below passing threshold/);
+
+    expect(() =>
+      validateCapstoneGradeJson(
+        JSON.stringify({
+          ...validStrict,
+          rubricScores: [
+            { criterionId: 'c1', label: 'Core', score: 50, maxScore: 60, passed: true, notes: 'ok' },
+            { criterionId: 'unknown', label: 'Bad', score: 35, maxScore: 40, passed: true, notes: 'ok' },
+          ],
+        }),
+        contract,
+      ),
+    ).toThrow(/Unknown criterionId/);
+
+    const snap = createInitialProgress(1_700_000_123);
+    snap.frugalLabProfile = false;
+    const roundTripped = importProgressJson(exportProgressJson(snap));
+    expect(roundTripped.frugalLabProfile).toBe(false);
+
+    expect(() =>
+      importProgressJson(
+        JSON.stringify({
+          ...createInitialProgress(1),
+          frugalLabProfile: 'enterprise',
+        }),
+      ),
+    ).toThrow(/frugalLabProfile/);
+  });
+
+  it('round-trips role tracks, GCP budget mode, diagnostic results, interview history & cloud audits while blocking invalid/prototype-polluting payloads', () => {
+    const snap = createInitialProgress(1_700_000_555);
+    snap.activeRoleTrack = 'applied-genai';
+    snap.gcpBudgetMode = 'gdp-10-monthly';
+    snap.diagnosticResult = {
+      takenAt: 1_700_000_600,
+      totalCorrect: 13,
+      totalQuestions: 16,
+      actScores: {
+        'act-0': { correct: 2, total: 2 },
+        'act-6': { correct: 1, total: 2 },
+      },
+      recommendedChapters: ['ch-6-2', 'ch-6-4'],
+    };
+    snap.interviewHistory = [
+      {
+        takenAt: 1_700_000_700,
+        durationSec: 1420,
+        scorePct: 86,
+        drillsPassed: 2,
+        sqlPassed: 2,
+        designPassed: 1,
+        cardsReviewed: 4,
+      },
+    ];
+    snap.cloudLabAudits = {
+      'lab-01-zero-idle': {
+        labId: 'lab-01-zero-idle',
+        projectId: 'beelzebub-gdp-sandbox',
+        zeroBillableIdle: true,
+        auditedAt: 1_700_000_800,
+        auditDigest: 'sha256:abc123def456',
+        violationsCount: 0,
+      },
+    };
+
+    const roundTripped = importProgressJson(exportProgressJson(snap));
+    expect(roundTripped).toEqual(snap);
+
+    expect(() =>
+      importProgressJson(
+        JSON.stringify({
+          ...snap,
+          activeRoleTrack: 'vp-engineering',
+        }),
+      ),
+    ).toThrow(/activeRoleTrack/);
+
+    expect(() =>
+      importProgressJson(
+        JSON.stringify({
+          ...snap,
+          gcpBudgetMode: 'unlimited-enterprise',
+        }),
+      ),
+    ).toThrow(/gcpBudgetMode/);
+
+    expect(() =>
+      importProgressJson(
+        JSON.stringify({
+          ...snap,
+          diagnosticResult: {
+            ...snap.diagnosticResult,
+            totalQuestions: 0,
+          },
+        }),
+      ),
+    ).toThrow(/totalQuestions/);
+
+    expect(() =>
+      importProgressJson(
+        JSON.stringify({
+          ...snap,
+          diagnosticResult: {
+            ...snap.diagnosticResult,
+            actScores: { 'act-0': { correct: 3, total: 2 } },
+          },
+        }),
+      ),
+    ).toThrow(/diagnosticResult\.actScores/);
+
+    expect(() =>
+      importProgressJson(
+        JSON.stringify({
+          ...snap,
+          interviewHistory: [
+            {
+              ...snap.interviewHistory![0],
+              durationSec: -10,
+            },
+          ],
+        }),
+      ),
+    ).toThrow(/durationSec/);
+
+    expect(() =>
+      importProgressJson(
+        JSON.stringify({
+          ...snap,
+          cloudLabAudits: {
+            'lab-01-zero-idle': {
+              ...snap.cloudLabAudits!['lab-01-zero-idle'],
+              labId: 'lab-99-mismatch',
+            },
+          },
+        }),
+      ),
+    ).toThrow(/does not match labId/);
+
+    // Prototype pollution guards inside diagnosticResult.actScores & cloudLabAudits
+    const protoActPayload =
+      '{"version":2,"completedActivities":[],"solvedDrills":{},"cardReviews":{},' +
+      '"completedChapters":[],"quizScores":{},"capstoneGrades":{},"unlockAllCards":false,' +
+      '"diagnosticResult":{"takenAt":100,"totalCorrect":1,"totalQuestions":2,' +
+      '"actScores":{"__proto__":{"correct":1,"total":2}},"recommendedChapters":[]},"updatedAt":1}';
+    expect(() => importProgressJson(protoActPayload)).toThrow(/Invalid key/);
+
+    expect(() =>
+      importProgressJson(
+        JSON.stringify({
+          ...snap,
+          diagnosticResult: {
+            ...snap.diagnosticResult!,
+            actScores: { constructor: { correct: 1, total: 2 } },
+          },
+        }),
+      ),
+    ).toThrow(/Invalid key/);
+
+    const protoAuditPayload =
+      '{"version":2,"completedActivities":[],"solvedDrills":{},"cardReviews":{},' +
+      '"completedChapters":[],"quizScores":{},"capstoneGrades":{},"unlockAllCards":false,' +
+      '"cloudLabAudits":{"__proto__":{"labId":"__proto__","projectId":"p","zeroBillableIdle":true,"auditedAt":1,"auditDigest":"d","violationsCount":0}},"updatedAt":1}';
+    expect(() => importProgressJson(protoAuditPayload)).toThrow(/Invalid key/);
+
+    expect(() =>
+      importProgressJson(
+        JSON.stringify({
+          ...snap,
+          cloudLabAudits: {
+            prototype: {
+              labId: 'prototype',
+              projectId: 'p',
+              zeroBillableIdle: true,
+              auditedAt: 1,
+              auditDigest: 'd',
+              violationsCount: 0,
+            },
+          },
+        }),
+      ),
+    ).toThrow(/Invalid key/);
+  });
+
+  it('validates CLOUD_AUDIT.json in raw camelCase and fenced snake_case formats with expectedLabId checks', () => {
+    const rawCamel = JSON.stringify({
+      labId: 'lab-01-zero-idle',
+      projectId: 'beelzebub-gdp-10',
+      zeroBillableIdle: true,
+      auditedAt: 1_700_000_900,
+      auditDigest: 'sha256:00112233',
+      violationsCount: 0,
+    });
+    const parsedCamel = validateCloudAuditJson(rawCamel, 'lab-01-zero-idle');
+    expect(parsedCamel).toEqual({
+      labId: 'lab-01-zero-idle',
+      projectId: 'beelzebub-gdp-10',
+      zeroBillableIdle: true,
+      auditedAt: 1_700_000_900,
+      auditDigest: 'sha256:00112233',
+      violationsCount: 0,
+    });
+
+    const fencedSnake =
+      '```json\n' +
+      JSON.stringify(
+        {
+          lab_id: 'lab-02-bq-rag',
+          project_id: 'beelzebub-gdp-10',
+          zero_billable_idle: false,
+          audited_at: '2026-11-24T01:00:00.000Z',
+          audit_digest: 'sha256:deadbeef',
+          violations: ['Cloud Run min-instances=1 detected', 'NAT gateway active'],
+        },
+        null,
+        2,
+      ) +
+      '\n```';
+    const parsedSnake = validateCloudAuditJson(fencedSnake, 'lab-02-bq-rag');
+    expect(parsedSnake.labId).toBe('lab-02-bq-rag');
+    expect(parsedSnake.projectId).toBe('beelzebub-gdp-10');
+    expect(parsedSnake.zeroBillableIdle).toBe(false);
+    expect(parsedSnake.auditDigest).toBe('sha256:deadbeef');
+    expect(parsedSnake.violationsCount).toBe(2);
+    expect(parsedSnake.auditedAt).toBe(Date.parse('2026-11-24T01:00:00.000Z'));
+
+    expect(() => validateCloudAuditJson(fencedSnake, 'lab-01-zero-idle')).toThrow(
+      /does not match expected/,
+    );
+    expect(() =>
+      validateCloudAuditJson(
+        JSON.stringify({
+          labId: 'lab-01-zero-idle',
+          projectId: 'beelzebub-gdp-10',
+          zeroBillableIdle: true,
+          auditedAt: 1_700_000_900,
+          auditDigest: 'sha256:bad',
+          violationsCount: 2,
+        }),
+      ),
+    ).toThrow(/zeroBillableIdle|violations/i);
+    expect(() =>
+      validateCloudAuditJson(
+        JSON.stringify({
+          labId: 'lab-01-zero-idle',
+          projectId: 'beelzebub-gdp-10',
+          zeroBillableIdle: false,
+          auditedAt: 1_700_000_900,
+          auditDigest: 'sha256:bad',
+          violationsCount: 1,
+          violations: ['v1', 'v2'],
+        }),
+      ),
+    ).toThrow(/violations/i);
+    expect(() =>
+      validateCloudAuditJson(
+        '{"labId":"__proto__","projectId":"p","zeroBillableIdle":true,"auditedAt":1,"auditDigest":"d","violationsCount":0}',
+      ),
+    ).toThrow(/Invalid key/);
+    expect(() => validateCloudAuditJson('')).toThrow();
+    expect(() => validateCloudAuditJson('{bad')).toThrow();
   });
 });

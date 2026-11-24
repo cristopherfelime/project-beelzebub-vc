@@ -3,13 +3,13 @@ import type { ActDefinition, CapstoneDefinition } from '../types';
 export const ACT_5: ActDefinition = {
   id: 'act-5',
   number: 5,
-  title: 'Serving, Kubernetes/GKE, Observability & Git Release Ops',
+  title: 'Serving, Kubernetes/GKE, Observability, IaC & Git Release Ops',
   subtitle:
-    'Multi-stage tight-RAM containers, Little\'s Law serving latency, Kubernetes/GKE probes & QoS, drift monitoring, and Git incident rollbacks',
+    'Hardened multi-stage containers, Little\'s Law serving concurrency, Kubernetes/GKE probes & QoS, Prometheus cardinality & OTel tail-sampling, Terraform/OpenTofu IaC, VPC/PSC/DNS/KMS networking, and Git release rollbacks',
   accent: '#14b8a6',
   professions: ['mlops', 'k8s', 'gcp', 'git', 'systems'],
   summary:
-    'Ship lean non-root containers onto systemd VMs, Cloud Run, and Kubernetes/GKE without OOMKilled Exit 137 crashes or runaway GPU bills, monitor feature drift, and execute safe team Git rollbacks and hotfix releases.',
+    'Ship hardened non-root containers onto systemd hosts, Cloud Run, and Kubernetes/GKE without OOMKilled Exit 137 crashes or rollout 502s; prevent Prometheus high-cardinality OOMs with PromQL RED/USE and OTel tail-sampling; design VPC/CIDR, Private Service Connect, split-horizon DNS, mTLS, and KMS/CMEK secrets within $10/mo GDP & $300 Trial guardrails; manage Terraform/OpenTofu IaC + ArgoCD GitOps; and execute safe team Git rollbacks.',
   prerequisites: [
     'Act 0: Engineering Bedrock & Solo Craft',
     'Act 4: Production ML, Feature Stores & Experiment Lineage',
@@ -20,79 +20,79 @@ export const ACT_5: ActDefinition = {
       id: 'ch-5-1',
       actId: 'act-5',
       number: '5.1',
-      title: 'Production Containers & Tight-RAM Linux Ops — Multi-Stage Docker, systemd (e2-micro), Artifact Registry & Cloud Run',
+      title: 'Production Containers, Security Hygiene & Tight-RAM Linux Ops',
       subtitle:
-        'Multi-stage uv slim builds, non-root USER, cgroup v2 MemoryHigh/MemoryMax & OOMScoreAdjust, Artifact Registry cleanup, and Cloud Run scale-to-zero',
+        'Multi-stage uv BuildKit builds, non-root USER 10001, .dockerignore, multi-arch & Trivy CVE scanning, systemd cgroup v2 guards, and Artifact Registry / Cloud Run',
       estimatedMinutes: 25,
       professions: ['mlops', 'gcp', 'systems'],
       painFirst: {
-        headline: '2.8 GB Root Docker Image OOM-Kills Postgres on 1 GB e2-micro & Breaks CI Budget',
+        headline: '2.8 GB Root Docker Image Leaks `.env`, Fails CVE Scan & OOM-Kills Postgres on 1 GB Host',
         scenario:
-          'A single-stage Python Dockerfile ships gcc, build-essential, uv caches, and `.env` as `root`. Deployed on a 1 GB `e2-micro` VM alongside SQLite/Postgres, a memory spike makes the Linux kernel OOM-kill the database first and fills Artifact Registry with stale layers.',
+          'A single-stage Python Dockerfile ships gcc, build-essential, and local `.env` secrets as `root`, pulls unpinned base tags with critical CVEs, and omits cgroup caps on a tight 1 GB host--killing Postgres first on a memory spike while bloating Artifact Registry.',
         failureCost:
-          'Corrupted database connections, slow cold starts on Cloud Run, security exposure from root UID 0, and silent container storage charges.',
+          'Baked-in credential leaks, unpatched container vulnerabilities, slow Cloud Run cold starts, and storage/VM outages.',
       },
       sections: [
         {
-          heading: 'Multi-Stage uv Builds, Non-Root USER & Strict .dockerignore',
+          heading: 'Multi-Stage BuildKit Cache, Non-Root USER 10001 & Strict .dockerignore',
           paragraphs: [
-            'Training dependencies (`build-essential`, `gcc`, `pytest`, `.git`, `.env`) never belong in a serving image. Use a two-stage Dockerfile: compile wheels or sync a virtualenv with `uv sync --frozen --no-dev` in the builder stage, then copy only `/app/.venv` and inference source into `python:3.12-slim` (or distroless).',
-            'Always add a non-root `USER appuser` (`uid 10001`), set `PYTHONDONTWRITEBYTECODE=1` and `PYTHONUNBUFFERED=1`, and keep `.env`, `mlruns/`, and `logs/` inside `.dockerignore` so local secrets never bake into image layers.',
+            'Training tools (`build-essential`, `gcc`, `pytest`, `.git`, `.env`) never belong in a serving image. Use a two-stage Dockerfile: sync runtime dependencies with `uv sync --frozen --no-dev` using a BuildKit cache mount (`--mount=type=cache,target=/root/.cache/uv`) in the builder stage, then copy only `/app/.venv` and inference code with `--chown=10001:10001` into a digest-pinned `python:3.12-slim` runtime stage.',
+            'Always run as non-root `USER 10001`, set `PYTHONDONTWRITEBYTECODE=1` and `PYTHONUNBUFFERED=1`, maintain a strict `.dockerignore` (`.env*`, `.git`, `mlruns/`, `tests/`, `__pycache__`), scan every build with `trivy image --severity HIGH,CRITICAL --exit-code 1`, and publish multi-arch manifests (`docker buildx build --platform linux/amd64,linux/arm64`) so Apple Silicon dev builds and x86_64 cloud nodes share identical tested digests.',
           ],
           bullets: [
-            'Multi-stage builds routinely shrink ML API images from 2.5+ GB down to 180-350 MB.',
-            'Exec-form `ENTRYPOINT ["uvicorn", ...]` preserves PID 1 `SIGTERM` signal handling for graceful draining.',
+            'Multi-stage builds + BuildKit cache mounts shrink ML API images from 2.5+ GB down to ~180-320 MB and cut CI rebuild time.',
+            'Exec-form `ENTRYPOINT ["uvicorn", ...]` places the server at PID 1 so `SIGTERM` drains in-flight requests cleanly.',
           ],
           takeaway:
-            'Build wheels in stage 1, copy only `.venv` + app code into stage 2 as non-root `USER`, and block `.env` via `.dockerignore`.',
+            'Build with BuildKit caches in stage 1, copy `--chown=10001:10001` into a non-root digest-pinned runtime stage, block secrets via `.dockerignore`, and fail CI on Trivy HIGH/CRITICAL CVEs.',
         },
         {
-          heading: 'Tight-RAM Linux Ops on 1 GB e2-micro VMs (systemd cgroup v2)',
+          heading: 'Frugal Tight-RAM Linux Ops via systemd cgroup v2',
           paragraphs: [
-            'When hosting services on GCP’s Always Free 1 GB `e2-micro` VM, uncontrolled bursty workers starve the whole host into kswapd thrashing before crashing.',
-            'Configure systemd `[Unit]` restart rate guards (`StartLimitIntervalSec=120`, `StartLimitBurst=5`) alongside `[Service]` cgroup v2 controls: `MemoryHigh` applies reclaim throttling early, `MemoryMax` triggers a clean per-unit OOM kill before global thrashing, and positive `OOMScoreAdjust=+500` instructs the kernel to sacrifice expendable workers before negative-scored databases (`-300`).',
+            'When running small sidecars or workers on tight-RAM Linux hosts (such as a 1 GB Always-Free `e2-micro` VM), a bursty Python process triggers global `kswapd` thrashing unless bounded per unit.',
+            'Guard each worker unit with `[Unit]` crash-loop throttling (`StartLimitIntervalSec=120`, `StartLimitBurst=5`) and `[Service]` cgroup v2 limits: `MemoryHigh` throttles allocation early, `MemoryMax` isolates hard OOM kills to that unit, and positive `OOMScoreAdjust=+500` sacrifices expendable workers before negative-scored databases (`-300`).',
           ],
           takeaway:
-            'Pair `MemoryHigh` (soft reclaim) + `MemoryMax` (hard cgroup cap) + `OOMScoreAdjust` ordering so runaway workers die cleanly before critical storage processes.',
+            'Pair `MemoryHigh` + `MemoryMax` + `OOMScoreAdjust` so leaky workers die cleanly before stateful processes.',
         },
         {
-          heading: 'GCP Artifact Registry Cleanup & Cloud Run Scale-to-Zero',
+          heading: 'Artifact Registry Cleanup & Cloud Run Scale-to-Zero',
           paragraphs: [
-            'GCP Artifact Registry bills $0.10/GB-month beyond 0.5 GB Always Free. Pushing CI tags daily without retention rules quietly piles up tens of gigabytes of untagged layers. Attach a cleanup policy keeping only the latest 5 tagged releases and purging untagged manifests after 7 days.',
-            'For stateless HTTP inference, Cloud Run provides serverless containers with 2M requests/month Always Free when `min-instances=0` (scale-to-zero). Enabling `min-instances >= 1` disables scale-to-zero and bills idle compute 24/7.',
+            'Attach an Artifact Registry retention policy keeping only the latest 5 tagged releases and purging untagged manifests after 7 days so daily CI pushes do not exceed free/low-cost storage bounds.',
+            'Deploy stateless HTTP inference on Cloud Run with `min-instances=0` (scale-to-zero) so idle periods incur $0 compute; enable `min-instances >= 1` only when p99 cold-start SLOs explicitly justify 24/7 billing.',
           ],
           takeaway:
-            'Combine slim multi-stage images, Artifact Registry retention policies, and Cloud Run `min-instances=0` to keep serverless container hosting near $0.',
+            'Combine slim scanned multi-arch images, registry retention policies, and Cloud Run `min-instances=0` for secure, near-zero idle hosting.',
         },
       ],
       visuals: [
         {
           kind: 'animated-flow',
           id: 'vis-5-1-container-ops',
-          title: 'Multi-Stage Build -> Artifact Registry -> Cloud Run / e2-micro Flow',
+          title: 'Hardened Multi-Stage Build -> CVE Gate -> Artifact Registry -> Runtime Flow',
           subtitle:
-            'Lean non-root container packaging, retention cleanup, Cloud Run scale-to-zero, and systemd cgroup protection',
+            'BuildKit multi-arch packaging, Trivy CVE gating, registry pruning, Cloud Run scale-to-zero, and systemd cgroup caps',
           nodes: [
             {
               id: 'docker-build',
-              label: 'Multi-Stage uv Build',
-              sublabel: 'Builder -> slim non-root',
+              label: 'BuildKit Multi-Arch',
+              sublabel: 'uv cache -> USER 10001',
               lane: 0,
               badge: '~240 MB',
               accent: 'blue',
               detail:
-                'Installs frozen runtime deps in stage 1, copies only .venv + app to non-root python:3.12-slim.',
+                'Builds amd64/arm64 images with .dockerignore secret exclusions, BuildKit uv cache mount, and non-root USER 10001.',
             },
             {
               id: 'artifact-reg',
-              label: 'Artifact Registry',
-              sublabel: 'Keep last 5 tags policy',
+              label: 'Trivy Gate & Registry',
+              sublabel: 'CVE scan + keep 5 tags',
               lane: 0,
-              badge: 'Pruned',
+              badge: 'Scanned',
               gcpService: 'ArtifactReg',
               accent: 'purple',
               detail:
-                'Stores immutable digest-pinned images while retention policy deletes stale untagged layers.',
+                'Blocks HIGH/CRITICAL CVEs before pushing digest-pinned manifests; cleanup policy purges stale untagged layers.',
             },
             {
               id: 'cloud-run',
@@ -103,18 +103,18 @@ export const ACT_5: ActDefinition = {
               gcpService: 'Cloud Run',
               accent: 'green',
               detail:
-                'Spins container up on HTTPS traffic and scales to 0 after idle period (2M reqs/mo free).',
+                'Spins non-root container up on HTTPS traffic and scales back to zero when idle.',
             },
             {
               id: 'e2-micro',
-              label: 'e2-micro systemd Host',
-              sublabel: '1 GB RAM Always Free VM',
+              label: 'Frugal systemd Host',
+              sublabel: '1 GB RAM cgroup v2',
               lane: 1,
               badge: 'cgroup v2',
               gcpService: 'Compute Eng',
               accent: 'orange',
               detail:
-                'Always Free us-central1/us-west1/us-east1 VM guarded by systemd MemoryHigh/MemoryMax limits.',
+                'Tight-RAM Linux host guarded by systemd StartLimit* and cgroup v2 MemoryHigh/MemoryMax limits.',
             },
             {
               id: 'worker-unit',
@@ -138,34 +138,34 @@ export const ACT_5: ActDefinition = {
             },
           ],
           edges: [
-            { from: 'docker-build', to: 'artifact-reg', label: 'Push digest', animated: true },
+            { from: 'docker-build', to: 'artifact-reg', label: 'Trivy pass -> Push', animated: true },
             { from: 'artifact-reg', to: 'cloud-run', label: 'Deploy min=0', animated: true },
-            { from: 'artifact-reg', to: 'e2-micro', label: 'Pull image', dashed: true },
+            { from: 'artifact-reg', to: 'e2-micro', label: 'Pull digest', dashed: true },
             { from: 'e2-micro', to: 'worker-unit', label: 'cgroup v2 cap', animated: true },
             { from: 'e2-micro', to: 'db-unit', label: 'Protect DB', animated: true },
             { from: 'cloud-run', to: 'db-unit', label: 'Authorized RPC', dashed: true },
           ],
           steps: [
             {
-              title: '1. Package Minimal Non-Root Container',
+              title: '1. Package & Scan Multi-Arch Non-Root Container',
               activeNodeIds: ['docker-build', 'artifact-reg'],
               activeEdgeIndices: [0],
               caption:
-                'Multi-stage uv builds strip compilers and secrets, pushing a compact digest-pinned image to Artifact Registry.',
+                'Multi-stage BuildKit + .dockerignore strips compilers and secrets, passes Trivy CVE checks, and pushes a pruned digest.',
             },
             {
               title: '2. Serve Serverless Requests on Cloud Run',
               activeNodeIds: ['artifact-reg', 'cloud-run'],
               activeEdgeIndices: [1],
               caption:
-                'Cloud Run deploys the pruned image with `min-instances=0` so zero traffic incurs zero compute spend.',
+                'Cloud Run deploys the scanned image with `min-instances=0` so zero traffic incurs zero idle compute.',
             },
             {
-              title: '3. Guard 1 GB e2-micro Workers via systemd cgroups',
+              title: '3. Guard Tight-RAM Workers via systemd cgroups',
               activeNodeIds: ['artifact-reg', 'e2-micro', 'worker-unit'],
               activeEdgeIndices: [2, 3],
               caption:
-                'On tight-RAM VMs, `MemoryHigh` throttles early and `MemoryMax` bounds worker leaks cleanly.',
+                'On 1 GB hosts, `MemoryHigh` throttles early and `MemoryMax` bounds worker leaks cleanly.',
             },
             {
               title: '4. Preserve Priority Ordering Under OOM',
@@ -179,37 +179,47 @@ export const ACT_5: ActDefinition = {
       ],
       codeComparisons: [
         {
-          title: 'Single-Stage Root Dockerfile + Uncapped systemd vs Multi-Stage + cgroup v2 Guarded Unit',
+          title: 'Single-Stage Root Dockerfile vs Hardened BuildKit Multi-Stage + .dockerignore',
           language: 'dockerfile',
-          badLabel: 'Single-stage root image (~2.4 GB) + shell-form CMD breaks SIGTERM',
+          badLabel: 'Root UID 0 image (~2.4 GB), leaks .env, shell CMD breaks SIGTERM',
           badCode: `FROM python:3.12
 WORKDIR /app
-COPY . .                 # Copies .env, .git, and __pycache__!
+COPY . .                 # Copies .env, .git, tests/, and __pycache__!
 RUN pip install -r requirements.txt
 CMD uvicorn app.main:app --host 0.0.0.0 --port 8000`,
-          goodLabel: 'Multi-stage uv slim image, non-root USER 10001, exec ENTRYPOINT',
-          goodCode: `FROM python:3.12-slim AS builder
+          goodLabel: 'BuildKit cache, non-root USER 10001, .dockerignore, exec ENTRYPOINT',
+          goodCode: `# .dockerignore:
+# .git
+# .env*
+# mlruns/
+# tests/
+# __pycache__/
+
+# syntax=docker/dockerfile:1.7
+FROM python:3.12-slim@sha256:6c4b0f6c090425f6d6f000000000000000000000000000000000000000000000 AS builder
 COPY --from=ghcr.io/astral-sh/uv:0.6 /uv /usr/local/bin/uv
 WORKDIR /app
 COPY pyproject.toml uv.lock ./
-RUN uv sync --frozen --no-dev --no-install-project
+RUN --mount=type=cache,target=/root/.cache/uv \\
+    uv sync --frozen --no-dev --no-install-project
 
-FROM python:3.12-slim
-RUN useradd --uid 10001 --create-home appuser
+FROM python:3.12-slim@sha256:6c4b0f6c090425f6d6f000000000000000000000000000000000000000000000
+RUN useradd --uid 10001 --create-home --shell /usr/sbin/nologin appuser
 WORKDIR /app
-COPY --from=builder /app/.venv /app/.venv
-COPY app/ /app/app/
+COPY --from=builder --chown=10001:10001 /app/.venv /app/.venv
+COPY --chown=10001:10001 app/ /app/app/
 ENV PATH="/app/.venv/bin:\${PATH}" PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 USER 10001
 EXPOSE 8000
+# CI: docker buildx build --platform linux/amd64,linux/arm64 -t org/fraud-api:v1 . && trivy image --exit-code 1 --severity HIGH,CRITICAL org/fraud-api:v1
 ENTRYPOINT ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]`,
           explanation:
-            'Builder isolation removes compilers and lockfile caches, non-root `USER 10001` restricts container privileges, and JSON-array `ENTRYPOINT` forwards `SIGTERM` cleanly to Uvicorn.',
+            'Pinning the base digest, excluding `.env` via `.dockerignore`, caching `uv` with BuildKit mounts without baking cache into image layers, copying with `--chown=10001:10001`, running as `USER 10001`, and gating CI with `trivy` + `buildx` multi-arch builds hardens both security and supply-chain portability.',
         },
       ],
       internalsCallouts: [
         {
-          title: 'systemd Unit Configuration for 1 GB e2-micro Stability',
+          title: 'systemd Unit Configuration for Tight-RAM Linux Stability',
           summary:
             'Combine `[Unit]` start-limit throttling with `[Service]` `MemoryHigh`, `MemoryMax`, and `OOMScoreAdjust`.',
           formula: 'OOMKill Priority Score: -1000 (immune) ... 0 (default) ... +1000 (kill first)',
@@ -230,65 +240,89 @@ ENTRYPOINT ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]`,
       gcpNotes: {
         services: ['Artifact Registry', 'Cloud Run', 'Compute Engine (e2-micro)'],
         pattern:
-          'Publish multi-stage digest-pinned images to Artifact Registry, deploy stateless inference APIs to Cloud Run (`min-instances=0`), and reserve Always Free `e2-micro` (`us-central1`/`us-west1`/`us-east1`, 30 GB standard PD) for tiny background daemons.',
+          'Publish scanned multi-arch digest-pinned images to Artifact Registry, deploy stateless inference APIs to Cloud Run (`min-instances=0`), and reserve frugal `e2-micro` systemd hosts for lightweight background daemons.',
         creditGuardrail:
-          'Configure Artifact Registry cleanup policies immediately so old 1 GB+ images do not exceed the 0.5 GB free tier, and keep Cloud Run `min-instances=0` on dev/staging services so idle endpoints stay $0.',
+          'Protect both your $10/mo GDP recurring credits (`us-central1`) and $300 Trial: stay under the 0.5 GB Artifact Registry free tier via `keep-2` + untagged cleanup rules, keep Cloud Run `min-instances=0` with `INGRESS_TRAFFIC_ALL` + IAM invoker (avoiding a `$18+/mo` LB), and use Always-Free `e2-micro` only in eligible US regions.',
+        cloudCrosswalk: {
+          aws: 'Amazon ECR (lifecycle policies + Inspector CVE scan) + AWS App Runner / ECS Fargate',
+          azure: 'Azure Container Registry (acr purge + Defender scan) + Azure Container Apps (KEDA scale-to-zero)',
+          altDataStack: 'Docker Buildx + GHCR / Harbor + Trivy CVE Gate + systemd cgroup v2',
+        },
       },
       quiz: [
         {
           id: 'q-5-1-1',
           question:
-            'On a 1 GB `e2-micro` VM running both a leaky Python ML worker and PostgreSQL, what configuration protects Postgres and avoids infinite kswapd stalls?',
+            'On a 1 GB tight-RAM host running both a Python ML worker and PostgreSQL, what systemd cgroup configuration shields Postgres without inducing swap thrashing?',
+          codeSnippet: `[Unit]
+StartLimitIntervalSec=120
+StartLimitBurst=5
+[Service]
+MemoryHigh=384M
+MemoryMax=512M
+OOMScoreAdjust=500`,
           options: [
             {
               id: 'a',
-              label: 'Set `MemoryHigh` + `MemoryMax` on the worker with `OOMScoreAdjust=+500`, while keeping Postgres at `OOMScoreAdjust=-300`.',
+              label: 'Lowering `MemoryHigh` to `64M` while dropping `MemoryMax` lets the kernel slowly page out unused Python objects to swap instead of killing workers.',
               explanation:
-                'Correct! `MemoryHigh` throttles early, `MemoryMax` hard-caps the worker cgroup, and `+500` ensures the worker dies before `-300` Postgres.',
+                'Incorrect: an ultra-low `MemoryHigh` without `MemoryMax` forces continuous kernel reclaim thrashing and stalls every process.',
             },
             {
               id: 'b',
-              label: 'Set `OOMScoreAdjust=-900` on the leaky Python worker and remove `MemoryMax`.',
-              explanation: 'Incorrect: `-900` protects the worker and forces the kernel to kill Postgres first.',
+              label: 'Setting `OOMScoreAdjust=-900` on the worker and `+500` on PostgreSQL prioritizes keeping inference requests alive while Postgres restarts.',
+              explanation:
+                'Incorrect: `-900` shields the leaky worker and directs the kernel OOM killer straight at PostgreSQL.',
             },
             {
               id: 'c',
-              label: 'Disable `MemoryMax` and set `MemoryHigh=50M` so every page swaps forever.',
-              explanation: 'Incorrect: tiny `MemoryHigh` without `MemoryMax` induces continuous reclaim thrashing.',
+              label: '`MemoryHigh` throttles early, `MemoryMax` caps the cgroup, and `+500` kills the worker before `-300` Postgres.',
+              explanation:
+                'Correct! Combined `MemoryHigh` + `MemoryMax` bounds memory leaks cleanly to the unit, and positive `OOMScoreAdjust` puts the worker ahead of Postgres in the kill queue.',
             },
             {
               id: 'd',
-              label: 'Run the Docker container with `--privileged` and `USER root`.',
-              explanation: 'Incorrect: root privileges worsen blast radius and do not bound cgroup RAM.',
+              label: 'Running Docker with `--privileged` disables cgroup v2 `memory.max` limits so the kernel shares RAM dynamically.',
+              explanation:
+                'Incorrect: `--privileged` breaks container isolation and allows host starvation without protecting Postgres.',
             },
           ],
-          correctOptionId: 'a',
+          correctOptionId: 'c',
         },
         {
           id: 'q-5-1-2',
           question:
-            'Why does Cloud Run with `min-instances=0` cost $0 when idle whereas `min-instances=1` consumes credits continuously?',
+            'What security and reliability bugs exist simultaneously in the single-stage Dockerfile below?',
+          codeSnippet: `FROM python:3.12
+WORKDIR /app
+COPY . .
+RUN pip install -r requirements.txt
+RUN rm -f .env
+CMD uvicorn app.main:app --host 0.0.0.0 --port 8000`,
           options: [
             {
               id: 'a',
-              label: '`min-instances=0` scales container instances down to zero between requests, while `min-instances=1` keeps 1 vCPU/RAM container billed 24/7.',
+              label: 'Layer 3 retains `.env` permanently even after `rm`, container runs as root, and shell `CMD` masks `SIGTERM`.',
               explanation:
-                'Correct! Only use `min-instances >= 1` when strict cold-start latency budgets justify 24/7 idle compute billing.',
+                'Correct! Immutable OCI layers keep `.env` in image history unless blocked in `.dockerignore`, running without `USER` leaves UID 0, and shell-form `CMD` spawns `/bin/sh` as PID 1.',
             },
             {
               id: 'b',
-              label: 'Cloud Run bills $0.50 per MB of Dockerfile size only when `min-instances=1`.',
-              explanation: 'Incorrect: container storage lives in Artifact Registry.',
+              label: '`RUN rm -f .env` securely purges `.env` across all prior layers once `docker build` compresses the final manifest.',
+              explanation:
+                'Incorrect: OCI tar layers are immutable; deleting a file in layer 5 adds a whiteout file while layer 3 still holds the plaintext secret.',
             },
             {
               id: 'c',
-              label: '`min-instances=0` switches containers from Linux to WebAssembly.',
-              explanation: 'Incorrect: runtime container binary stays identical.',
+              label: 'Using `FROM python:3.12` prevents `pip` from resolving pre-compiled manylinux wheels on `linux/arm64` hosts.',
+              explanation:
+                'Incorrect: `python:3.12` supports multi-arch wheels, though it ships ~1 GB of compilers unneeded at runtime.',
             },
             {
               id: 'd',
-              label: 'Always Free quota applies exclusively to `min-instances=2`.',
-              explanation: 'Incorrect: Always Free covers requests and active vCPU/GB-seconds under scale-to-zero.',
+              label: 'Shell-form `CMD` automatically translates `SIGTERM` into `SIGINT` for graceful Uvicorn draining.',
+              explanation:
+                'Incorrect: `/bin/sh -c` often fails to forward `SIGTERM` to child processes, causing abrupt `SIGKILL` drops.',
             },
           ],
           correctOptionId: 'a',
@@ -296,36 +330,105 @@ ENTRYPOINT ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]`,
         {
           id: 'q-5-1-3',
           question:
-            'What security and reliability gap exists if `.env` is present in the build context without `.dockerignore`?',
+            'Why use BuildKit `--mount=type=cache,target=/root/.cache/uv` inside a multi-stage Dockerfile instead of running `uv sync` without a mount?',
           options: [
             {
               id: 'a',
-              label: '`COPY . .` bakes local `.env` secrets permanently into immutable image layers and may override injected production env vars.',
+              label: 'BuildKit cache mounts disable SHA256 digest verification on `uv.lock` to speed up network fetches.',
               explanation:
-                'Correct! Even deleting `.env` in a later `RUN` step leaves it inside the earlier layer; block it upfront in `.dockerignore`.',
+                'Incorrect: `uv sync --frozen` still enforces exact lockfile hashes.',
             },
             {
               id: 'b',
-              label: 'Docker refuses to build images whenever a `.env` file exists.',
-              explanation: 'Incorrect: Docker happily copies `.env` into the image unless excluded.',
+              label: 'Cache mounts automatically share compiled `.venv` directories between `linux/amd64` and `linux/arm64` containers.',
+              explanation:
+                'Incorrect: compiled native extensions remain architecture-specific.',
             },
             {
               id: 'c',
-              label: 'Uvicorn converts `.env` values into `SIGTERM` handlers.',
-              explanation: 'Incorrect: `.env` is just a file read by dotenv libraries.',
+              label: 'Cache mounts bypass SHA256 lockfile verification whenever `uv sync --frozen` detects repeated dependency graphs.',
+              explanation:
+                'Incorrect: `uv sync --frozen` continues enforcing exact `uv.lock` hashes regardless of cache mounts.',
             },
             {
               id: 'd',
-              label: 'Artifact Registry automatically strips `.env` files on push.',
-              explanation: 'Incorrect: registries store opaque image layers verbatim.',
+              label: 'Wheel downloads persist on the builder host across runs without bloating committed image layers.',
+              explanation:
+                'Correct! `--mount=type=cache` accelerates repeated builds while keeping downloaded wheel archives out of the pushed OCI image layers.',
+            },
+          ],
+          correctOptionId: 'd',
+        },
+        {
+          id: 'q-5-1-4',
+          question:
+            'Why does Cloud Run with `min-instances=0` incur $0 idle compute while `min-instances=1` consumes continuous credits?',
+          options: [
+            {
+              id: 'a',
+              label: 'Artifact Registry only bills layer storage per container image once `min-instances` is raised above zero.',
+              explanation:
+                'Incorrect: Artifact Registry storage billing depends on stored gigabytes regardless of Cloud Run scaling settings.',
+            },
+            {
+              id: 'b',
+              label: '`min-instances=0` scales containers down to zero between requests, while `1` keeps an instance billed 24/7.',
+              explanation:
+                'Correct! Use `min-instances=0` by default and reserve `>= 1` only when cold-start latency SLOs justify continuous billing.',
+            },
+            {
+              id: 'c',
+              label: 'Setting `min-instances=1` forces Cloud Run to provision dedicated single-tenant GPU VMs automatically.',
+              explanation:
+                'Incorrect: `min-instances` controls warm container count on standard CPU/memory unless GPU resources are explicitly configured.',
+            },
+            {
+              id: 'd',
+              label: 'Cloud Run Always-Free request quotas apply strictly to services whose `min-instances` equals at least one.',
+              explanation:
+                'Incorrect: Always-Free vCPU/memory-seconds and request quotas apply under scale-to-zero.',
+            },
+          ],
+          correctOptionId: 'b',
+        },
+        {
+          id: 'q-5-1-5',
+          question:
+            'You develop on an Apple Silicon (`arm64`) laptop and deploy to x86_64 (`amd64`) Cloud Run/GKE nodes. What CI practice prevents `exec format error` and unverified base image drift?',
+          options: [
+            {
+              id: 'a',
+              label: 'Build multi-arch manifests via `docker buildx`, pin base images by SHA256 digest, and gate pushes with `trivy`.',
+              explanation:
+                'Correct! Multi-arch `buildx` builds valid `amd64`/`arm64` manifests, digest pinning blocks upstream tag mutation, and `trivy` catches critical CVEs.',
+            },
+            {
+              id: 'b',
+              label: 'Push your local `arm64` image with `:latest` tag so Cloud Run invokes transparent QEMU translation at runtime.',
+              explanation:
+                'Incorrect: Cloud Run requires `linux/amd64` binaries; pushing `arm64`-only images crashes on startup with `exec format error`.',
+            },
+            {
+              id: 'c',
+              label: 'Install `gcc` and `build-essential` inside the final runtime stage so containers recompile Python C extensions on boot.',
+              explanation:
+                'Incorrect: compiling at pod startup bloats image size, violates read-only rootfs hygiene, and blows up cold-start latency.',
+            },
+            {
+              id: 'd',
+              label: 'Copy `/app/.venv` with default `root:root` ownership and allow `--allow-privileged` overrides in production YAML.',
+              explanation:
+                'Incorrect: running as `root` widens container breakout blast radius and fails non-root admission policies.',
             },
           ],
           correctOptionId: 'a',
         },
       ],
-      unlocksFlashcardIds: ['fc-gcp-10'],
+      unlocksFlashcardIds: ['fc-gcp-10', 'fc-k8s-13'],
       relatedDrillIds: ['vm-systemd-memoryhigh-oomscore'],
-      relatedExercisePath: 'exercises/python/',
+      relatedExercisePath: 'exercises/python',
+      relatedIncidentPaths: ['incidents/inc-01-oom-exit137', 'incidents/inc-10-docker-dns-split-listener'],
+      roleCoreTracks: ['platform-sre', 'mlops'],
       relatedLabTrack: 'git-cloud',
     },
     {
@@ -505,12 +608,19 @@ async def predict(req: PredictRequest):
     # BUG 2: Zero concurrency cap lets Little's Law queue L spiral when traffic spikes!
     scores = session.run(None, {"features": to_array(req)})[1]
     return {"prob": float(scores[0, 1])}`,
-          goodLabel: 'Offload CPU inference via sync route / bounded semaphore + 503 load shedding',
+          goodLabel: 'Offload CPU inference with single-thread ORT + bounded semaphore + 503 shedding',
           goodCode: `import asyncio
+import onnxruntime as ort
 from fastapi import FastAPI, HTTPException
 
 app = FastAPI()
 INFLIGHT_SEM = asyncio.Semaphore(16)  # Cap max in-flight queue depth L
+
+# Pin intra/inter threads to 1 so 16 concurrent threadpool workers do NOT oversubscribe OpenMP!
+sess_opts = ort.SessionOptions()
+sess_opts.intra_op_num_threads = 1
+sess_opts.inter_op_num_threads = 1
+SESSION = ort.InferenceSession("model.onnx", sess_options=sess_opts, providers=["CPUExecutionProvider"])
 
 @app.post("/predict")
 async def predict(req: PredictRequest):
@@ -520,12 +630,12 @@ async def predict(req: PredictRequest):
         raise HTTPException(status_code=503, detail="Queue saturated; retry with backoff")
     try:
         # Run CPU-bound ONNX outside the asyncio event loop thread
-        prob = await asyncio.to_thread(run_onnx_predict, req)
+        prob = await asyncio.to_thread(run_onnx_predict, SESSION, req)
         return {"prob": prob}
     finally:
         INFLIGHT_SEM.release()`,
           explanation:
-            'Moving synchronous CPU inference off the event loop preserves responsiveness for `/health` and `/ready` probes, while the 50ms semaphore timeout enforces predictable Little’s Law bounds.',
+            'Moving synchronous CPU inference off the event loop preserves responsiveness for `/live` and `/ready` probes, setting `intra_op_num_threads = 1` prevents 16 concurrent `asyncio.to_thread` calls from spawning dozens of competing OpenMP threads, and the 50ms semaphore timeout enforces Little\'s Law bounds.',
         },
       ],
       internalsCallouts: [
@@ -544,7 +654,7 @@ async def predict(req: PredictRequest):
           summary:
             'Autoregressive LLM generation finishes sequences at different lengths; static batching wastes GPU cycles waiting for the longest prompt.',
           deepDive: [
-            'vLLM’s iteration-level (continuous) scheduling injects new requests at every decode token step and manages PagedAttention KV blocks dynamically, keeping GPU utilization high without stalling short replies.',
+            'vLLM iteration-level (continuous) scheduling injects new requests at every decode token step and manages PagedAttention KV blocks dynamically, keeping GPU utilization high without stalling short replies.',
           ],
         },
       ],
@@ -553,100 +663,192 @@ async def predict(req: PredictRequest):
         pattern:
           'Serve lightweight ONNX models on Cloud Run CPU (`min-instances=0`), schedule bulk jobs on Vertex Batch Prediction, and reserve Vertex Online Endpoints or Cloud Run GPU exclusively for genuine real-time deep-learning SLAs.',
         creditGuardrail:
-          'CRITICAL $300 CREDIT WARNING: One idle `24/7` `g2-standard-4` + NVIDIA L4 Vertex AI Endpoint (`min_replica_count=1`) costs ~$0.75-$0.95/hr (~$540-$680/mo) and burns your entire $300 credit in ~14 days! Always run `endpoint.undeploy_all()` after tests.',
+          'CRITICAL $10/mo GDP & $300 TRIAL WARNING: One idle `24/7` `g2-standard-4` + NVIDIA L4 Vertex AI Endpoint (`min_replica_count=1`) costs ~$0.75-$0.95/hr (~$540-$680/mo), nuking `$10/mo` in ~12 hours and `$300` in ~14 days! Serve ONNX on Cloud Run CPU (`us-central1`, `min-instances=0`, `INGRESS_TRAFFIC_ALL` + IAM invoker, $0 idle), use Vertex Batch Prediction for offline jobs, and always run `endpoint.undeploy_all()`.',
+        cloudCrosswalk: {
+          aws: 'SageMaker Serverless Inference / Async Inference / Batch Transform',
+          azure: 'Azure ML Managed Online Endpoints / Batch Endpoints + Container Apps GPU',
+          altDataStack: 'FastAPI + single-thread ONNX Runtime / Triton Inference Server / vLLM + Envoy rate limiting',
+        },
       },
       quiz: [
         {
           id: 'q-5-2-1',
           question:
-            "By Little's Law (`L = lambda * W`), if an inference API receives 120 req/s and mean latency rises from 25ms (`0.025s`) to 250ms (`0.25s`) near saturation, what happens to average in-flight requests `L`?",
+            'A FastAPI scorer uses `asyncio.Semaphore(16)` + `asyncio.to_thread` on a 4-vCPU container, yet P99 latency degrades 6x under 16 concurrent requests with high kernel context-switch overhead. What is missing?',
+          codeSnippet: `SESSION = ort.InferenceSession("model.onnx", providers=["CPUExecutionProvider"])
+INFLIGHT_SEM = asyncio.Semaphore(16)
+
+@app.post("/predict")
+async def predict(req: PredictRequest):
+    async with INFLIGHT_SEM:
+        return {"prob": await asyncio.to_thread(run_onnx_predict, SESSION, req)}`,
           options: [
             {
               id: 'a',
-              label: 'Average in-flight requests jump 10x from 3 to 30, consuming worker memory and file descriptors.',
+              label: '`asyncio.to_thread` enforces Python GIL serialization across `InferenceSession.run()`, blocking all 16 threads sequentially.',
               explanation:
-                'Correct! `120 * 0.025 = 3`, whereas `120 * 0.25 = 30`. Slowdown immediately piles up concurrent memory pressure.',
+                'Incorrect: ONNX Runtime C++ kernels release the GIL; the stall comes from unpinned per-session thread pools competing across 4 vCPUs.',
             },
             {
               id: 'b',
-              label: 'In-flight requests drop from 30 to 3 because fewer requests finish.',
-              explanation: 'Incorrect: slower completion (`W` up) increases concurrency `L` proportionally.',
-            },
-            {
-              id: 'c',
-              label: 'Little’s Law only applies to batch jobs, not HTTP APIs.',
-              explanation: 'Incorrect: Little’s Law holds for any stable queueing system.',
-            },
-            {
-              id: 'd',
-              label: 'Arrival rate `lambda` automatically resets to zero.',
-              explanation: 'Incorrect: clients keep sending (and often retry) unless shed cleanly.',
-            },
-          ],
-          correctOptionId: 'a',
-        },
-        {
-          id: 'q-5-2-2',
-          question:
-            'Why is running synchronous ONNX or PyTorch inference directly inside an `async def` FastAPI endpoint dangerous?',
-          options: [
-            {
-              id: 'a',
-              label: 'It blocks the single Python asyncio event loop thread, stalling all concurrent requests and Kubernetes `/health` probes.',
+              label: '`ort.SessionOptions()` needs `intra_op_num_threads = 1` so 16 workers do not oversubscribe OpenMP threads.',
               explanation:
-                'Correct! Blocking CPU work inside `async def` prevents the event loop from multiplexing any other socket or health check.',
-            },
-            {
-              id: 'b',
-              label: 'ONNX Runtime refuses to run inside Python processes using `asyncio`.',
-              explanation: 'Incorrect: ONNX Runtime runs fine if dispatched via `asyncio.to_thread` or sync workers.',
+                'Correct! By default ONNX Runtime spawns up to N_CPU threads per call (`16 * 4 = 64` threads on 4 cores), causing severe context-switching thrash unless pinned to 1.',
             },
             {
               id: 'c',
-              label: 'FastAPI disables JSON serialization for async functions.',
-              explanation: 'Incorrect: FastAPI serializes responses identically.',
-            },
-            {
-              id: 'd',
-              label: 'It doubles GPU VRAM usage automatically.',
-              explanation: 'Incorrect: this is an event-loop scheduling stall, not VRAM duplication.',
-            },
-          ],
-          correctOptionId: 'a',
-        },
-        {
-          id: 'q-5-2-3',
-          question:
-            'You need to score 2 million historical customer records once per night with a GPU model on a $300 GCP trial account. Which serving option avoids idle credit burn?',
-          options: [
-            {
-              id: 'a',
-              label: 'Deploy a Vertex AI Online Endpoint (`g2-standard-4` + L4, `min_replica_count=1`) permanently.',
-              explanation: 'Incorrect: keeping it deployed 24/7 costs ~$540-$680/mo for 15 minutes of nightly work.',
-            },
-            {
-              id: 'b',
-              label: 'Use Vertex AI Batch Prediction, which spins up compute only for the nightly job and terminates automatically.',
+              label: '`Semaphore(16)` holds the asyncio event loop lock until `run_onnx_predict` finishes, starving `/ready` probes.',
               explanation:
-                'Correct! Ephemeral batch workers bill only during the active scoring window and $0 for the remaining 23+ hours.',
-            },
-            {
-              id: 'c',
-              label: 'Provision 3 always-on Cloud Composer environments.',
-              explanation: 'Incorrect: Composer adds ~$265+/mo per environment for Airflow orchestration.',
+                'Incorrect: `await asyncio.to_thread` yields control back to the event loop while the worker thread executes.',
             },
             {
               id: 'd',
-              label: 'Run `min-instances=4` on Cloud Run GPU 24/7.',
-              explanation: 'Incorrect: `min-instances=4` bills 4 idle GPUs continuously.',
+              label: 'Adding `max_queue_delay_ms=10` inside `CPUExecutionProvider` enables dynamic GPU tensor batching automatically.',
+              explanation:
+                'Incorrect: CPUExecutionProvider executes standard CPU kernels without Triton/GPU dynamic batching.',
             },
           ],
           correctOptionId: 'b',
         },
+        {
+          id: 'q-5-2-2',
+          question:
+            'By Little\'s Law (`L = lambda * W`), an API receives `120 req/s` and mean latency climbs from `25ms` (`0.025s`) to `250ms` (`0.25s`) near saturation. What happens to average in-flight requests `L`?',
+          options: [
+            {
+              id: 'a',
+              label: 'In-flight requests fall from 30 to 3 because fewer requests complete each second under higher queue contention.',
+              explanation:
+                'Incorrect: slower response time (`W` rising) increases the number of concurrent in-flight requests `L` in the system.',
+            },
+            {
+              id: 'b',
+              label: 'Arrival rate `lambda` automatically drops to 12 req/s inside FastAPI as soon as `L` exceeds 10.',
+              explanation:
+                'Incorrect: upstream callers continue sending requests (and often retry) unless rejected via explicit admission control.',
+            },
+            {
+              id: 'c',
+              label: 'Little\'s Law applies strictly to bounded offline batch queues and breaks down for stateless HTTP servers.',
+              explanation:
+                'Incorrect: Little\'s Law (`L = lambda * W`) holds universally for any stable queueing system.',
+            },
+            {
+              id: 'd',
+              label: 'Average in-flight requests climb 10x from 3 to 30, multiplying memory and socket pressure.',
+              explanation:
+                'Correct! `120 * 0.025 = 3` concurrent requests vs `120 * 0.25 = 30`, compounding worker memory and file-descriptor demand.',
+            },
+          ],
+          correctOptionId: 'd',
+        },
+        {
+          id: 'q-5-2-3',
+          question:
+            'In M/M/1 queueing theory (`E[W] = E[S] / (1 - rho)`), why should autoscalers trigger around `60-70%` utilization rather than `90%`?',
+          options: [
+            {
+              id: 'a',
+              label: 'ONNX Runtime switches from float32 to slower float64 kernels automatically once CPU exceeds 85%.',
+              explanation:
+                'Incorrect: compute precision never changes based on CPU load.',
+            },
+            {
+              id: 'b',
+              label: 'Horizontal pod autoscalers only sample metrics once every 30 minutes when utilization is under 90%.',
+              explanation:
+                'Incorrect: Kubernetes HPA polls Metrics Server every ~15 seconds by default.',
+            },
+            {
+              id: 'c',
+              label: 'Queue wait `1 / (1 - rho)` shoots up hyperbolically past `rho = 0.8`, exhausting SLOs before pods boot.',
+              explanation:
+                'Correct! At `rho = 0.90`, wait already multiplies 9x; triggering scale-out at ~65% absorbs traffic spikes while new replicas warm up.',
+            },
+            {
+              id: 'd',
+              label: 'Dynamic micro-batching disables request timeouts whenever utilization crosses `rho = 0.80`.',
+              explanation:
+                'Incorrect: timeouts remain active, which is why slow queues trigger cascading HTTP 504 retries.',
+            },
+          ],
+          correctOptionId: 'c',
+        },
+        {
+          id: 'q-5-2-4',
+          question:
+            'Why does executing synchronous ONNX or PyTorch inference inside `async def predict(...)` without `to_thread` collapse server health checks?',
+          codeSnippet: `@app.post("/predict")
+async def predict(req: PredictRequest):
+    scores = SESSION.run(None, {"features": to_array(req)})[1]
+    return {"prob": float(scores[0, 1])}`,
+          options: [
+            {
+              id: 'a',
+              label: 'CPU inference blocks the single asyncio event loop thread, stalling all other sockets and `/ready` probes.',
+              explanation:
+                'Correct! Without `await asyncio.to_thread(...)` or a sync `def` worker pool, the event loop cannot multiplex `/live`, `/ready`, or parallel I/O until inference finishes.',
+            },
+            {
+              id: 'b',
+              label: 'ONNX Runtime forbids running `InferenceSession.run()` inside any process that imports `asyncio`.',
+              explanation:
+                'Incorrect: ONNX Runtime runs cleanly in FastAPI when dispatched to a worker thread or process pool.',
+            },
+            {
+              id: 'c',
+              label: 'Declaring `async def` duplicates ONNX model weights into thread-local memory on every POST call.',
+              explanation:
+                'Incorrect: `SESSION` is shared; the failure mode is event-loop blocking, not weight duplication.',
+            },
+            {
+              id: 'd',
+              label: 'FastAPI serializes responses with slower XML encoders unless `run_in_executor` wraps `SESSION.run`.',
+              explanation:
+                'Incorrect: FastAPI uses JSON serialization regardless of thread offloading.',
+            },
+          ],
+          correctOptionId: 'a',
+        },
+        {
+          id: 'q-5-2-5',
+          question:
+            'You score 2 million records once nightly with a GPU model on a frugal budget. Which architecture eliminates idle GPU spend?',
+          options: [
+            {
+              id: 'a',
+              label: 'Keep one `g2-standard-4` + NVIDIA L4 Vertex Online Endpoint (`min_replica_count=1`) active 24/7 for sub-second triggers.',
+              explanation:
+                'Incorrect: a 24/7 L4 endpoint costs ~$540-$680/month for ~15 minutes of nightly work.',
+            },
+            {
+              id: 'b',
+              label: 'Deploy Cloud Composer 2 alongside `min-instances=2` on Cloud Run GPU so Airflow sleeps between epochs.',
+              explanation:
+                'Incorrect: Cloud Composer adds ~$265+/mo idle overhead and `min-instances=2` bills two GPUs 24/7.',
+            },
+            {
+              id: 'c',
+              label: 'Run synchronous HTTP `/predict` batches with no timeout from a CronJob into a single-pod Flask development server.',
+              explanation:
+                'Incorrect: synchronous HTTP batches hit gateway timeouts and lack ephemeral GPU teardown.',
+            },
+            {
+              id: 'd',
+              label: 'Run Vertex AI Batch Prediction (or Cloud Run GPU Jobs), which tears down compute on completion.',
+              explanation:
+                'Correct! Ephemeral batch workers bill strictly during the nightly scoring window and $0 for the other 23+ hours.',
+            },
+          ],
+          correctOptionId: 'd',
+        },
       ],
       unlocksFlashcardIds: ['fc-gcp-11'],
       relatedDrillIds: ['gcp-vertex-idle-l4-burn'],
-      relatedExercisePath: 'exercises/python/',
+      relatedExercisePath: 'exercises/python',
+      relatedIncidentPaths: ['incidents/inc-06-k8s-rolling-502'],
+      relatedDsaKatas: ['SlidingWindowRateLimiter', 'WeightedRouter'],
+      roleCoreTracks: ['mlops', 'platform-sre', 'applied-genai'],
       relatedLabTrack: 'git-cloud',
     },
     {
@@ -685,19 +887,20 @@ async def predict(req: PredictRequest):
             'Size `limits.memory` safely above measured peak RSS to avoid Exit 137, and watch tight `limits.cpu` for silent 100ms CFS latency spikes.',
         },
         {
-          heading: 'Probes (`startup`/`readiness`/`liveness`), HPA Math & GPU Scheduling',
+          heading: 'Probes (`startup`/`readiness`/`liveness`), preStop Draining, HPA Math & GPU Scheduling',
           paragraphs: [
             'Heavy ML containers need all three probes: `startupProbe` protects slow weight loading; `readinessProbe` gates Service traffic until `/ready` confirms the model is warm; `livenessProbe` restarts only true runtime deadlocks.',
+            'Crucially, **probes alone do NOT prevent 502s during rolling deploys**! When Kubernetes terminates a Pod, `kubelet` sends `SIGTERM` concurrently while the control plane asynchronously removes the Pod IP from `EndpointSlices` and reprograms `kube-proxy` / Ingress rules across nodes. Adding `lifecycle.preStop: { exec: { command: ["sh", "-c", "sleep 5"] } }` alongside `terminationGracePeriodSeconds: 30` gives load balancers time to finish draining before Uvicorn closes its listening socket.',
             'HorizontalPodAutoscaler (HPA) calculates `desiredReplicas = ceil(currentReplicas * (currentMetric / targetMetric))` using `resources.requests` as the 100% baseline. For GPU inference pods, the NVIDIA device plugin exposes `nvidia.com/gpu: 1` as a non-compressible integer limit alongside node `tolerations` matching GPU pool `taints`.',
           ],
           takeaway:
-            'Always pair `startupProbe` + `readinessProbe` on ML pods, define `resources.requests` so HPA works, and match GPU `tolerations` to tainted node pools.',
+            'Pair `startupProbe` + `readinessProbe` + `lifecycle.preStop` sleep on ML pods, define `resources.requests` for HPA, and match GPU `tolerations`.',
         },
         {
           heading: 'GKE Autopilot vs GKE Standard vs Local kind/k3d',
           paragraphs: [
-            'Local `kind` or `k3d` clusters validate every Deployment, HPA, probe, and QoS YAML manifest at $0 on your workstation before touching cloud billing.',
-            'On GCP, GKE Autopilot manages nodes automatically and bills per Pod `requests` (and GPU requests), removing node patching overhead—while GKE Standard bills underlying VM node pools whether pods fill them or sit idle (unless Cluster Autoscaler scales pools to 0). Delete temporary GKE test clusters promptly to guard $300 credits.',
+            'Local `kind` or `k3d` clusters validate every Deployment, HPA, probe, selector, and QoS YAML manifest at $0 on your workstation before touching cloud billing.',
+            'On GCP, GKE Autopilot manages nodes automatically and bills per Pod `requests` (and GPU requests), removing node patching overhead -- while GKE Standard bills underlying VM node pools whether pods fill them or sit idle (unless Cluster Autoscaler scales pools to 0). Delete temporary GKE test clusters promptly.',
           ],
           takeaway:
             'Validate manifests on local `kind`/`k3d` first; choose GKE Autopilot for per-pod serverless node management or Standard scaled to zero for custom node pools.',
@@ -763,12 +966,12 @@ async def predict(req: PredictRequest):
             {
               id: 'svc-traffic',
               label: 'Service / Ingress',
-              sublabel: 'Zero 502 rolling deploy',
+              sublabel: 'preStop sleep -> Zero 502',
               lane: 2,
               badge: '200 OK',
               accent: 'green',
               detail:
-                'Load-balances client requests strictly across Ready pods while draining old replicas.',
+                'Load-balances client requests across Ready pods while preStop drains async EndpointSlice propagation cleanly.',
             },
             {
               id: 'hpa-loop',
@@ -806,11 +1009,11 @@ async def predict(req: PredictRequest):
                 'Container downloads/warms weights safely under `startupProbe` before `livenessProbe` ever triggers.',
             },
             {
-              title: '3. Open Traffic via readinessProbe Only When Warm',
+              title: '3. Open Traffic via readinessProbe & Drain Safely With preStop',
               activeNodeIds: ['startup-probe', 'readiness-probe', 'svc-traffic'],
               activeEdgeIndices: [1, 2],
               caption:
-                'Service endpoints attach the Pod only after `/ready` returns 200, eliminating rollout 502s.',
+                'Service endpoints attach the Pod only after `/ready` returns 200, and `preStop: sleep 5` prevents rollout 502s during EndpointSlice propagation.',
             },
             {
               title: '4. Measure Utilization & Autoscale Replicas via HPA',
@@ -824,16 +1027,16 @@ async def predict(req: PredictRequest):
       ],
       codeComparisons: [
         {
-          title: 'Broken Canary Deployment (Exit 137 + 502s) vs Production Hardened Deployment + HPA',
+          title: 'Invalid Canary Deployment (Exit 137 + 502s) vs Valid Hardened Deployment + HPA',
           language: 'yaml',
-          badLabel: 'Missing readiness/startup probes, tiny 128Mi limit -> OOMKilled & 502s',
+          badLabel: 'Missing selector, probes, preStop & securityContext + tiny 128Mi limit',
           badCode: `apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: fraud-scorer
 spec:
   replicas: 1
-  template:
+  template:            # INVALID K8s YAML: missing spec.selector.matchLabels & template.metadata.labels!
     spec:
       containers:
         - name: api
@@ -844,26 +1047,42 @@ spec:
           livenessProbe:
             httpGet: { path: /health, port: 8000 }
             initialDelaySeconds: 2`,
-          goodLabel: 'Hardened Deployment: startup/readiness/liveness probes, headroom & HPA',
+          goodLabel: 'Valid selector/labels, securityContext, preStop drain, probes & HPA',
           goodCode: `apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: fraud-scorer
 spec:
   replicas: 2
+  selector:
+    matchLabels: { app: fraud-scorer }
   template:
+    metadata:
+      labels: { app: fraud-scorer }
     spec:
+      terminationGracePeriodSeconds: 30
       containers:
         - name: api
-          image: ghcr.io/org/fraud-api:v1.0.1
+          image: ghcr.io/org/fraud-api@sha256:6c4b0f6c090425f6d6f000000000000000000000000000000000000000000000
           ports: [{ containerPort: 8000 }]
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+          lifecycle:
+            preStop:
+              exec: { command: ["sh", "-c", "sleep 5"] } # Drain async EndpointSlice removal!
           resources:
             requests: { cpu: "500m", memory: "512Mi" }
             limits:   { memory: "1Gi" }               # Avoids Exit 137 & CFS CPU throttle
           startupProbe:
             httpGet: { path: /live, port: 8000 }
             periodSeconds: 5
-            failureThreshold: 12                      # Up to 60s model load grace
+            failureThreshold: 12
           readinessProbe:
             httpGet: { path: /ready, port: 8000 }
             periodSeconds: 5
@@ -872,6 +1091,8 @@ spec:
             httpGet: { path: /live, port: 8000 }
             periodSeconds: 15
             failureThreshold: 3
+      volumes:
+        - { name: tmp, emptyDir: {} }
 ---
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
@@ -887,18 +1108,18 @@ spec:
         name: cpu
         target: { type: Utilization, averageUtilization: 65 }`,
           explanation:
-            'Setting `limits.memory: 1Gi` prevents Exit 137 OOM kills, dropping tight `limits.cpu` prevents CFS worker stalls while `requests.cpu: 500m` still feeds HPA math cleanly, and the three probes guarantee zero-502 rolling deploys.',
+            'Valid Deployments require matching `spec.selector.matchLabels` and `spec.template.metadata.labels`. Adding `securityContext` hardens runtime isolation, `limits.memory: 1Gi` blocks Exit 137 without CFS CPU throttling, and `lifecycle.preStop: sleep 5` + `terminationGracePeriodSeconds: 30` eliminates rollout 502s caused by asynchronous EndpointSlice propagation.',
         },
       ],
       internalsCallouts: [
         {
-          title: 'Kubernetes HPA Scaling Equation & Stabilization Windows',
+          title: 'Kubernetes HPA Scaling Equation & Why Probes Alone Still Drop 502s',
           summary:
-            'HPA evaluates current/target metric ratio against `resources.requests`, ignoring `limits`.',
+            'HPA evaluates current/target metric ratio against `resources.requests`, while `preStop` bridges async EndpointSlice removal.',
           formula: 'desiredReplicas = ceil(currentReplicas * (currentMetricValue / desiredMetricValue))',
           deepDive: [
-            'If 2 pods with `requests.cpu: 500m` average `650m` (130% utilization) against `target: 65%`, `ceil(2 * (130 / 65)) = 4` pods.',
-            'HPA applies a 10% deadband tolerance (`0.9..1.1` ratio causes no change) and defaults to a 300-second `scaleDown` stabilization window so temporary traffic dips do not thrash replicas.',
+            'If 2 pods with `requests.cpu: 500m` average `650m` (130% utilization) against `target: 65%`, `ceil(2 * (130 / 65)) = 4` pods (with a 10% deadband and 300s default scaleDown stabilization window).',
+            'Even with `readinessProbe`, pod deletion invokes `kubelet` `SIGTERM` in parallel with EndpointSlice controller updates; `preStop: sleep 5` keeps the socket open until `kube-proxy`/Ingress stops sending new connections.',
           ],
         },
         {
@@ -914,73 +1135,194 @@ spec:
       gcpNotes: {
         services: ['GKE Autopilot', 'GKE Standard', 'Artifact Registry'],
         pattern:
-          'Test manifests locally in `kind` / `k3d` (`kubectl apply --dry-run=client` + live probe verification), then deploy onto GKE Autopilot (zero node management) or GKE Standard with min-nodes=0 autoscaled node pools.',
+          'Validate manifests locally in `kind` / `k3d` (`kubectl apply --dry-run=client` + live probe verification), then deploy onto GKE Autopilot (zero node management) or GKE Standard with autoscaled node pools.',
         creditGuardrail:
-          'GKE clusters incur management fees beyond the first zonal cluster plus continuous compute charges on all running nodes/Autopilot pods. Never leave 24/7 GPU node pools active on a $300 trial budget; tear down demo clusters via `gcloud container clusters delete` immediately after testing.',
+          'Protect both your $10/mo GDP recurring credits (`us-central1`) and $300 Trial: validate YAML in local `kind`/`k3d` ($0), restrict cloud GKE Autopilot tests to ephemeral `<2h` same-session bursts (`~$0.10-$0.25` via `ClusterIP` + `kubectl port-forward`, NEVER `type: LoadBalancer` which bills `~$18+/mo`), and delete immediately with `teardown_lab.sh`.',
+        cloudCrosswalk: {
+          aws: 'Amazon EKS (Auto Mode / Fargate / Karpenter GPU node pools + ALB target group deregistration)',
+          azure: 'Azure Kubernetes Service (AKS Automatic / Karpenter NAP + Azure Spot node pools)',
+          altDataStack: 'kind / k3d local cluster + kubeconform + Kyverno policy admission',
+        },
       },
       quiz: [
         {
           id: 'q-5-3-1',
           question:
-            'Which Pod QoS class does Kubernetes assign if a container sets `requests: {cpu: 500m, memory: 512Mi}` and `limits: {memory: 1Gi}` (no CPU limit)?',
+            'Despite passing `readinessProbe` and `startupProbe`, why do rolling updates of a FastAPI Deployment still leak HTTP 502s to Ingress clients until `preStop` is added?',
+          codeSnippet: `spec:
+  terminationGracePeriodSeconds: 30
+  containers:
+    - name: api
+      readinessProbe: { httpGet: { path: /ready, port: 8000 } }
+      # Missing lifecycle.preStop!`,
           options: [
-            { id: 'a', label: 'Guaranteed', explanation: 'Incorrect: Guaranteed requires CPU and memory requests == limits.' },
+            {
+              id: 'a',
+              label: '`readinessProbe` triggers kernel `SIGKILL` immediately whenever two consecutive HTTP `/ready` probes return `503`.',
+              explanation:
+                'Incorrect: failing readiness removes the Pod IP from endpoints without sending `SIGKILL`.',
+            },
             {
               id: 'b',
-              label: 'Burstable',
+              label: '`kube-scheduler` assigns terminating Pods to `BestEffort` QoS so Ingress drops active TCP sockets mid-request.',
               explanation:
-                'Correct! Since memory limit differs from request (and CPU limit is omitted), the Pod receives Burstable QoS.',
+                'Incorrect: Pod QoS class is fixed at creation and never changes during termination.',
             },
-            { id: 'c', label: 'BestEffort', explanation: 'Incorrect: BestEffort has zero requests and limits.' },
-            { id: 'd', label: 'Invalid manifest rejected by apiserver', explanation: 'Incorrect: omitting CPU limits is valid and often recommended.' },
+            {
+              id: 'c',
+              label: '`terminationGracePeriodSeconds: 30` forces `kube-apiserver` to wait 30 seconds before adding new Pods to Services.',
+              explanation:
+                'Incorrect: `terminationGracePeriodSeconds` bounds shutdown of old Pods, not registration of new Pods.',
+            },
+            {
+              id: 'd',
+              label: '`SIGTERM` hits the Pod before async `EndpointSlice` and `kube-proxy` updates stop routing traffic to its IP.',
+              explanation:
+                'Correct! `preStop: sleep 5` holds the listener open while Ingress/kube-proxy propagate endpoint removal asynchronously.',
+            },
           ],
-          correctOptionId: 'b',
+          correctOptionId: 'd',
         },
         {
           id: 'q-5-3-2',
           question:
-            'During a spike, 3 HPA replicas (`target averageUtilization: 60%`) measure an average CPU utilization of `90%`. What `desiredReplicas` count does the HPA formula compute?',
+            'Which two errors reject or misconfigure this Kubernetes Deployment manifest?',
+          codeSnippet: `apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fraud-scorer
+spec:
+  replicas: 2
+  template:
+    spec:
+      containers:
+        - name: api
+          resources:
+            requests: { cpu: "500m", memory: "512Mi" }
+            limits:   { cpu: "500m", memory: "1Gi" }`,
           options: [
-            { id: 'a', label: '4', explanation: 'Incorrect: `3 * (90/60) = 4.5`, and HPA rounds UP with `ceil()`.' },
+            {
+              id: 'a',
+              label: 'Setting `limits.memory: 1Gi` higher than `requests.memory: 512Mi` fails apiserver admission unless `Guaranteed` QoS holds.',
+              explanation:
+                'Incorrect: `Burstable` pods (`limits > requests`) are completely valid and standard.',
+            },
             {
               id: 'b',
-              label: '5 (`ceil(3 * 90 / 60) = ceil(4.5) = 5`)',
+              label: 'Omitting `HorizontalPodAutoscaler` inside the `Deployment` spec triggers an immediate `OOMKilled` Exit 137.',
               explanation:
-                'Correct! HPA always takes the ceiling (`ceil(4.5) = 5`) capped by `maxReplicas`.',
+                'Incorrect: HPA is a separate `autoscaling/v2` resource and does not cause Exit 137.',
             },
-            { id: 'c', label: '3', explanation: 'Incorrect: 90% exceeds the 10% deadband above 60%.' },
-            { id: 'd', label: '6', explanation: 'Incorrect: HPA scales proportionally, not by flat doubling.' },
+            {
+              id: 'c',
+              label: 'Missing `spec.selector.matchLabels` + pod labels fails validation, and tight `limits.cpu` risks 100ms CFS throttling.',
+              explanation:
+                'Correct! `apps/v1` Deployments require matching `selector.matchLabels` and `template.metadata.labels`, and tight `limits.cpu` freezes multi-thread workers on CFS quota exhaustion.',
+            },
+            {
+              id: 'd',
+              label: 'Kubernetes rejects `replicas: 2` whenever container `securityContext` specifies `readOnlyRootFilesystem: true`.',
+              explanation:
+                'Incorrect: read-only root filesystems work cleanly across any replica count when `/tmp` mounts an `emptyDir`.',
+            },
           ],
-          correctOptionId: 'b',
+          correctOptionId: 'c',
         },
         {
           id: 'q-5-3-3',
           question:
-            'Your inference pod enters `OOMKilled` Exit 137 during peak batch processing. Which Linux mechanism terminated it?',
+            'Which Pod QoS class does Kubernetes assign when a container sets `requests: {cpu: 500m, memory: 512Mi}` and `limits: {memory: 1Gi}` with no CPU limit?',
           options: [
             {
               id: 'a',
-              label: 'Linux kernel cgroup OOM killer sent SIGKILL (128+9=137) because container memory exceeded `resources.limits.memory`.',
+              label: 'Burstable',
+              explanation:
+                'Correct! Because `memory` limit differs from `request` and `cpu` limit is omitted, the Pod receives `Burstable` QoS.',
+            },
+            {
+              id: 'b',
+              label: 'Guaranteed (because every container defines positive CPU and memory requests before scheduling starts).',
+              explanation:
+                'Incorrect: `Guaranteed` requires both CPU and memory `requests == limits > 0` across every container.',
+            },
+            {
+              id: 'c',
+              label: 'BestEffort (because omitting `limits.cpu` causes `kubelet` to discard memory reservation guarantees on eviction).',
+              explanation:
+                'Incorrect: `BestEffort` applies only when zero requests and zero limits exist on every container.',
+            },
+            {
+              id: 'd',
+              label: 'Invalid QoS rejected by `kube-scheduler` unless `nvidia.com/gpu` extended resources are explicitly specified.',
+              explanation:
+                'Incorrect: omitting `limits.cpu` while keeping `requests.cpu` + `limits.memory` is valid and widely recommended.',
+            },
+          ],
+          correctOptionId: 'a',
+        },
+        {
+          id: 'q-5-3-4',
+          question:
+            'During a burst, `3` HPA replicas (`target averageUtilization: 60%`) measure `90%` average CPU utilization. What `desiredReplicas` does HPA compute?',
+          options: [
+            {
+              id: 'a',
+              label: '4 (`floor(3 * 90 / 60)` while waiting for the 300-second scale-up stabilization window to expire).',
+              explanation:
+                'Incorrect: HPA uses `ceil()`, not `floor()`, and the 300s stabilization window applies by default to `scaleDown`.',
+            },
+            {
+              id: 'b',
+              label: '5 (`ceil(3 * 90 / 60) = ceil(4.5) = 5`)',
+              explanation:
+                'Correct! HPA computes `ceil(currentReplicas * (currentMetric / targetMetric))` capped by `maxReplicas`.',
+            },
+            {
+              id: 'c',
+              label: '3 (because `90%` falls inside HPA 10% deadband tolerance around `60%` target CPU utilization).',
+              explanation:
+                'Incorrect: `90 / 60 = 1.50`, far outside the `0.90..1.10` tolerance band.',
+            },
+            {
+              id: 'd',
+              label: '6 (because HPA doubles active replica counts whenever average utilization crosses `75%` regardless of target).',
+              explanation:
+                'Incorrect: HPA scales proportionally via `ceil(replicas * ratio)` rather than flat doubling.',
+            },
+          ],
+          correctOptionId: 'b',
+        },
+        {
+          id: 'q-5-3-5',
+          question:
+            'Your inference pod terminates with `OOMKilled` Exit Code `137` during peak batch scoring. Which Linux mechanism terminated it?',
+          options: [
+            {
+              id: 'a',
+              label: 'Failing `readinessProbe` twice caused `kubelet` to issue `SIGKILL` (`128 + 9`) and evict the Pod IP.',
+              explanation:
+                'Incorrect: failing readiness removes Pod endpoints without killing the container.',
+            },
+            {
+              id: 'b',
+              label: 'Linux CFS CPU bandwidth quota expired mid-100ms period and triggered an unrecoverable process abort.',
+              explanation:
+                'Incorrect: CFS bandwidth quota throttles CPU scheduling until the next 100ms period; it does not send `SIGKILL`.',
+            },
+            {
+              id: 'c',
+              label: 'Kernel cgroup OOM killer sent `SIGKILL` (`128 + 9`) when container memory exceeded `limits.memory`.',
               explanation:
                 'Correct! Raise `limits.memory` safely above measured peak RSS (including worker arenas and batch buffers).',
             },
             {
-              id: 'b',
-              label: 'readinessProbe failed twice and deleted the Pod object.',
-              explanation: 'Incorrect: failing readiness removes the Pod IP from Service endpoints; it does not send Exit 137.',
-            },
-            {
-              id: 'c',
-              label: 'HPA scaled replicas down during CPU idle time.',
-              explanation: 'Incorrect: graceful Pod termination sends SIGTERM (Exit 143/0), not OOMKilled 137.',
-            },
-            {
               id: 'd',
-              label: 'CFS CPU quota exceeded 100ms.',
-              explanation: 'Incorrect: CPU quota causes throttling, not OOMKilled.',
+              label: 'HPA scale-down sent Exit `137` after the `300s` stabilization window completed.',
+              explanation:
+                'Incorrect: graceful Pod deletion sends `SIGTERM` (`Exit 143` or `0`), reserving `SIGKILL` only if `terminationGracePeriodSeconds` expires.',
             },
           ],
-          correctOptionId: 'a',
+          correctOptionId: 'c',
         },
       ],
       unlocksFlashcardIds: [
@@ -990,9 +1332,14 @@ spec:
         'fc-k8s-04',
         'fc-k8s-05',
         'fc-k8s-06',
+        'fc-k8s-09',
+        'fc-k8s-10',
+        'fc-k8s-11',
       ],
-      relatedDrillIds: ['k8s-oomkilled-137', 'k8s-missing-readiness-502'],
-      relatedExercisePath: 'exercises/python/',
+      relatedDrillIds: ['k8s-oomkilled-137', 'k8s-missing-readiness-502', 'k8s-rolling-502-prestop'],
+      relatedExercisePath: 'exercises/iac',
+      relatedIncidentPaths: ['incidents/inc-01-oom-exit137', 'incidents/inc-06-k8s-rolling-502'],
+      roleCoreTracks: ['platform-sre', 'mlops'],
       relatedLabTrack: 'git-cloud',
     },
     {
@@ -1013,10 +1360,10 @@ spec:
       },
       sections: [
         {
-          heading: 'Feature Skew, Data Drift (PSI/KS) & Prediction Drift',
+          heading: '1. Feature Skew, Data Drift (PSI/KS) & Prediction Drift',
           paragraphs: [
             'HTTP `200 OK` alerts catch crashed pods, never degraded predictions. Production ML observability tracks three layers: input distribution drift `P(X)`, prediction score drift `P(y_hat)`, and delayed ground-truth label performance `P(Y|X)` (concept drift).',
-            'Population Stability Index (`PSI = sum((actual_pct - expected_pct) * ln(actual_pct / expected_pct))`) gives a fast binned severity signal across numeric/categorical buckets (`PSI < 0.1` stable, `0.1-0.25` watch, `>= 0.25` significant shift requiring investigation). For continuous unbinned features, the two-sample Kolmogorov-Smirnov (`KS`) test flags max CDF divergence.',
+            'Population Stability Index (`PSI = sum((actual_pct - expected_pct) * ln(actual_pct / expected_pct))`) gives a fast binned severity signal across frozen training decile edges (`PSI < 0.1` stable, `0.1-0.25` watch, `>= 0.25` significant shift requiring investigation). For continuous unbinned features, the two-sample Kolmogorov-Smirnov (`KS`) test flags max CDF divergence.',
           ],
           bullets: [
             'Sudden jump in `null` rate or exact default value `0.0` usually signals upstream schema skew rather than gradual user drift.',
@@ -1026,22 +1373,31 @@ spec:
             'HTTP metrics monitor infrastructure; PSI, KS tests, null-rate spikes, and prediction-rate gauges monitor ML health.',
         },
         {
-          heading: 'Shadow Deployment vs Canary Traffic Splitting (90/10) & CT Gates',
+          heading: '2. Shadow Deployment vs Canary Traffic Splitting (90/10) & CT Gates',
           paragraphs: [
-            'Shadow (dark-launch) routing mirrors live requests asynchronously to a `challenger` model while still returning the `champion` response to users—proving latency, memory footprint, and prediction distribution with zero customer risk (provided shadow paths NEVER perform database writes).',
-            'Once shadow checks pass, Canary splitting routes `90%` traffic to `champion` and `10%` to `challenger` via Kubernetes Gateway/Ingress weights or Vertex Endpoint traffic splits. Continuous Training (CT) triggers retraining pipelines only when sustained drift + fresh ground-truth labels cross defined gates.',
+            'Shadow (dark-launch) routing mirrors live requests asynchronously to a `challenger` model while still returning the `champion` response to users -- proving latency, memory footprint, and prediction distribution with zero customer risk (provided shadow paths NEVER perform database writes or downstream webhook side-effects).',
+            'Once shadow checks pass, Canary splitting routes `90%` traffic to `champion` and `10%` to `challenger` via Kubernetes Gateway/Ingress weights or Cloud Run revision tags (`--to-tags canary=10`). Continuous Training (CT) triggers retraining pipelines only when sustained drift + fresh ground-truth labels cross defined gates.',
           ],
           takeaway:
             'Validate schemas and latency safely in Shadow mode; measure real outcomes via reversible `90/10` Canary slices.',
         },
         {
-          heading: 'Prometheus, OpenTelemetry & Vertex AI Model Monitoring + Billing Budgets',
+          heading: '3. Prometheus Cardinality OOMs & PromQL RED/USE Queries',
           paragraphs: [
-            'Instrument FastAPI with Prometheus counters/histograms (`inference_latency_seconds_bucket`, `model_predictions_total`, `feature_null_total`) and OpenTelemetry trace spans across Feature Store lookups + ONNX execution.',
-            'On GCP, Vertex AI Model Monitoring evaluates training-serving skew and feature drift on sampled endpoint prediction logs, while Cloud Billing Budgets should always alert at 25%, 50%, and 80% of your $300 credit cap.',
+            'Every unique `(metric_name, label_value_tuple)` allocates an active series inside Prometheus TSDB head RAM (`~3-5 KB` per series including chunk buffers and inverted index). Adding `route` (`20`) x `status` (`5`) yields `100` series (`< 1 MB`), whereas adding unbounded `user_id` or `request_id` to a 10-bucket `Histogram` across `370,000` requests spawns `370,000 * 13 = 4.81M` series (`~16 GB` RAM -> Prometheus `OOMKilled Exit 137`)! Never place high-cardinality IDs in Prometheus labels; emit them on structured JSON logs, OTel spans, or histogram exemplars.',
+            'Instrument **RED** metrics (Rate, Errors, Duration) on services and **USE** metrics (Utilization, Saturation, Errors) on nodes/queues using low-cardinality enums. When aggregating latency in PromQL, ALWAYS compute `rate(..._bucket[5m])`, sum across pods preserving `(le)` first (`sum by (le, route)`), and pass into `histogram_quantile(0.99, ...)` -- averaging pre-computed per-pod p99 gauges across replicas is mathematically invalid.',
           ],
           takeaway:
-            'Combine Prometheus/OTel low-level request metrics with sampled Vertex Model Monitoring and mandatory GCP budget alerts.',
+            'Keep Prometheus labels strictly bounded (`route`, `status`, `alias`) and compute fleet quantiles via `histogram_quantile(0.99, sum by (le, route) (rate(...[5m])))`.',
+        },
+        {
+          heading: '4. OTel Collector Tail-Based Sampling, Span Baggage & Multi-Window Burn Alerts',
+          paragraphs: [
+            'Extracting incoming W3C **`traceparent`** headers (`propagate.extract(dict(request.headers))`) links API gateways, Redis, and worker threads (`contextvars.copy_context().run`) into one distributed trace. However, naive `1%` head-based sampling drops `99%` of HTTP 500s and p99 latency spikes before anyone knows the request failed! Route spans through a trace-ID-aware **OpenTelemetry Collector** running **`tail_sampling`**: buffer trace segments briefly in memory, keep `100%` of error or slow (`> 250ms`) traces, and downsample healthy fast `200 OK` traffic to `1-5%`.',
+            'Use W3C `baggage` sparingly for cross-hop routing/experiment metadata (never raw PII, and NEVER blindly copy baggage keys onto Prometheus labels!). Finally, replace brittle static error thresholds with Google SRE **multi-window SLO burn-rate alerts**: page immediately on `14.4x` burn across BOTH `1h` AND `5m` windows (2% of 30-day error budget consumed in 1 hour), and ticket on slow `6x` burn across `6h` AND `30m`.',
+          ],
+          takeaway:
+            'Use OTel Collector `tail_sampling` to capture 100% of error/slow traces cheaply, keep `baggage` off Prometheus labels, and page via multi-window SLO burn rates.',
         },
       ],
       visuals: [
@@ -1050,7 +1406,7 @@ spec:
           id: 'vis-5-4-canary-drift',
           title: '90/10 Canary Traffic Split, PSI Drift Detection & OTel/Monitoring Loop',
           subtitle:
-            'Champion/challenger traffic routing, feature skew alerts, Prometheus/OTel telemetry, and billing budget guardrails',
+            'Champion/challenger traffic routing, feature skew alerts, OTel traceparent + Prometheus telemetry, and multi-window burn-rate alerts',
           nodes: [
             {
               id: 'gateway-split',
@@ -1075,12 +1431,12 @@ spec:
             {
               id: 'canary-pod',
               label: 'Canary Model (10%)',
-              sublabel: 'OTel + Prometheus metrics',
+              sublabel: 'traceparent + Prometheus',
               lane: 1,
               badge: 'Observed',
               accent: 'orange',
               detail:
-                'Emits request histograms, feature null counts, and predicted probability quantiles.',
+                'Propagates W3C traceparent spans and emits feature null counts plus Bayes-aligned score histograms.',
             },
             {
               id: 'drift-engine',
@@ -1096,13 +1452,13 @@ spec:
             {
               id: 'cloud-mon',
               label: 'Prometheus / Cloud Mon',
-              sublabel: 'SLOs + $300 Budget Alerts',
+              sublabel: 'Burn-rate 14.4x + Budget',
               lane: 2,
               badge: 'Alerting',
               gcpService: 'Cloud Mon',
               accent: 'purple',
               detail:
-                'Pages on canary 502s, latency breaches, PSI spikes, or GCP billing crossing 25/50/80% thresholds.',
+                'Pages on multi-window 14.4x SLO burn, PSI spikes, or GCP billing crossing budget thresholds.',
             },
             {
               id: 'rollback-ct',
@@ -1120,7 +1476,7 @@ spec:
             { from: 'gateway-split', to: 'canary-pod', label: '10% canary', animated: true },
             { from: 'canary-pod', to: 'drift-engine', label: 'Sampled X, y_hat', animated: true },
             { from: 'champion-pod', to: 'drift-engine', label: 'Baseline stats', dashed: true },
-            { from: 'drift-engine', to: 'cloud-mon', label: 'PSI / Skew alert', animated: true },
+            { from: 'drift-engine', to: 'cloud-mon', label: 'PSI / Burn alert', animated: true },
             { from: 'cloud-mon', to: 'rollback-ct', label: 'Gate breach', animated: true },
           ],
           steps: [
@@ -1132,18 +1488,18 @@ spec:
                 'Send 10% live traffic to the challenger pod while 90% stays protected by the proven champion.',
             },
             {
-              title: '2. Sample Feature Distributions & Predictions',
+              title: '2. Sample Feature Distributions & Propagate traceparent',
               activeNodeIds: ['canary-pod', 'champion-pod', 'drift-engine'],
               activeEdgeIndices: [2, 3],
               caption:
-                'Compute PSI and KS distances on live features and predicted scores against the training baseline.',
+                'Compute PSI and KS distances on live features and link distributed OTel spans end-to-end.',
             },
             {
-              title: '3. Alert on PSI >= 0.25, Null Spikes, or Budget Thresholds',
+              title: '3. Alert on Multi-Window SLO Burn, PSI >= 0.25, or Budget Thresholds',
               activeNodeIds: ['drift-engine', 'cloud-mon'],
               activeEdgeIndices: [4],
               caption:
-                'Prometheus and Cloud Monitoring trigger fast alerts on feature skew, latency SLO drops, or cloud spend.',
+                'Multi-window burn rates (14.4x 1h/5m) filter short blips while paging fast on genuine outages or drift.',
             },
             {
               title: '4. Auto-Drain Bad Canaries or Trigger Retraining',
@@ -1154,43 +1510,106 @@ spec:
             },
           ],
         },
+        {
+          kind: 'embedded-sim',
+          id: 'vis-5-4-drift-slo-sim',
+          simId: 'mlops-drift-slo',
+          title: 'PSI Drift, Canary Split & Multi-Window SLO Burn Simulator',
+          subtitle:
+            'Simulate live score distribution shift (PSI), 90/10 canary rollback gates, and 14.4x multi-window SLO error-budget burn inside the MLOps Lab',
+          targetTrack: 'mlops',
+        },
       ],
       codeComparisons: [
         {
-          title: 'HTTP-200-Only Metrics vs Prometheus ML Metrics + PSI Drift Check',
+          title: 'HTTP-200-Only Metrics vs Bayes-Aligned Histograms, PSI & OTel traceparent',
           language: 'python',
-          badLabel: 'Tracks only HTTP status codes—blind to silent null-feature drift',
-          badCode: `# Only HTTP 200 latency logged!
+          badLabel: 'Tracks only HTTP 200 & coarse buckets blind to t*=0.013',
+          badCode: `# BUG 1: Silent 0.0 fallback hides renamed upstream features!
+# BUG 2: Coarse buckets [0.1, 0.5, 0.9] miss shifts around Bayes threshold t*=0.013!
 @app.post("/predict")
 def predict(payload: dict):
-    x = [payload.get(col, 0.0) for col in COLS]  # Silent 0.0 if upstream renames column!
+    x = [payload.get(col, 0.0) for col in COLS]
     return {"score": float(score(x))}`,
-          goodLabel: 'Compute PSI drift checks + Prometheus null/prediction histograms',
+          goodLabel: 'Bayes-aligned score buckets, PSI drift check & W3C traceparent propagation',
           goodCode: `import numpy as np
+from fastapi import Request
+from opentelemetry import propagate, trace
 from prometheus_client import Counter, Histogram
 
+TRACER = trace.get_tracer("fraud-scorer")
 NULL_FEATURE_COUNTER = Counter("ml_feature_null_total", "Missing input features", ["feature"])
-PRED_SCORE_HIST = Histogram("ml_prediction_score", "Predicted fraud probability", buckets=[0.05, 0.1, 0.25, 0.5, 0.8, 0.95])
+# Lower buckets align directly with Act 4.3 Bayes fraud threshold (~0.013-0.024)
+PRED_SCORE_HIST = Histogram(
+    "ml_prediction_score",
+    "Predicted fraud probability",
+    buckets=[0.005, 0.01, 0.02, 0.05, 0.1, 0.25, 0.5, 0.8, 0.95],
+)
 
 def compute_psi(expected_pct: np.ndarray, actual_pct: np.ndarray, eps: float = 1e-6) -> float:
     e = np.clip(expected_pct, eps, 1.0)
     a = np.clip(actual_pct, eps, 1.0)
     return float(np.sum((a - e) * np.log(a / e)))
 
-# PSI < 0.10: stable | 0.10 <= PSI < 0.25: investigate | PSI >= 0.25: significant drift alert`,
+def handle_predict(request: Request, payload: dict[str, float | None]) -> float:
+    ctx = propagate.extract(dict(request.headers))  # Preserves caller W3C traceparent!
+    with TRACER.start_as_current_span("onnx_score", context=ctx) as span:
+        for col, val in payload.items():
+            if val is None:
+                NULL_FEATURE_COUNTER.labels(feature=col).inc()
+        prob = run_model(payload)
+        PRED_SCORE_HIST.observe(prob)
+        span.set_attribute("ml.pred_score", prob)
+        return prob`,
           explanation:
-            'Counting missing features explicitly in Prometheus and evaluating binned PSI catches renamed upstream columns and distribution drift long before quarterly accuracy reviews.',
+            'Aligning histogram buckets down to `[0.005, 0.01, 0.02, ...]` detects calibration shifts right across the Bayes threshold (`~0.013`), tracking `NULL_FEATURE_COUNTER` catches renamed upstream columns immediately, and `propagate.extract(dict(request.headers))` links `traceparent` spans across API gateways and workers.',
+        },
+        {
+          title: 'High-Cardinality Prometheus OOM vs Bounded Labels + PromQL + OTel Tail Sampling',
+          language: 'yaml',
+          badLabel: 'Unbounded user_id/request_id labels OOM Prometheus TSDB; head sampling drops errors',
+          badCode: `# metrics.py (DANGER): 400k requests * 13 histogram series -> 5.2M TSDB series -> Exit 137 OOM!
+LATENCY = Histogram("ml_latency_s", "Latency", ["route", "user_id", "request_id"])
+
+# Broken PromQL: averaging per-pod quantiles is mathematically invalid!
+# avg(histogram_quantile(0.99, ml_latency_s_bucket))`,
+          goodLabel: 'Bounded low-cardinality labels + sum by (le, route) PromQL + OTel tail_sampling',
+          goodCode: `# PromQL RED queries (preserve \`le\` inside sum by before histogram_quantile!):
+# Rate:     sum by (route) (rate(http_requests_total[5m]))
+# Errors:   sum(rate(http_requests_total{status=~"5.."}[5m])) / sum(rate(http_requests_total[5m]))
+# Duration: histogram_quantile(0.99, sum by (le, route) (rate(ml_latency_s_bucket[5m])))
+
+# otel-collector-config.yaml:
+processors:
+  tail_sampling:
+    decision_wait: 10s
+    policies:
+      - { name: keep-errors, type: status_code, status_code: { status_codes: [ERROR] } }
+      - { name: keep-slow-p99, type: latency, latency: { threshold_ms: 250 } }
+      - { name: sample-healthy, type: probabilistic, probabilistic: { sampling_percentage: 2 } }`,
+          explanation:
+            'Keeping labels bounded to `route`/`status`, aggregating `_bucket` counters via `sum by (le, route) (rate(...[5m]))` before `histogram_quantile`, and buffering traces in an OTel Collector with `tail_sampling` eliminates Prometheus TSDB OOMs while retaining 100% of error and slow traces.',
         },
       ],
       internalsCallouts: [
         {
-          title: 'Interpreting Population Stability Index (PSI) Buckets & Caveats',
+          title: 'Interpreting Population Stability Index (PSI) & Multi-Window SLO Burn Rates',
           summary:
-            'PSI measures symmetric KL-style divergence across quantile-binned training reference buckets.',
-          formula: 'PSI = sum_{i=1..B} (Actual_i - Expected_i) * ln(Actual_i / Expected_i)',
+            'PSI measures symmetric KL-style divergence across training quantile buckets, while multi-window burn rates prevent paging fatigue.',
+          formula: 'PSI = sum((Actual_i - Expected_i) * ln(Actual_i / Expected_i))  |  Fast Burn: >=14.4x over 1h AND 5m',
           deepDive: [
-            'Anchor bin edges strictly on the training baseline quantiles (e.g., 10 deciles) and clip empty bins by `eps = 1e-6` so `ln(0)` never blows up.',
-            'Thresholds: `< 0.10` no significant change; `0.10 - 0.25` moderate shift; `>= 0.25` major feature shift requiring investigation.',
+            'Anchor PSI bin edges strictly on training baseline quantiles (e.g., 10 deciles) and clip empty bins by `eps = 1e-6`. Thresholds: `< 0.10` stable, `0.10 - 0.25` watch, `>= 0.25` major shift.',
+            'For a `99.9%` availability SLO (`0.1%` error budget over 30 days = 720h), a `14.4x` burn rate (`1.44%` error rate) exhausts `2%` of the monthly budget in 1 hour; requiring BOTH `1h` and `5m` windows above `14.4x` confirms the outage is active right now rather than recovering.',
+          ],
+        },
+        {
+          title: 'Prometheus TSDB Cardinality Explosion Math & PromQL `sum by (le)` Rule',
+          summary:
+            'Each Histogram label tuple expands into `len(buckets) + 3` active series in RAM, and quantile aggregation requires summing bucket rates first.',
+          formula: 'Active Series = Product(card(label_i)) * (num_buckets + 3)  |  ~3-5 KB TSDB head RAM / series',
+          deepDive: [
+            'A 10-bucket Histogram adds `+Inf`, `_sum`, and `_count` (`13` series per label combination). Putting `user_id` (`50,000` users) x `route` (`8` routes) spawns `50,000 * 8 * 13 = 5.2M` series (~16-25 GB head RAM). Keep IDs on OTel span attributes (`span.set_attribute("enduser.id", ...)`) or structured JSON logs instead.',
+            'Because `histogram_quantile` interpolates cumulative bucket boundaries (`le`), dropping `le` inside `sum()` breaks the query and averaging pre-computed quantiles across pods weights low-traffic pods equally with high-traffic pods.',
           ],
         },
         {
@@ -1203,38 +1622,51 @@ def compute_psi(expected_pct: np.ndarray, actual_pct: np.ndarray, eps: float = 1
         },
       ],
       gcpNotes: {
-        services: ['Vertex AI Model Monitoring', 'Cloud Monitoring', 'Cloud Billing Budgets'],
+        services: ['Vertex AI Model Monitoring', 'Cloud Monitoring / Trace', 'Cloud Billing Budgets'],
         pattern:
-          'Emit OpenTelemetry/Prometheus telemetry from Cloud Run or GKE pods into Cloud Monitoring, sample inference payloads for Vertex AI Model Monitoring skew detection, and link Cloud Billing Budgets to email/Pub/Sub webhooks.',
+          'Emit OTel `traceparent` spans and bounded-label Prometheus metrics from Cloud Run or GKE pods into Cloud Monitoring/Trace (or OTel Collector tail sampling), sample payloads for drift detection, and alert on multi-window SLO burn.',
         creditGuardrail:
-          'Set GCP Cloud Billing Budget alerts at 25% ($75), 50% ($150), and 80% ($240) of your $300 trial credit on Day 1, and use low prediction sampling rates (e.g., 5-10%) in Vertex AI Model Monitoring to avoid paying excessive log ingestion fees.',
+          'Protect both your $10/mo GDP recurring credits (`us-central1`) and $300 Trial: configure Billing Budgets (`EXCLUDE_ALL_CREDITS` on `$10/mo` and 25%/50%/80% on `$300 Trial`) on Day 1, run local Docker Compose Prometheus/Grafana ($0), keep cloud trace sampling under 5% via tail-sampling, and drop high-cardinality labels before Cloud Monitoring ingestion.',
+        cloudCrosswalk: {
+          aws: 'SageMaker Model Monitor + AWS X-Ray / Distro for OTel + Amazon Managed Prometheus',
+          azure: 'Azure ML Model Monitoring + Azure Monitor OpenTelemetry + Application Insights',
+          altDataStack: 'OpenTelemetry Collector + Prometheus + Grafana + Evidently AI',
+        },
       },
       quiz: [
         {
           id: 'q-5-4-1',
           question:
-            'Your model API continues returning HTTP 200 OK at 10ms, yet `ml_feature_null_total` surges and `PSI = 0.42` for `tx_velocity_1h`. What happened?',
+            'Why are `[0.05, 0.1, 0.25, 0.5, 0.8, 0.95]` poor Prometheus histogram buckets for a fraud scorer operating at a Bayes cutoff of `t* = 0.013`?',
+          codeSnippet: `PRED_SCORE_HIST = Histogram(
+    "ml_prediction_score",
+    "Predicted fraud probability",
+    buckets=[0.05, 0.1, 0.25, 0.5, 0.8, 0.95],
+)`,
           options: [
             {
               id: 'a',
-              label: 'Severe feature skew / upstream schema drift is feeding default/null values into a silently degraded model.',
+              label: 'Everything below `0.05` lands in one bucket, hiding calibration drift right across `t* = 0.013`.',
               explanation:
-                'Correct! PSI >= 0.25 combined with rising null counts signals critical input pipeline drift even with 0% HTTP errors.',
+                'Correct! Add fine-grained lower buckets (`0.005, 0.01, 0.02`) so score shifts across the operational `0.013` decision boundary stay visible.',
             },
             {
               id: 'b',
-              label: 'Kubernetes HPA doubled replica count cleanly.',
-              explanation: 'Incorrect: scaling replicas does not raise feature PSI or null counts.',
+              label: 'Prometheus rejects float bucket bounds below `0.1` unless `compute_psi` scales logits into log-odds first.',
+              explanation:
+                'Incorrect: Prometheus histograms accept arbitrary positive float thresholds such as `0.005` and `0.01`.',
             },
             {
               id: 'c',
-              label: 'HTTP 200 OK guarantees model AUC stayed unchanged.',
-              explanation: 'Incorrect: HTTP 200 proves the container ran, not that features are valid.',
+              label: 'Histogram buckets override FastAPI `traceparent` headers and force all spans to report `HTTP 500`.',
+              explanation:
+                'Incorrect: Prometheus histograms track numeric sample distributions and never alter HTTP headers or status codes.',
             },
             {
               id: 'd',
-              label: 'PSI = 0.42 indicates zero distribution shift.',
-              explanation: 'Incorrect: PSI < 0.10 is stable; >= 0.25 is severe shift.',
+              label: 'Setting fewer than 8 buckets disables Kubernetes HPA CPU metric scraping on `/metrics`.',
+              explanation:
+                'Incorrect: Kubernetes CPU HPA reads cgroup metrics via Metrics Server, unrelated to custom Prometheus bucket counts.',
             },
           ],
           correctOptionId: 'a',
@@ -1242,65 +1674,153 @@ def compute_psi(expected_pct: np.ndarray, actual_pct: np.ndarray, eps: float = 1
         {
           id: 'q-5-4-2',
           question:
-            'What critical bug must you avoid when running a new model in Shadow deployment mode alongside your live Champion?',
+            'Your API returns `HTTP 200 OK` in `10ms`, yet `ml_feature_null_total` surges and `PSI = 0.42` for `tx_velocity_1h`. What happened?',
           options: [
             {
               id: 'a',
-              label: 'Allowing the shadow model path to execute duplicate database writes, refunds, or external alert mutations.',
+              label: 'Kubernetes HPA scaled replicas gracefully, temporarily diluting `tx_velocity_1h` per-pod histograms.',
               explanation:
-                'Correct! Shadow inference must be strictly read-only and isolated from live transactional side effects.',
+                'Incorrect: scaling replicas does not raise feature null counts or cause `PSI >= 0.25` distribution shift.',
             },
             {
               id: 'b',
-              label: 'Logging shadow predictions asynchronously for offline comparison.',
-              explanation: 'Incorrect: logging shadow scores asynchronously is the entire goal of shadow testing.',
+              label: 'Severe feature skew / upstream schema drift is feeding nulls/defaults into a silently degraded model.',
+              explanation:
+                'Correct! `PSI >= 0.25` plus rising null counts indicates severe input drift invisible to HTTP-200 uptime monitors.',
             },
             {
               id: 'c',
-              label: 'Serving the champion response back to the real user.',
-              explanation: 'Incorrect: shadow mode always returns the champion response to users.',
+              label: 'OpenTelemetry `traceparent` propagation dropped request payloads during canary routing.',
+              explanation:
+                'Incorrect: trace headers add metadata context without stripping JSON feature fields.',
             },
             {
               id: 'd',
-              label: 'Comparing P99 latency between champion and shadow containers.',
-              explanation: 'Incorrect: latency validation is a primary benefit of shadow mirroring.',
+              label: '`PSI = 0.42` falls below the `0.50` alert floor, proving feature distributions remained stationary.',
+              explanation:
+                'Incorrect: `PSI < 0.10` is stable, `0.10-0.25` warrants investigation, and `>= 0.25` signals severe shift.',
             },
           ],
-          correctOptionId: 'a',
+          correctOptionId: 'b',
         },
         {
           id: 'q-5-4-3',
           question:
-            'Which metric distinguishes Data Drift from Concept Drift?',
+            'What telemetry bug occurs in the FastAPI endpoint below when tying gateway latency to downstream ONNX scoring in OpenTelemetry?',
+          codeSnippet: `@app.post("/predict")
+def predict(request: Request, payload: dict):
+    with TRACER.start_as_current_span("onnx_score"):
+        return {"score": run_model(payload)}`,
           options: [
             {
               id: 'a',
-              label: 'Data drift monitors input shift P(X) via PSI/KS immediately; concept drift requires delayed ground-truth labels to detect shifts in P(Y|X).',
+              label: 'Synchronous `def` routes spawn a fresh OpenTelemetry exporter daemon per request, leaking memory.',
               explanation:
-                'Correct! Input distributions can look completely unchanged while attacker behavior alters P(Y|X), which only delayed label evaluation catches.',
+                'Incorrect: FastAPI runs `def` routes on a shared threadpool and `TRACER` is a module singleton.',
             },
             {
               id: 'b',
-              label: 'Concept drift measures Docker memory limits while data drift measures CPU limits.',
-              explanation: 'Incorrect: both describe statistical shifts in ML data and label relationships.',
+              label: 'Returning a plain dict instead of `Response` strips Prometheus `/metrics` labels on `200 OK` replies.',
+              explanation:
+                'Incorrect: Prometheus metrics record independently inside handlers and middleware.',
             },
             {
               id: 'c',
-              label: 'PSI measures concept drift without requiring any ground-truth labels.',
-              explanation: 'Incorrect: input PSI only observes feature distribution P(X).',
+              label: 'Calling `start_as_current_span` inside a sync `def` handler skips Prometheus `/metrics` emission on concurrent threads.',
+              explanation:
+                'Incorrect: OpenTelemetry spans and Prometheus metrics operate independently; the bug is missing `context=propagate.extract(...)`.',
             },
             {
               id: 'd',
-              label: 'Canary deployments eliminate concept drift forever.',
-              explanation: 'Incorrect: distributions keep evolving after canary promotion.',
+              label: 'Omitting `propagate.extract(dict(request.headers))` drops caller `traceparent`, isolating orphan spans.',
+              explanation:
+                'Correct! Without extracting W3C `traceparent` from headers into `context=ctx`, each service starts an unlinked trace ID.',
             },
           ],
-          correctOptionId: 'a',
+          correctOptionId: 'd',
+        },
+        {
+          id: 'q-5-4-4',
+          question:
+            'Why do SRE teams pair BOTH a `1h` window and a `5m` window above `14.4x` error-budget burn rate before paging on-call?',
+          options: [
+            {
+              id: 'a',
+              label: 'Because `compute_psi` requires at least 65 minutes of buffered quantiles before computing logarithm ratios.',
+              explanation:
+                'Incorrect: SLO burn-rate alerts monitor error-budget consumption (`5xx`/latency violations), not PSI quantile bins.',
+            },
+            {
+              id: 'b',
+              label: 'Because a `14.4x` burn rate forces Kubernetes HPA to scale down pods unless confirmed across two windows.',
+              explanation:
+                'Incorrect: HPA operates strictly on pod resource metrics, independent of Prometheus alerting rules.',
+            },
+            {
+              id: 'c',
+              label: 'To page quickly on sustained fast burn (`1h`) while suppressing stale pages once the `5m` window recovers.',
+              explanation:
+                'Correct! Multi-window (`1h` AND `5m`) gating catches real outages fast while clearing immediately after remediation without lingering alert fatigue.',
+            },
+            {
+              id: 'd',
+              label: 'To allow canary splits to automatically execute `git revert -m 1` without human sign-off on `main`.',
+              explanation:
+                'Incorrect: alerting triggers investigation or automated traffic shifts; Git reverts still go through auditable PRs.',
+            },
+          ],
+          correctOptionId: 'c',
+        },
+        {
+          id: 'q-5-4-5',
+          question:
+            'Which statement accurately separates Data Drift from Concept Drift in live ML monitoring?',
+          options: [
+            {
+              id: 'a',
+              label: 'Concept drift measures Docker memory spikes while data drift tracks HTTP 5xx latency violations.',
+              explanation:
+                'Incorrect: both refer to statistical shifts in model inputs `P(X)` vs input-to-label relationships `P(Y|X)`.',
+            },
+            {
+              id: 'b',
+              label: 'Data drift monitors `P(X)` via PSI/KS right away; concept drift monitors `P(Y|X)` once true labels arrive.',
+              explanation:
+                'Correct! Input distributions can look stationary while fraudsters change tactics (`P(Y|X)`), which only delayed ground-truth labels expose.',
+            },
+            {
+              id: 'c',
+              label: 'Computing PSI on predicted probabilities `P(y_hat)` detects concept drift immediately with zero ground-truth labels.',
+              explanation:
+                'Incorrect: score PSI flags prediction drift, not whether real `Y` outcomes diverged from `y_hat`.',
+            },
+            {
+              id: 'd',
+              label: 'Running Shadow deployments eliminates concept drift permanently by freezing training-serving feature definitions.',
+              explanation:
+                'Incorrect: freezing feature schemas eliminates training-serving skew, not evolving real-world behavior.',
+            },
+          ],
+          correctOptionId: 'b',
         },
       ],
-      unlocksFlashcardIds: ['fc-mlops-04', 'fc-mlops-05'],
-      relatedDrillIds: ['mlops-manglish-macro-f1', 'gcp-vertex-idle-l4-burn'],
-      relatedExercisePath: 'exercises/python/',
+      unlocksFlashcardIds: [
+        'fc-mlops-04',
+        'fc-mlops-05',
+        'fc-mlops-13',
+        'fc-mlops-14',
+        'fc-mlops-15',
+        'fc-mlops-16',
+      ],
+      relatedDrillIds: [
+        'mlops-prometheus-cardinality-oom',
+        'mlops-otel-async-context-drop',
+        'mlops-manglish-macro-f1',
+        'gcp-vertex-idle-l4-burn',
+      ],
+      relatedExercisePath: 'exercises/python',
+      relatedDsaKatas: ['RunningMedian', 'SlidingWindowRateLimiter'],
+      roleCoreTracks: ['mlops', 'platform-sre'],
       relatedLabTrack: 'mlops',
     },
     {
@@ -1398,7 +1918,7 @@ def compute_psi(expected_pct: np.ndarray, actual_pct: np.ndarray, eps: float = 1
               badge: 'PR Approved',
               accent: 'blue',
               detail:
-                'Teammates review hardened manifest + tests on hotfix/canary-probes-memory before --no-ff merge.',
+                'Teammates review hardened manifest + tests on hotfix/canary-remediation before --no-ff merge.',
             },
             {
               id: 'semver-tag',
@@ -1485,10 +2005,10 @@ git commit -m "revert(canary): rollback broken canary manifest (#2)"
 git push -u origin revert/canary-rollback
 
 # 2. After PR merge onto main, land clean hotfix + annotated SemVer tag
-git switch -c hotfix/canary-probes-memory origin/main
+git switch -c hotfix/canary-remediation origin/main
 # ... add readinessProbe, startupProbe, 1Gi memory limit, tests ...
 git commit -m "fix(k8s): add readinessProbe and 1Gi memory limit for scorer"
-git push -u origin hotfix/canary-probes-memory
+git push -u origin hotfix/canary-remediation
 # After maintainer --no-ff merge to main:
 git tag -a v1.0.1 -m "release(v1.0.1): verified probes and memory limits"
 git push origin v1.0.1`,
@@ -1520,57 +2040,69 @@ git push origin v1.0.1`,
         {
           id: 'q-5-5-1',
           question:
-            'After bad PR #12 merged `--no-ff` onto `main`, what does `git revert -m 1 <merge-sha>` accomplish?',
+            'A broken `--no-ff` merge commit `8f3a2c1` (`Merge: a110b22 c99e410`) landed on protected `main`. What does `git revert -m 1 8f3a2c1` do?',
+          codeSnippet: `git show --no-patch 8f3a2c1
+# commit 8f3a2c1
+# Merge: a110b22 c99e410
+# Author: Maintainer <lead@org.local>`,
           options: [
             {
               id: 'a',
-              label: 'Creates a new forward commit that restores mainline parent 1’s state without rewriting shared commit history.',
+              label: 'Deletes `8f3a2c1` from `origin/main` history via `git reset --hard a110b22` so teammates rebase cleanly.',
               explanation:
-                'Correct! `-m 1` selects parent 1 (`main` prior to the merge) and preserves full audit traceability.',
+                'Incorrect: `git revert` never deletes commits or rewrites shared history.',
             },
             {
               id: 'b',
-              label: 'Deletes the merge commit from Git’s object database permanently.',
-              explanation: 'Incorrect: `git revert` appends a new compensating commit; history stays intact.',
+              label: 'Selects parent 2 (`c99e410`) as the desired mainline state and backs out everything committed on `main`.',
+              explanation:
+                'Incorrect: `-m 1` preserves parent 1 (`a110b22`, `main` prior to the merge) and inverts parent 2 (`c99e410`).',
             },
             {
               id: 'c',
-              label: 'Applies `git reset --hard` across every teammate’s local clone automatically.',
-              explanation: 'Incorrect: local clones are never modified remotely.',
+              label: 'Creates a new forward commit restoring parent 1 (`a110b22`) while keeping full audit history.',
+              explanation:
+                'Correct! `-m 1` selects mainline parent 1 and writes a new forward compensating commit compatible with branch protection.',
             },
             {
               id: 'd',
-              label: 'Merges parent 2 a second time.',
-              explanation: 'Incorrect: `-m 1` keeps parent 1 and undoes parent 2.',
+              label: 'Cherry-picks every commit between `a110b22` and `c99e410` onto an unpushed lightweight release tag.',
+              explanation:
+                'Incorrect: `git revert -m 1` inverts the merge diff on the current branch without creating tags.',
             },
           ],
-          correctOptionId: 'a',
+          correctOptionId: 'c',
         },
         {
           id: 'q-5-5-2',
           question:
-            'After reverting PR #12 on `main`, a developer adds one bugfix commit to the original feature branch and merges it into `main` again. Why do half the original files stay missing?',
+            'After reverting PR #12 (`8f3a2c1`) on `main`, a developer fixes one line on the original `feat/canary` branch and merges PR #14 into `main`. Why do half the original files stay missing?',
+          codeSnippet: `main: ... -- M1(feat/canary) -- R1(revert M1) -- M2(feat/canary + 1-line fix)
+# Result: files added earlier on feat/canary are STILL missing on main!`,
           options: [
             {
               id: 'a',
-              label: 'Git’s 3-way merge sees the earlier commits already exist in `main`’s ancestor graph and only applies the newest bugfix commit ("revert-the-revert" trap).',
+              label: 'Git 3-way merge sees old commits already in `main` ancestors and skips them (revert-the-revert trap).',
               explanation:
-                'Correct! Unless you revert the revert commit (or cherry-pick/re-create commits on a fresh branch), Git will not replay already-merged commits.',
+                'Correct! Reverting a merge removes its changes from `main` tree, NOT its commit SHAs from `main` history; revert `R1` or rebase onto a fresh branch first.',
             },
             {
               id: 'b',
-              label: 'Git ignores commits authored by different team members during `--no-ff` merges.',
-              explanation: 'Incorrect: author identity never skips commits.',
+              label: 'Branch protection discards multi-author diffs whenever `--no-ff` merges touch previously reverted YAML paths.',
+              explanation:
+                'Incorrect: branch protection enforces PR/check policies, not 3-way merge base calculations.',
             },
             {
               id: 'c',
-              label: 'Annotated SemVer tags freeze branches permanently read-only.',
-              explanation: 'Incorrect: tags are immutable snapshot pointers, not branch locks.',
+              label: 'Annotated tag `v1.0.1` pins earlier feature commits read-only in Git object storage across future merges.',
+              explanation:
+                'Incorrect: annotated tags mark immutable snapshots and never alter 3-way merge ancestry.',
             },
             {
               id: 'd',
-              label: '`.gitignore` removes previously reverted source files automatically.',
-              explanation: 'Incorrect: `.gitignore` affects untracked files only.',
+              label: '`git revert -m 1` adds reverted filenames automatically into `.git/info/exclude` to prevent accidental re-entry.',
+              explanation:
+                'Incorrect: `git revert` does not modify ignore rules; the missing files stem from 3-way merge base DAG reachability.',
             },
           ],
           correctOptionId: 'a',
@@ -1578,38 +2110,1036 @@ git push origin v1.0.1`,
         {
           id: 'q-5-5-3',
           question:
-            'Which command creates a proper immutable release object with tagger metadata and pushes it to `origin`?',
+            'Why is running `git reset --hard HEAD~1 && git push --force origin main` dangerous on a shared repository during an incident?',
           options: [
             {
               id: 'a',
-              label: '`git tag v1.0.1 && git push origin main`',
+              label: 'Git discards local uncommitted changes and permanently locks Kubernetes pods in `Terminating` state.',
               explanation:
-                'Incorrect: that creates a lightweight tag without metadata AND `git push origin main` does not push tags.',
+                'Incorrect: Git history rewrites do not lock Kubernetes pods directly.',
             },
             {
               id: 'b',
-              label: '`git tag -a v1.0.1 -m "release v1.0.1" && git push origin v1.0.1`',
+              label: 'It destroys shared commit SHAs teammates branched from, erases incident audit trails, and fails on protected branches.',
               explanation:
-                'Correct! `-a` creates an annotated tag object and explicitly pushing `v1.0.1` publishes it to `origin`.',
+                'Correct! Rewriting shared history breaks teammate clones and risks accidentally re-pushing the deleted commit; always move forward via `git revert`.',
             },
             {
               id: 'c',
-              label: '`git branch v1.0.1 && git push --force`',
-              explanation: 'Incorrect: branches are mutable development pointers, not release tags.',
+              label: '`git reset --hard` strips Conventional Commit headers from previous `v1.0.0` annotated tags without pushing.',
+              explanation:
+                'Incorrect: existing annotated tags remain untouched unless deleted explicitly; the danger is rewriting `main` commits.',
             },
             {
               id: 'd',
-              label: '`git commit --amend -m "v1.0.1"`',
-              explanation: 'Incorrect: `--amend` rewrites the commit rather than tagging it.',
+              label: 'Forced pushes automatically revert every open feature branch in `origin` back to parent 1.',
+              explanation:
+                'Incorrect: open teammate branches still reference the erased commits, causing divergent conflicts on pull/rebase.',
+            },
+          ],
+          correctOptionId: 'b',
+        },
+        {
+          id: 'q-5-5-4',
+          question:
+            'After merging PR #1 (`feat/api`), how do you cleanly update a stacked PR #2 (`feat/k8s` originally branched from `feat/api` tip `old_base`) onto updated `origin/main`?',
+          options: [
+            {
+              id: 'a',
+              label: 'Run `git reset --hard origin/main` inside `feat/k8s` to drop `feat/api` commits and overwrite Kubernetes manifests.',
+              explanation:
+                'Incorrect: `reset --hard` deletes the commits created on `feat/k8s` too.',
+            },
+            {
+              id: 'b',
+              label: 'Create an annotated tag on `old_base` and merge `feat/k8s` straight to `main` using `git push --force`.',
+              explanation:
+                'Incorrect: tagging does not replay commits onto `main` and force-pushing `main` violates protection rules.',
+            },
+            {
+              id: 'c',
+              label: 'Run `git revert -m 1 old_base` inside `feat/k8s` before pushing the stacked PR branch.',
+              explanation:
+                'Incorrect: reverting `old_base` would undo the API code instead of re-anchoring `feat/k8s` on top of `origin/main`.',
+            },
+            {
+              id: 'd',
+              label: 'Run `git rebase --onto origin/main <old_base> feat/k8s` to replay only `feat/k8s` commits cleanly.',
+              explanation:
+                'Correct! `rebase --onto` lifts strictly the child branch commits after `old_base` onto updated `origin/main` without replaying squashed/merged base commits.',
+            },
+          ],
+          correctOptionId: 'd',
+        },
+        {
+          id: 'q-5-5-5',
+          question:
+            'Which command creates an immutable annotated SemVer release object storing tagger metadata and publishes it to `origin`?',
+          options: [
+            {
+              id: 'a',
+              label: '`git tag v1.0.1 && git push origin main` (creates a release ref and pushes tags along with `main`).',
+              explanation:
+                'Incorrect: omitting `-a` creates a lightweight ref without metadata, and `git push origin main` does not push tags.',
+            },
+            {
+              id: 'b',
+              label: '`git branch -f v1.0.1 HEAD && git push --tags` (locks branch pointer `v1.0.1` as an immutable release).',
+              explanation:
+                'Incorrect: branches are mutable development pointers, not Git tag objects.',
+            },
+            {
+              id: 'c',
+              label: '`git commit --amend -m "release v1.0.1" && git push origin main` (stamps tag metadata into commit header).',
+              explanation:
+                'Incorrect: `--amend` rewrites the commit SHA and creates no tag object.',
+            },
+            {
+              id: 'd',
+              label: '`git tag -a v1.0.1 -m "release v1.0.1" && git push origin v1.0.1`',
+              explanation:
+                'Correct! `-a` creates a full Git tag object in `.git/objects` with tagger, timestamp, and message, and pushing `v1.0.1` publishes it explicitly.',
+            },
+          ],
+          correctOptionId: 'd',
+        },
+      ],
+      unlocksFlashcardIds: ['fc-git-10', 'fc-git-11', 'fc-git-12', 'fc-git-13'],
+      relatedDrillIds: ['git-revert-merge-commit'],
+      relatedExercisePath: 'capstones/cap-05',
+      roleCoreTracks: ['platform-sre', 'mlops', 'data-engineer', 'applied-genai'],
+      relatedLabTrack: 'git-cloud',
+    },
+    {
+      id: 'ch-5-6',
+      actId: 'act-5',
+      number: '5.6',
+      title: 'Infrastructure as Code (Terraform/OpenTofu), CI/CD Pipelines & K8s Platform Core',
+      subtitle:
+        'HCL modules, remote state locking & drift, plan/apply gates, K8s Services/Gateway API/NetworkPolicies/RBAC/Secrets/PDBs, Helm/ArgoCD GitOps, and BuildKit+Trivy+Cosign CI/CD',
+      estimatedMinutes: 35,
+      professions: ['k8s', 'gcp', 'git', 'mlops'],
+      painFirst: {
+        headline: 'Unlocked Local `terraform.tfstate` Clobbers Prod VPC While Node Upgrade Drains All Pods',
+        scenario:
+          'Two engineers apply Terraform from laptops using unencrypted local `terraform.tfstate`; a teammate overwrites production Ingress rules while unpinned `:latest` images skip Trivy scans, pods lack a default-deny `NetworkPolicy`, and a routine node maintenance upgrade drains the entire single-zone deployment at once for lack of a `PodDisruptionBudget`.',
+        failureCost:
+          'Corrupted cloud infrastructure state, lateral container compromise, unverified vulnerable images in production, and avoidable maintenance outages.',
+      },
+      sections: [
+        {
+          heading: '1. Terraform / OpenTofu HCL Modules, Remote State Locking & Drift Detection',
+          paragraphs: [
+            'ClickOps (manual cloud console edits) creates undocumented configuration drift that breaks disaster recovery. Codify networks, clusters, IAM, and buckets in reusable **HCL modules** backed by a versioned, encrypted **remote state backend** (e.g., GCS bucket with object versioning + locking, or S3 + DynamoDB/lockfile) so concurrent CI runs never corrupt `terraform.tfstate`.',
+            'Never apply blindly from laptops: PR pipelines run `terraform fmt -check`, `terraform validate`, and `terraform plan -out=tfplan` (plus `tflint`/`checkov` policy checks), posting exact diff summaries on the PR and executing `terraform apply tfplan` only after merge approval. Run scheduled `terraform plan -detailed-exitcode` jobs (`exit 2` signals drift!) to catch console changes early, and remember `terraform.tfstate` stores plaintext outputs/secrets -- restrict state-bucket IAM strictly.',
+          ],
+          bullets: [
+            'Pin `required_version` and provider constraints (`~> 6.0`) plus `.terraform.lock.hcl` in Git.',
+            'Separate blast-radius state files (`network/`, `data/`, `app/`) rather than one giant monolithic root state.',
+          ],
+          takeaway:
+            'Use remote locked backends, `.terraform.lock.hcl`, PR-reviewed `plan -out` artifacts, and scheduled drift checks.',
+        },
+        {
+          heading: '2. K8s Platform Core: Services, Gateway API, NetworkPolicies, RBAC, Secrets & PDBs',
+          paragraphs: [
+            'Cluster networking maps `ClusterIP` (internal DNS `svc.ns.svc.cluster.local`), `LoadBalancer`, and modern **Gateway API** (`Gateway` + `HTTPRoute` replacing fragmented `Ingress` vendor annotations with typed traffic splitting and cross-namespace route policies). Isolate pod-to-pod blast radius with a **default-deny `NetworkPolicy`**, explicitly allowing ONLY required ingress ports AND egress to CoreDNS (`UDP/TCP 53`) plus authorized DB/API endpoints.',
+            'Harden cluster boundaries with least-privilege namespace **RBAC** (`Role` + `RoleBinding`, never cluster-wide `cluster-admin`), remember native Kubernetes `Secret` objects are merely **base64-encoded** in `etcd` unless KMS-encrypted and synced via **External Secrets Operator / Secret Manager CSI**, and add **`PodDisruptionBudget` (PDB)** (`minAvailable` or `maxUnavailable` -- never `minAvailable: 1` on `replicas: 1`, which deadlocks node drains!) so voluntary node upgrades keep capacity alive.',
+          ],
+          bullets: [
+            'Forget `UDP/TCP 53` egress inside a default-deny egress `NetworkPolicy` and every pod loses DNS resolution (`kube-dns`).',
+            'Prefer `maxUnavailable: 1` or `minAvailable: 1` paired with `replicas >= 2` so node pools drain smoothly.',
+          ],
+          takeaway:
+            'Combine Gateway API routing, DNS-aware default-deny NetworkPolicies, namespace RBAC, external secret stores, and drain-safe PDBs.',
+        },
+        {
+          heading: '3. Helm Charts & Pull-Based ArgoCD GitOps',
+          paragraphs: [
+            'Parameterize multi-environment Kubernetes manifests (`dev`, `staging`, `prod`) cleanly via **Helm** (`values-prod.yaml`) or Kustomize overlays without duplicating YAML. Instead of giving CI pipelines wide-open cluster credentials to `kubectl apply` from outside ("push-based CD"), run **ArgoCD** inside the cluster to continuously reconcile Git state ("pull-based GitOps").',
+            'ArgoCD detects manual `kubectl edit` drift automatically, supports clean sync waves (DB migrations -> Deployments -> smoke tests), and ties every cluster state straight back to a reviewed Git commit SHA.',
+          ],
+          takeaway:
+            'Pull-based ArgoCD + Helm separates CI artifact building from cluster credentials and turns rollback into a Git revert.',
+        },
+        {
+          heading: '4. Hardened Supply-Chain CI/CD: BuildKit -> Trivy -> Cosign -> Digest Promotion',
+          paragraphs: [
+            'A production CI/CD pipeline builds reproducible images with BuildKit, fails the build on `trivy image --severity HIGH,CRITICAL --exit-code 1`, generates an SBOM, signs the immutable SHA256 digest keyless via **Cosign** (`cosign sign --yes image@sha256:...` backed by GitHub OIDC + Sigstore Rekor), and updates the GitOps manifest with the exact `@sha256:...` digest rather than mutable `:latest` tags.',
+            'Admission controllers (Kyverno / Binary Authorization) then verify the Cosign signature before GKE, EKS, or AKS ever schedules a pod.',
+          ],
+          takeaway:
+            'Never deploy mutable `:latest` tags; verify CVEs (`trivy`), sign digests (`cosign`), and promote `@sha256:...` through GitOps PRs.',
+        },
+      ],
+      visuals: [
+        {
+          kind: 'animated-flow',
+          id: 'vis-5-6-iac-gitops',
+          title: 'Terraform Remote State + BuildKit/Trivy/Cosign CI -> ArgoCD & K8s Platform Flow',
+          subtitle:
+            'Trace PR-gated IaC, keyless image signing, pull-based ArgoCD sync, Gateway API routing, NetworkPolicies, and PDB drain safety',
+          nodes: [
+            {
+              id: 'tf-plan',
+              label: 'Terraform Plan / Lock',
+              sublabel: 'GCS remote state + drift',
+              lane: 0,
+              badge: 'IaC',
+              gcpService: 'Cloud Storage',
+              accent: 'blue',
+              detail:
+                'Runs fmt/validate/plan against locked remote GCS state; blocks concurrent applies and detects manual console drift.',
+            },
+            {
+              id: 'supply-ci',
+              label: 'BuildKit + Trivy + Cosign',
+              sublabel: 'Scan CVEs & sign @sha256',
+              lane: 0,
+              badge: 'CI GATE',
+              gcpService: 'ArtifactReg',
+              accent: 'purple',
+              detail:
+                'Builds multi-arch image, rejects HIGH/CRITICAL CVEs, signs digest keyless via OIDC Cosign, and opens GitOps bump PR.',
+            },
+            {
+              id: 'argocd-sync',
+              label: 'ArgoCD GitOps Pull',
+              sublabel: 'Helm / Kustomize reconcile',
+              lane: 1,
+              badge: 'GITOPS',
+              accent: 'green',
+              detail:
+                'In-cluster controller pulls signed @sha256 manifests from protected main without exposing cluster admin creds to external CI.',
+            },
+            {
+              id: 'k8s-sec',
+              label: 'RBAC, ESO & NetPolicy',
+              sublabel: 'Default-deny + DNS 53',
+              lane: 1,
+              badge: 'ZERO TRUST',
+              accent: 'red',
+              detail:
+                'Restricts namespace RBAC, fetches KMS-backed secrets via External Secrets Operator, and blocks unauthorized east-west traffic.',
+            },
+            {
+              id: 'gateway-api',
+              label: 'Gateway API HTTPRoute',
+              sublabel: 'TLS + weighted canary',
+              lane: 2,
+              badge: 'INGRESS',
+              gcpService: 'GKE',
+              accent: 'orange',
+              detail:
+                'Terminates TLS and routes weighted percentages cleanly across ClusterIP Services.',
+            },
+            {
+              id: 'pdb-ha',
+              label: 'PDB & Multi-Replica Pods',
+              sublabel: 'maxUnavailable: 1 drain',
+              lane: 2,
+              badge: 'HA DRAIN',
+              accent: 'green',
+              detail:
+                'Preserves minimum serving replicas during voluntary node upgrades without deadlocking cluster autoscaling.',
+            },
+          ],
+          edges: [
+            { from: 'tf-plan', to: 'argocd-sync', label: 'Provision GKE/EKS/AKS', animated: true },
+            { from: 'supply-ci', to: 'argocd-sync', label: 'PR @sha256 digest', animated: true },
+            { from: 'argocd-sync', to: 'k8s-sec', label: 'Sync policies & ESO', animated: true },
+            { from: 'argocd-sync', to: 'pdb-ha', label: 'Sync Helm release', animated: true },
+            { from: 'k8s-sec', to: 'gateway-api', label: 'Permit ingress -> pod', animated: true },
+            { from: 'gateway-api', to: 'pdb-ha', label: 'Serve Ready replicas', animated: true },
+          ],
+          steps: [
+            {
+              title: '1. Lock Terraform State & Sign Verified Digests',
+              activeNodeIds: ['tf-plan', 'supply-ci'],
+              activeEdgeIndices: [0, 1],
+              caption:
+                'Terraform provisions infrastructure via locked remote state while CI scans images with Trivy and signs digests with Cosign.',
+            },
+            {
+              title: '2. Pull-Based ArgoCD Reconciles Signed Manifests',
+              activeNodeIds: ['argocd-sync', 'k8s-sec'],
+              activeEdgeIndices: [1, 2],
+              caption:
+                'ArgoCD pulls Helm/Kustomize updates from Git, keeping cluster admin credentials inside the cluster.',
+            },
+            {
+              title: '3. Enforce Zero-Trust Networking & External Secrets',
+              activeNodeIds: ['k8s-sec', 'gateway-api'],
+              activeEdgeIndices: [2, 4],
+              caption:
+                'Default-deny NetworkPolicies allow only CoreDNS (53) and declared app flows; ESO replaces plaintext base64 Secrets.',
+            },
+            {
+              title: '4. Route Weighted Traffic Over Drain-Safe Replicas',
+              activeNodeIds: ['gateway-api', 'pdb-ha'],
+              activeEdgeIndices: [3, 5],
+              caption:
+                'Gateway API HTTPRoutes balance traffic across pods protected by non-deadlocking PodDisruptionBudgets.',
+            },
+          ],
+        },
+      ],
+      codeComparisons: [
+        {
+          title: 'Locked Terraform State + DNS-Safe Default-Deny NetworkPolicy + Non-Deadlocking PDB',
+          language: 'yaml',
+          badLabel: 'Local tfstate, blocks CoreDNS, and PDB deadlocks single-replica drain',
+          badCode: `# 1. Terraform: local terraform.tfstate committed or un-locked!
+# 2. NetworkPolicy: default-deny egress WITHOUT UDP/TCP 53 -> all DNS lookups hang!
+# 3. PDB BUG: minAvailable: 1 on Deployment with replicas: 1 blocks ALL node upgrades!
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: { name: scorer-pdb }
+spec:
+  minAvailable: 1
+  selector: { matchLabels: { app: fraud-scorer } }`,
+          goodLabel: 'Remote GCS backend HCL + DNS-aware NetworkPolicy + Drain-safe PDB',
+          goodCode: `# infra/backend.tf (HCL):
+# terraform {
+#   required_version = "~> 1.9"
+#   backend "gcs" { bucket = "org-tf-state-prod"; prefix = "platform/app" }
+# }
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: scorer-netpol }
+spec:
+  podSelector: { matchLabels: { app: fraud-scorer } }
+  policyTypes: ["Ingress", "Egress"]
+  ingress:
+    - from: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ingress-gw } } }]
+      ports: [{ protocol: TCP, port: 8000 }]
+  egress:
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } } }]
+      ports: [{ protocol: UDP, port: 53 }, { protocol: TCP, port: 53 }]  # Allow CoreDNS!
+    - to: [{ podSelector: { matchLabels: { app: pgvector } } }]
+      ports: [{ protocol: TCP, port: 5432 }]
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: { name: scorer-pdb }
+spec:
+  maxUnavailable: 1   # Paired with Deployment replicas >= 2 -> safe rolling node drains!
+  selector: { matchLabels: { app: fraud-scorer } }`,
+          explanation:
+            'Using a locked remote backend (`gcs`/`s3`) protects Terraform state from concurrent corruption, opening `UDP/TCP 53` to `kube-system` prevents default-deny NetworkPolicies from breaking service discovery, and pairing `maxUnavailable: 1` with `replicas >= 2` preserves availability without deadlocking node drains.',
+        },
+      ],
+      internalsCallouts: [
+        {
+          title: 'Why `terraform.tfstate` and K8s `Secret` Are Not Encrypted by Default',
+          summary:
+            'Base64 encoding is obfuscation, and Terraform state persists resource attributes (including generated passwords/tokens) in plaintext JSON.',
+          deepDive: [
+            'Never commit `terraform.tfstate` or unsealed K8s `Secret` YAML (`echo c2VjcmV0 | base64 -d` exposes plaintext!).',
+            'Use GCP Secret Manager + External Secrets Operator (ESO), enable KMS envelope encryption on Kubernetes `etcd`, and restrict remote Terraform state bucket access via least-privilege IAM.',
+          ],
+        },
+        {
+          title: 'Gateway API vs Legacy Ingress & PDB Drain Deadlocks',
+          summary:
+            'Gateway API standardizes role-oriented traffic splitting cleanly while misconfigured PDBs freeze cluster maintenance.',
+          deepDive: [
+            'With Gateway API, platform teams own `Gateway` (TLS/listeners) while app teams own `HTTPRoute` weights (`90/10` canary splits) without vendor annotation sprawl.',
+            'Setting `PodDisruptionBudget minAvailable: 1` on a 1-replica Deployment leaves `0` allowed disruptions -- `kubectl drain` hangs forever during GKE/EKS/AKS node upgrades.',
+          ],
+        },
+      ],
+      gcpNotes: {
+        services: ['GKE / Cloud Run', 'Artifact Registry', 'Secret Manager', 'Cloud Storage (Terraform State)', 'Cloud Deploy / ArgoCD'],
+        pattern:
+          'Manage GCP VPC/IAM/GKE modules with Terraform/OpenTofu backed by a versioned GCS bucket (`backend "gcs"`), build/scan/sign digests in CI (`BuildKit + Trivy + Cosign`), and reconcile Helm charts into GKE via ArgoCD.',
+        creditGuardrail:
+          'Protect both your $10/mo GDP recurring credits (`us-central1`) and $300 Trial: run `terraform fmt`/`validate`/`plan` offline and in CI ($0), use `INGRESS_TRAFFIC_ALL` + IAM invoker instead of paid `$18+/mo` Load Balancers or `$15-$36/mo` NAT gateways, and always verify zero idle resources with `teardown_lab.sh` + `cloud_audit.py`.',
+        cloudCrosswalk: {
+          aws: 'Amazon EKS (Gateway API / AWS Load Balancer Controller, IRSA / EKS Pod Identity, AWS Secrets Manager CSI) + Terraform S3+DynamoDB/lockfile backend + ECR + Cosign',
+          azure: 'Azure AKS (Application Gateway for Containers / Gateway API, Entra Workload ID, Azure Key Vault CSI) + Terraform AzureRM Blob backend + ACR + Notation/Cosign',
+          altDataStack: 'OpenTofu + GCS/S3 backend + BuildKit + Trivy + Cosign + Helm + ArgoCD + External Secrets Operator + Kyverno',
+        },
+      },
+      quiz: [
+        {
+          id: 'q-5-6-1',
+          question:
+            'During a Kubernetes node pool upgrade, `kubectl drain` hangs indefinitely on namespace `prod`. Inspect the manifests below -- what causes the deadlock?',
+          codeSnippet: `kind: Deployment
+spec:
+  replicas: 1
+  template: { metadata: { labels: { app: billing-api } } }
+---
+kind: PodDisruptionBudget
+spec:
+  minAvailable: 1
+  selector: { matchLabels: { app: billing-api } }`,
+          options: [
+            {
+              id: 'a',
+              label: '`kubectl drain` requires `Gateway API HTTPRoute` weights to be set to `0` before evicting any `ClusterIP` pod.',
+              explanation:
+                'Incorrect: drains respect `PodDisruptionBudget` eviction budgets rather than `HTTPRoute` weights.',
+            },
+            {
+              id: 'b',
+              label: '`replicas: 1` with `minAvailable: 1` leaves zero allowed voluntary disruptions, blocking pod eviction.',
+              explanation:
+                'Correct! Evicting the sole replica would drop available pods to `0 < 1`; fix by running `replicas >= 2` with `maxUnavailable: 1` (or `minAvailable: 1`).',
+            },
+            {
+              id: 'c',
+              label: 'Kubernetes rejects `PodDisruptionBudget` objects whenever `selector.matchLabels` lacks a `release` label.',
+              explanation:
+                'Incorrect: any matching selector label works; the deadlock comes from zero disruption headroom.',
+            },
+            {
+              id: 'd',
+              label: 'ArgoCD continuously recreates evicted Pods on the cordoned node before `kube-scheduler` runs.',
+              explanation:
+                'Incorrect: cordoned nodes (`SchedulingDisabled`) never receive new pods; the Eviction API itself rejects eviction with HTTP 429.',
+            },
+          ],
+          correctOptionId: 'b',
+        },
+        {
+          id: 'q-5-6-2',
+          question:
+            'Right after applying this default-deny `NetworkPolicy`, the ML API pod can no longer connect to `pgvector.data.svc.cluster.local:5432` and logs `Temporary failure in name resolution`. Why?',
+          codeSnippet: `kind: NetworkPolicy
+spec:
+  podSelector: { matchLabels: { app: fraud-scorer } }
+  policyTypes: ["Egress"]
+  egress:
+    - to: [{ podSelector: { matchLabels: { app: pgvector } } }]
+      ports: [{ protocol: TCP, port: 5432 }]`,
+          options: [
+            {
+              id: 'a',
+              label: 'PostgreSQL requires `UDP 5432` as well as `TCP 5432` when Kubernetes `NetworkPolicy` egress rules are active.',
+              explanation:
+                'Incorrect: PostgreSQL communicates strictly over `TCP 5432`.',
+            },
+            {
+              id: 'b',
+              label: '`NetworkPolicy` blocks `ClusterIP` traffic unless `ClusterRole` RBAC grants network `get` permissions.',
+              explanation:
+                'Incorrect: Kubernetes API RBAC governs control-plane objects, not dataplane packet filtering.',
+            },
+            {
+              id: 'c',
+              label: 'Gateway API strips DNS SRV records from `etcd` whenever `policyTypes: ["Egress"]` is applied without Ingress.',
+              explanation:
+                'Incorrect: `etcd` and Gateway API do not alter pod DNS resolution paths.',
+            },
+            {
+              id: 'd',
+              label: 'Default-deny egress dropped CoreDNS traffic; explicitly permit `UDP/TCP 53` egress to `kube-system`.',
+              explanation:
+                'Correct! Once any egress `NetworkPolicy` selects a pod, ALL unlisted egress -- including DNS queries to CoreDNS port 53 -- is blocked.',
+            },
+          ],
+          correctOptionId: 'd',
+        },
+        {
+          id: 'q-5-6-3',
+          question:
+            'Why must teams avoid committing local `terraform.tfstate` to Git and instead configure a locked remote backend (e.g., GCS or S3 + lock) with `plan -out` CI gates?',
+          options: [
+            {
+              id: 'a',
+              label: '`terraform.tfstate` holds plaintext secrets and concurrent local applies race without state locking.',
+              explanation:
+                'Correct! State files often contain generated tokens/passwords in plain JSON, and remote locking prevents parallel runs from corrupting cloud state.',
+            },
+            {
+              id: 'b',
+              label: 'OpenTofu and Terraform refuse to parse `.hcl` modules unless state files live inside the Git repo root.',
+              explanation:
+                'Incorrect: Terraform explicitly expects remote backends and `.gitignore` exclusions for local state files.',
+            },
+            {
+              id: 'c',
+              label: 'Remote backends automatically encrypt all Kubernetes `Secret` manifests inside `etcd` with KMS keys.',
+              explanation:
+                'Incorrect: Terraform remote state secures IaC state; Kubernetes `etcd` KMS encryption and External Secrets Operator handle cluster secrets.',
+            },
+            {
+              id: 'd',
+              label: 'Passing `terraform plan -out=tfplan` disables drift detection during scheduled `detailed-exitcode` runs.',
+              explanation:
+                'Incorrect: `plan -out` ensures `apply` executes the exact reviewed diff, while `plan -detailed-exitcode` catches manual drift.',
+            },
+          ],
+          correctOptionId: 'a',
+        },
+        {
+          id: 'q-5-6-4',
+          question:
+            'How does pull-based ArgoCD GitOps paired with BuildKit + Trivy + Cosign harden production deployments compared to `kubectl apply` from CI with `:latest`?',
+          options: [
+            {
+              id: 'a',
+              label: 'Pull-based ArgoCD converts mutable `:latest` tags into static Kubernetes `Secret` keys inside Helm charts.',
+              explanation:
+                'Incorrect: secure pipelines promote immutable `@sha256:...` digests rather than `:latest` tags.',
+            },
+            {
+              id: 'b',
+              label: 'It eliminates the need for `Trivy` CVE scanning because Cosign signatures automatically patch OS packages.',
+              explanation:
+                'Incorrect: Cosign attests provenance; `Trivy` explicitly scans layers to block HIGH/CRITICAL CVEs before signing.',
+            },
+            {
+              id: 'c',
+              label: 'External CI needs no cluster admin creds, CVEs fail upfront, and ArgoCD syncs Cosign-verified `@sha256` digests.',
+              explanation:
+                'Correct! Separating build/scan/sign CI from in-cluster GitOps keeps cluster credentials internal, enforces CVE gates, and makes rollbacks Git commits.',
+            },
+            {
+              id: 'd',
+              label: 'Using Helm `values.yaml` disables Kubernetes namespace RBAC restrictions so ArgoCD deploys across all clouds.',
+              explanation:
+                'Incorrect: ArgoCD enforces project/namespace RBAC boundaries rather than disabling them.',
+            },
+          ],
+          correctOptionId: 'c',
+        },
+        {
+          id: 'q-5-6-5',
+          question:
+            'What architectural misconception catches engineers who treat standard Kubernetes `Secret` manifests in Git as encrypted storage?',
+          options: [
+            {
+              id: 'a',
+              label: 'Kubernetes `Secret` YAML uses reversible base64 encoding; sync real secrets via External Secrets Operator + KMS.',
+              explanation:
+                'Correct! Anyone with `base64 -d` or Git read access reads raw `Secret` values; keep secrets in Cloud Secret Manager / Vault and inject via ESO/CSI.',
+            },
+            {
+              id: 'b',
+              label: 'Kubernetes `Secret` resources cannot be mounted inside containers that set `readOnlyRootFilesystem: true`.',
+              explanation:
+                'Incorrect: Secret volumes mount read-only cleanly regardless of container rootfs settings.',
+            },
+            {
+              id: 'c',
+              label: '`RoleBinding` grants cross-cluster access to `Secret` objects across every namespace automatically.',
+              explanation:
+                'Incorrect: `RoleBinding` is namespace-scoped; `ClusterRoleBinding` grants cluster-wide scope.',
+            },
+            {
+              id: 'd',
+              label: 'Gateway API rejects TLS `Secret` certificates unless base64 strings are double-encoded in Terraform HCL.',
+              explanation:
+                'Incorrect: Gateway API expects standard Kubernetes TLS Secrets (ideally managed by cert-manager or ESO).',
+            },
+          ],
+          correctOptionId: 'a',
+        },
+      ],
+      unlocksFlashcardIds: ['fc-k8s-07', 'fc-k8s-08', 'fc-k8s-12', 'fc-k8s-14', 'fc-gcp-14'],
+      relatedDrillIds: [
+        'iac-terraform-state-lock',
+        'k8s-networkpolicy-dns-drop',
+        'k8s-missing-readiness-502',
+        'gcp-iam-overprivileged-sa',
+      ],
+      relatedExercisePath: 'exercises/iac',
+      relatedIncidentPaths: ['incidents/inc-07-iac-wif-drift'],
+      roleCoreTracks: ['platform-sre', 'mlops', 'data-engineer'],
+      relatedLabTrack: 'git-cloud',
+    },
+    {
+      id: 'ch-5-7',
+      actId: 'act-5',
+      number: '5.7',
+      title: 'Cloud Networking, VPC/CIDR, Private Service Connect, DNS & KMS Secrets',
+      subtitle:
+        'VPC subnet CIDR design, Private Service Connect vs Cloud NAT egress traps, split-horizon DNS, L4/L7 TLS/mTLS & cert-manager, and KMS/CMEK envelope encryption & secret rotation',
+      estimatedMinutes: 35,
+      professions: ['gcp', 'k8s', 'systems', 'mlops'],
+      painFirst: {
+        headline: 'Hub-Spoke VPC Peering Drops DB Packets While Unused NAT & Load Balancer Burn $54/mo',
+        scenario:
+          'An engineer sets up hub-spoke VPC Peering (`ml-app <-> hub <-> db-vpc`), deploys an internal Load Balancer (`$18+/mo`) plus Cloud NAT (`$35/mo` at 80 VMs -> SNAT port exhaustion!), hardcodes DB passwords inside Terraform variables, and leaves Kubernetes pods running 6 CoreDNS lookups per external hostname due to `ndots:5`.',
+        failureCost:
+          'Unreachable cross-VPC databases, `NAT_ALLOCATION_FAILED` connection drops, drained `$10/mo` GCP credits in days, and exposed plaintext state secrets.',
+      },
+      sections: [
+        {
+          heading: '1. VPC Subnet CIDR Design & Non-Transitive VPC Peering Traps',
+          paragraphs: [
+            'Cloud VPCs are global logical networks spanning regional subnets. Always size primary and secondary alias CIDR blocks upfront without RFC1918 overlaps (`10.x`, `172.16.x`, `192.168.x`): on GCP VPC subnets, 4 IP addresses per range are reserved (`network`, `default gateway`, `second-to-last reserved`, `broadcast`), leaving `2^(32 - prefix) - 4` usable hosts (`252` hosts on a `/24`, `4,092` on a `/20`). GKE VPC-native clusters require distinct non-overlapping primary node CIDRs plus secondary Pod (`/17` or `/19`) and Service (`/22`) alias ranges.',
+            'Critical routing invariant: **VPC Peering is strictly non-transitive**! Peering `ml-app-vpc <-> hub-vpc` and `hub-vpc <-> db-vpc` does NOT allow packets from `ml-app-vpc` to cross `hub-vpc` into `db-vpc`. Connect multi-hop producer/consumer workloads cleanly with **Private Service Connect (PSC)** endpoints (publishing a service across disjoint or even overlapping CIDRs without transitive peering routing tables).',
+          ],
+          bullets: [
+            'Plan `/20` regional subnets (`4,092` usable IPs) per environment tier so later GKE scaling never collides with peer CIDRs.',
+            'Use Private Service Connect for managed/internal Postgres, Redis, and cross-VPC APIs instead of daisy-chaining VPC Peering.',
+          ],
+          takeaway:
+            'Budget non-overlapping GKE Pod/Service secondary CIDRs upfront and bridge multi-VPC services with Private Service Connect rather than transitive peering assumptions.',
+        },
+        {
+          heading: '2. Private Service Connect vs Cloud NAT Exhaustion & $10/mo FinOps',
+          paragraphs: [
+            'When private VMs without public IPs call external APIs through Cloud NAT, each static NAT IP supplies **`64,512` SNAT ports** (ports `1024..65535`). With static `min_ports_per_vm = 1,024`, one IP supports at most `floor(64,512 / 1,024) = 63` VMs! Scaling to `80` VMs demands `81,920` ports, triggering `NAT_ALLOCATION_FAILED` errors unless Dynamic Port Allocation or additional NAT IPs are provisioned; meanwhile Google API traffic (GCS, Artifact Registry, Secret Manager) should bypass NAT via **Private Google Access (PGA)** at `$0`.',
+            'On frugal **`$10/mo` GDP** or **`$300 Trial`** accounts, networking add-ons are silent budget killers: an HTTP(S)/Internal Cloud Load Balancer costs `~$18+/mo` minimum forwarding rule + proxy hours, and a Cloud NAT gateway or Serverless VPC Access Connector costs `~$14-$36+/mo` idle! For Cloud Run inference, configure `INGRESS_TRAFFIC_ALL` + strict IAM `roles/run.invoker` (`$0` idle, zero paid LB, zero VPC connector) and verify ephemeral GKE `ClusterIP` services locally via `kubectl port-forward`.',
+          ],
+          takeaway:
+            'Enable Private Google Access (`$0`) for GCP APIs, use Dynamic Port Allocation on NAT at scale, and skip `$18/mo` LBs + `$15-$36/mo` VPC Connectors on `$10/mo` Cloud Run labs.',
+        },
+        {
+          heading: '3. Split-Horizon DNS, CoreDNS `ndots:5` & L4/L7 TLS/mTLS (cert-manager)',
+          paragraphs: [
+            'Split-horizon DNS resolves the same hostname (such as `db.internal.corp`) to RFC1918 private IPs inside Cloud DNS Private Zones while keeping public zones isolated or unadvertised. Inside Kubernetes, pods inherit `/etc/resolv.conf` with **`options ndots:5`**: looking up `api.stripe.com` (only 2 dots `< 5`) fires queries against `api.stripe.com.ns.svc.cluster.local`, `.svc.cluster.local`, `.cluster.local`, and GCP internal zones BEFORE querying external DNS! Fix excessive CoreDNS QPS by setting `dnsConfig: options: [{ name: ndots, value: "2" }]` or trailing dots (`api.stripe.com.`).',
+            'Separate **L4 TCP pass-through TLS** (preserves client IP and end-to-end mTLS directly to backend pods) from **L7 HTTP(S) termination** (required for path/header routing, Canary weights, WAF, and `X-Forwarded-For`). Automate internal zero-trust **mTLS** and public ACME certificates cleanly inside Kubernetes using **`cert-manager`** issuers rather than manually rotating static PEM Secrets.',
+          ],
+          takeaway:
+            'Lower `ndots:2` on egress-heavy pods to cut CoreDNS amplification, choose L7 vs L4 TLS intentionally, and automate TLS/mTLS rotation with `cert-manager`.',
+        },
+        {
+          heading: '4. KMS / CMEK Envelope Encryption & Zero-Downtime Secret Rotation',
+          paragraphs: [
+            'Cloud KMS enforces a strict **`64 KiB` plaintext payload limit** per `encrypt` call because HSM keys are designed for key wrapping, not bulk data streaming. Production pipelines use **envelope encryption**: generate a fresh local 256-bit Data Encryption Key (DEK) to encrypt multi-GB Parquet/checkpoint files via AES-256-GCM, call KMS **Customer-Managed Encryption Keys (CMEK/KEK)** solely to wrap that 32-byte DEK, and store `(wrapped_dek, ciphertext)` together.',
+            'Never hardcode API tokens or DB passwords in Terraform `.tfvars` or `terraform.tfstate` (which stores attributes in plaintext JSON!). Create only the empty Secret Manager resource shell in HCL (`google_secret_manager_secret`), inject values out-of-band via `gcloud secrets versions add`, stay within **`<= 6` active secret versions** (GCP Always Free tier), and rotate with zero downtime using dual-active staging: (1) add version N+1, (2) verify workloads read `latest` or dual-accept both N and N+1, (3) disable/destroy version N only after rollout completes.',
+          ],
+          takeaway:
+            'Wrap local DEKs with KMS/CMEK under its 64 KiB cap, keep Secret Manager payloads out of `terraform.tfstate`, and rotate secrets with overlapping active versions.',
+        },
+      ],
+      visuals: [
+        {
+          kind: 'animated-flow',
+          id: 'vis-5-7-vpc-psc-kms',
+          title: 'Private Service Connect, Split-Horizon DNS, Cloud Run IAM & KMS Envelope Encryption Flow',
+          subtitle:
+            'Zero-LB Cloud Run ingress, non-transitive VPC avoidance via PSC, CoreDNS ndots:2, and DEK/KEK envelope encryption',
+          nodes: [
+            {
+              id: 'iam-caller',
+              label: 'Authenticated Client',
+              sublabel: 'OIDC JWT -> run.invoker',
+              lane: 0,
+              badge: 'Zero LB ($0)',
+              gcpService: 'Cloud IAM',
+              accent: 'blue',
+              detail:
+                'Presents signed OIDC identity token directly to Cloud Run *.run.app HTTPS endpoint without needing an $18/mo Cloud LB.',
+            },
+            {
+              id: 'split-dns',
+              label: 'Split DNS & ndots:2',
+              sublabel: 'Private zone / CoreDNS',
+              lane: 0,
+              badge: 'DNS Guard',
+              gcpService: 'Cloud DNS',
+              accent: 'yellow',
+              detail:
+                'Resolves internal service domains to private PSC IPs and stops ndots:5 external search amplification.',
+            },
+            {
+              id: 'psc-bridge',
+              label: 'Private Service Connect',
+              sublabel: 'Bypasses non-transitive peer',
+              lane: 1,
+              badge: 'Private L4',
+              gcpService: 'VPC / PSC',
+              accent: 'purple',
+              detail:
+                'Exposes producer Postgres/Redis safely into consumer VPC without NAT egress charges or CIDR overlap collisions.',
+            },
+            {
+              id: 'pga-nat',
+              label: 'Private Google Access',
+              sublabel: '0 NAT ports for GCP APIs',
+              lane: 1,
+              badge: '0 SNAT Burn',
+              gcpService: 'Cloud NAT',
+              accent: 'green',
+              detail:
+                'Routes Artifact Registry, GCS, and Secret Manager calls over internal Google backbone avoiding 64,512-port NAT exhaustion.',
+            },
+            {
+              id: 'secret-rot',
+              label: 'Secret Manager (<=6 ver)',
+              sublabel: 'Out-of-band dual rotation',
+              lane: 2,
+              badge: 'Always Free',
+              gcpService: 'Secret Mgr',
+              accent: 'orange',
+              detail:
+                'Terraform provisions only the secret shell + accessor IAM while apps read rotating versions cleanly at runtime.',
+            },
+            {
+              id: 'kms-cmek',
+              label: 'KMS / CMEK Envelope',
+              sublabel: 'Wrap 256-bit DEK (<64KiB)',
+              lane: 2,
+              badge: 'CMEK Lock',
+              gcpService: 'Cloud KMS',
+              accent: 'green',
+              detail:
+                'Local AES-GCM DEK encrypts bulk model/data objects while Cloud KMS Hardware/Software KEK wraps only the DEK.',
+            },
+          ],
+          edges: [
+            { from: 'iam-caller', to: 'split-dns', label: 'Resolve HTTPS', animated: true },
+            { from: 'split-dns', to: 'psc-bridge', label: 'Internal VIP', animated: true },
+            { from: 'psc-bridge', to: 'pga-nat', label: 'GCP APIs -> PGA', dashed: true },
+            { from: 'pga-nat', to: 'secret-rot', label: 'Fetch secret v2', animated: true },
+            { from: 'secret-rot', to: 'kms-cmek', label: 'Unwrap DEK', animated: true },
+            { from: 'iam-caller', to: 'kms-cmek', label: 'Audit trail', dashed: true },
+          ],
+          steps: [
+            {
+              title: '1. Authenticate Direct Cloud Run Ingress Without Paid LBs',
+              activeNodeIds: ['iam-caller', 'split-dns'],
+              activeEdgeIndices: [0],
+              caption:
+                'Clients authenticate via IAM `roles/run.invoker` over managed HTTPS while `ndots:2` keeps DNS resolution fast.',
+            },
+            {
+              title: '2. Bridge VPCs Safely With Private Service Connect',
+              activeNodeIds: ['split-dns', 'psc-bridge'],
+              activeEdgeIndices: [1],
+              caption:
+                'Private Service Connect connects disjoint consumer and producer VPCs directly without multi-hop VPC peering failures.',
+            },
+            {
+              title: '3. Offload GCP API Egress to Private Google Access',
+              activeNodeIds: ['psc-bridge', 'pga-nat', 'secret-rot'],
+              activeEdgeIndices: [2, 3],
+              caption:
+                'PGA keeps Artifact Registry and Secret Manager traffic off Cloud NAT SNAT pools, preventing 64,512-port exhaustion.',
+            },
+            {
+              title: '4. Rotate Secrets Out-of-Band & Wrap DEKs With KMS/CMEK',
+              activeNodeIds: ['secret-rot', 'kms-cmek'],
+              activeEdgeIndices: [4, 5],
+              caption:
+                'Keep secret payloads out of Terraform state and wrap local 256-bit DEKs inside KMS under its 64 KiB cap.',
+            },
+          ],
+        },
+        {
+          kind: 'embedded-sim',
+          id: 'vis-5-7-gcp-net-iam',
+          simId: 'gcp-net-iam',
+          title: 'Interactive GCP Networking, PSC, Ingress & IAM Sandbox',
+          subtitle:
+            'Open Git & Cloud Lab to test VPC/PSC/NAT topologies, Cloud Run ingress FinOps ($10/mo GDP), and IAM least-privilege bindings interactively',
+          targetTrack: 'git-cloud',
+        },
+      ],
+      codeComparisons: [
+        {
+          title: '$54/mo LB + NAT Blowup & Non-Transitive Peering vs Zero-LB IAM Ingress & Private Service Connect',
+          language: 'hcl',
+          badLabel: 'Multi-hop peering fails, fixed NAT/LB burn $10/mo GDP, internal LB requires paid rule',
+          badCode: `# BUG 1: Hub-spoke peering A<->B and B<->C does NOT route A->C!
+# BUG 2: Static NAT min_ports_per_vm=1024 exhausts 1 NAT IP (64,512 ports) at >63 VMs + burns ~$35/mo!
+# BUG 3: INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER requires an $18+/mo forwarding rule!
+resource "google_cloud_run_v2_service" "ml_api" {
+  name     = "ml-api"
+  location = "us-central1"
+  ingress  = "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"
+  template {
+    vpc_access {
+      connector = google_vpc_access_connector.expensive.id  # +$14-$36/mo idle!
+      egress    = "ALL_TRAFFIC"
+    }
+  }
+}`,
+          goodLabel: 'Zero-LB IAM Invoker Cloud Run + PSC + Dynamic Cloud NAT / Private Google Access',
+          goodCode: `resource "google_compute_subnetwork" "app_subnet" {
+  name                     = "app-us-central1"
+  ip_cidr_range            = "10.20.0.0/20"   # 4,092 usable host IPs
+  region                   = "us-central1"
+  network                  = google_compute_network.vpc.id
+  private_ip_google_access = true             # Reach GCS/AR/Secret Mgr at $0 without NAT!
+}
+
+resource "google_compute_router_nat" "nat" {
+  name                               = "app-nat"
+  router                             = google_compute_router.router.name
+  region                             = "us-central1"
+  nat_ip_allocate_option             = "AUTO_ONLY"
+  source_subnetwork_ip_ranges_to_nat = "ALL_SUBNETWORKS_ALL_IP_RANGES"
+  enable_dynamic_port_allocation     = true   # Scales SNAT ports past static 1024 caps safely
+}
+
+# Frugal $0-idle Cloud Run v2 API (zero $18/mo LB, zero $15-$36/mo VPC Connector):
+resource "google_cloud_run_v2_service" "ml_api" {
+  name     = "ml-api"
+  location = "us-central1"
+  ingress  = "INGRESS_TRAFFIC_ALL"            # Secured by IAM roles/run.invoker below!
+  template {
+    scaling { min_instance_count = 0; max_instance_count = 3 }
+  }
+}`,
+          explanation:
+            'Enabling `private_ip_google_access = true` routes GCP API calls without burning NAT SNAT ports, `enable_dynamic_port_allocation = true` avoids static 64,512-port exhaustion on VMs, and pairing `INGRESS_TRAFFIC_ALL` with strict IAM `roles/run.invoker` eliminates both the `$18+/mo` Cloud Load Balancer and `$14-$36/mo` Serverless VPC Connector on `$10/mo` budgets.',
+        },
+        {
+          title: 'Hardcoded Terraform Secrets vs Secret Manager Shell + KMS/CMEK Envelope Encryption',
+          language: 'hcl',
+          badLabel: 'Leaks secret value straight into terraform.tfstate plaintext JSON',
+          badCode: `# DANGER: Plaintext "super-secret-salt" persists inside terraform.tfstate!
+resource "google_secret_manager_secret_version" "bad_secret" {
+  secret      = google_secret_manager_secret.api_salt.id
+  secret_data = var.raw_api_salt  # Recorded verbatim in remote/local tfstate!
+}`,
+          goodLabel: 'Provision Secret Shell + CMEK KMS Key + Out-of-Band Dual-Version Rotation',
+          goodCode: `resource "google_kms_key_ring" "ml_ring" {
+  name     = "beelzebub-ml-ring"
+  location = "us-central1"
+}
+
+resource "google_kms_crypto_key" "cmek" {
+  name            = "ml-artifacts-cmek"
+  key_ring        = google_kms_key_ring.ml_ring.id
+  rotation_period = "7776000s" # 90-day automatic KEK rotation (wraps local 256-bit DEKs)
+}
+
+# Create ONLY the secret container in Terraform; populate <= 6 versions out-of-band via CLI!
+resource "google_secret_manager_secret" "api_salt" {
+  secret_id = "lab03-model-api-salt"
+  replication { auto {} }
+}
+
+resource "google_secret_manager_secret_iam_member" "runtime_accessor" {
+  secret_id = google_secret_manager_secret.api_salt.secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:\${google_service_account.ml_runtime.email}"
+}
+# Out-of-band rotation:
+# 1) printf '%s' "$NEW_SALT" | gcloud secrets versions add lab03-model-api-salt --data-file=-
+# 2) Roll pods / verify new version -> 3) gcloud secrets versions disable <OLD_VER> --secret=lab03-model-api-salt`,
+          explanation:
+            'Creating only `google_secret_manager_secret` + IAM accessor in Terraform keeps secret bytes completely out of `terraform.tfstate`, staying `<= 6` active versions stays inside GCP Always Free Secret Manager quotas, and rotating KMS CMEKs every 90 days automatically wraps new local DEKs without re-encrypting multi-GB buckets inline.',
+        },
+      ],
+      internalsCallouts: [
+        {
+          title: 'GCP Subnet CIDR Math, GKE Alias Ranges & Cloud NAT 64,512 SNAT Port Ceiling',
+          summary:
+            'Every GCP subnet reserves 4 IPs, and each NAT external IP caps outbound SNAT connections at 64,512 ports.',
+          formula: 'Usable Subnet IPs = 2^(32 - mask) - 4  |  Max Static NAT VMs = floor(64,512 * num_nat_ips / min_ports_per_vm)',
+          deepDive: [
+            'A `/24` GCP subnet provides `256 - 4 = 252` usable IPs (`x.x.x.0` network, `.1` default gateway, `.254` reserved, `.255` broadcast); GKE Autopilot pods also draw from secondary `/17` or `/19` Pod alias ranges (2 IPs per Pod minimum or `/24` per Standard node).',
+            'Each NAT IP exposes ports `1024..65535 = 64,512` SNAT slots per destination `(ip, port, proto)` tuple. With static `min_ports_per_vm = 1,024`, `1` IP saturates at `63` VMs (`63 * 1,024 = 64,512`), failing VM #64 onward (`NAT_ALLOCATION_FAILED`) unless `enable_dynamic_port_allocation` or multiple NAT IPs are enabled.',
+          ],
+        },
+        {
+          title: 'KMS Envelope Encryption (64 KiB Cap) & Dual-Active Secret Rotation Lifecycle',
+          summary:
+            'HSM/KMS encrypts small 32-byte DEKs quickly while local symmetric AES-256-GCM handles gigabyte payloads.',
+          formula: 'Encrypt(Data) = AES_GCM(DEK, Data) + KMS_Wrap(KEK_CMEK, DEK)   [KMS API limit <= 64 KiB]',
+          deepDive: [
+            'Sending >64 KiB directly to `gcloud kms encrypt` or Cloud KMS APIs rejects with `InvalidArgument`; wrapping only a 32-byte DEK keeps KMS calls tiny, fast, and cheap (`$0.03` per 10k ops, `$0.06/key/month` active version).',
+            'Never destroy the active secret version before consumers pick up version `N+1`! Keep version `N` enabled during rollout, verify workers reload `N+1`, then `disable` (recoverable) before `destroy`.',
+          ],
+        },
+      ],
+      gcpNotes: {
+        services: ['VPC / Private Service Connect', 'Cloud DNS', 'Cloud NAT', 'Cloud KMS', 'Secret Manager'],
+        pattern:
+          'Design non-overlapping regional `/20` VPCs in `us-central1` with Private Google Access (`$0`), expose cross-VPC databases over Private Service Connect, secure Cloud Run via `INGRESS_TRAFFIC_ALL` + IAM `roles/run.invoker`, and keep secret values out of Terraform state using Secret Manager (`<= 6` versions) + CMEK.',
+        creditGuardrail:
+          'CRITICAL $10/mo GDP & $300 TRIAL FINOPS RULE: Avoid provisioning idle `$18+/mo` HTTP(S)/Internal Cloud Load Balancers and `$14-$36+/mo` Cloud NAT / Serverless VPC Access Connectors on `$10/mo` budgets! Use Cloud Run `INGRESS_TRAFFIC_ALL` + IAM `roles/run.invoker` (`$0` idle), Private Google Access (`$0`), and `<= 6` active Secret Manager versions in `us-central1`.',
+        cloudCrosswalk: {
+          aws: 'AWS VPC + PrivateLink (Endpoint Services) + NAT Gateway + Route 53 Private Hosted Zones + AWS KMS Envelope Encryption + Secrets Manager',
+          azure: 'Azure VNet + Azure Private Link + Azure NAT Gateway + Private DNS Zones + Azure Key Vault (HSM/KMS + Secrets)',
+          altDataStack: 'Cilium / Calico eBPF CNI + CoreDNS (`ndots:2`) + Envoy L7/mTLS + cert-manager + HashiCorp Vault Transit',
+        },
+      },
+      quiz: [
+        {
+          id: 'q-5-7-1',
+          question:
+            'Review the GCP VPC peering setup below. Why do batch workers in `app-vpc` time out reaching PostgreSQL in `db-vpc` even though both peerings report `ACTIVE`?',
+          codeSnippet: `# Peering 1 (ACTIVE): app-vpc (10.10.0.0/20) <---> hub-vpc (10.20.0.0/20)
+# Peering 2 (ACTIVE): hub-vpc (10.20.0.0/20) <---> db-vpc  (10.30.0.0/20)
+# Worker in 10.10.0.14 -> psql 10.30.0.12:5432 -> Connection timed out`,
+          options: [
+            {
+              id: 'a',
+              label: 'VPC Peering enforces symmetric stateful firewalls that block TCP 5432 unless a Cloud NAT gateway translates private RFC1918 hops.',
+              explanation:
+                'Incorrect: Cloud NAT handles outbound public internet SNAT, not internal private RFC1918 peering routing.',
+            },
+            {
+              id: 'b',
+              label: 'VPC Peering is non-transitive (`app-vpc` cannot reach `db-vpc` via `hub-vpc`); use direct peering or Private Service Connect.',
+              explanation:
+                'Correct! VPC Peering never forwards traffic across two hops; publish `db-vpc` via Private Service Connect (PSC) or peer `app-vpc <-> db-vpc` directly.',
+            },
+            {
+              id: 'c',
+              label: 'Using `/24` primary CIDRs reserves `251` usable IPs for `app-vpc` and causes BGP route collisions even when subnet ranges are disjoint.',
+              explanation:
+                'Incorrect: disjoint `/20` or `/24` ranges do not collide, and a GCP `/24` leaves `252` (`256 - 4`) usable IPs.',
+            },
+            {
+              id: 'd',
+              label: 'GKE Autopilot clusters reject traffic over peered VPCs unless `INGRESS_TRAFFIC_ALL` and external static NAT IPs are attached to pods.',
+              explanation:
+                'Incorrect: `INGRESS_TRAFFIC_ALL` is a Cloud Run ingress setting and has nothing to do with VPC Peering transitivity.',
+            },
+          ],
+          correctOptionId: 'b',
+        },
+        {
+          id: 'q-5-7-2',
+          question:
+            'When an autoscaling Compute Engine pool grows from 55 to 80 VMs behind the Cloud NAT configuration below, outbound HTTPS requests begin failing with `NAT_ALLOCATION_FAILED`. Why?',
+          codeSnippet: `nat_ip_count     = 1      # 64,512 usable SNAT ports total
+min_ports_per_vm = 1024   # Static port allocation (no dynamic allocation)
+active_vms       = 80     # 80 * 1,024 = 81,920 ports needed`,
+          options: [
+            {
+              id: 'a',
+              label: 'Each Cloud NAT gateway reserves `1,024` static public IPs automatically, failing only when regional project quota drops below `100`.',
+              explanation:
+                'Incorrect: `min_ports_per_vm` reserves TCP/UDP source ports on the configured `nat_ip_count = 1` IP, not extra external IPs.',
+            },
+            {
+              id: 'b',
+              label: 'Dynamic SNAT port allocation limits Cloud NAT to `16` concurrent TCP sockets per VPC subnet regardless of `min_ports_per_vm`.',
+              explanation:
+                'Incorrect: dynamic port allocation adjusts ports up and down per VM to pack more VMs cleanly into 64,512 ports.',
+            },
+            {
+              id: 'c',
+              label: 'One NAT IP offers `64,512` SNAT ports (`64,512 / 1,024 = 63` VMs max); `80` VMs exhaust ports and drop connections.',
+              explanation:
+                'Correct! Enable `enable_dynamic_port_allocation = true` (or add a second NAT IP) and turn on Private Google Access for GCP APIs.',
+            },
+            {
+              id: 'd',
+              label: 'Enabling Private Google Access (`pga = true`) routes outbound internet webhooks through `64,512` loopback ports before NAT allocation.',
+              explanation:
+                'Incorrect: Private Google Access handles Google APIs internally at `$0` without touching Cloud NAT SNAT ports.',
+            },
+          ],
+          correctOptionId: 'c',
+        },
+        {
+          id: 'q-5-7-3',
+          question:
+            'Why does the Tier-2 Cloud Lab architecture avoid `INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER` and `google_vpc_access_connector` on a `$10/mo` GDP budget?',
+          codeSnippet: `# Avoid on $10/mo GDP:
+ingress = "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER" # Needs paid LB forwarding rule!
+vpc_access { connector = google_vpc_access_connector.c.id } # + idle VM billing!`,
+          options: [
+            {
+              id: 'a',
+              label: '`$18/mo+` LB plus `~$15-$36/mo` NAT/VPC Connector burn `$10/mo` fast; use `INGRESS_TRAFFIC_ALL` + IAM invoker (`$0`).',
+              explanation:
+                'Correct! `INGRESS_TRAFFIC_ALL` paired with `roles/run.invoker` authenticates callers securely via OIDC tokens at `$0` idle LB/NAT cost.',
+            },
+            {
+              id: 'b',
+              label: 'Cloud Run rejects `INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER` inside `us-central1` unless `min_instance_count >= 1` is billed 24/7.',
+              explanation:
+                'Incorrect: Cloud Run allows `min_instance_count = 0`, though the Cloud Load Balancer forwarding rule itself bills `~$18+/mo`.',
+            },
+            {
+              id: 'c',
+              label: 'Serverless VPC Access Connectors double Cloud Run cold-start memory pricing and disable Always-Free `2M` request quotas.',
+              explanation:
+                'Incorrect: VPC Connectors bill separately for underlying always-on connector VMs (`~$14-$36+/mo`) rather than changing Cloud Run request quotas.',
+            },
+            {
+              id: 'd',
+              label: 'Public Cloud DNS zones charge `$25/month` per A-record whenever an internal HTTP(S) Load Balancer terminates mTLS certificates.',
+              explanation:
+                'Incorrect: Cloud DNS managed zones cost ~$0.20/month per zone; the major fixed cost comes from Load Balancer forwarding rules and VPC Connectors/NAT.',
+            },
+          ],
+          correctOptionId: 'a',
+        },
+        {
+          id: 'q-5-7-4',
+          question:
+            'Why do production ML artifact pipelines use envelope encryption (local AES-256-GCM DEK + Cloud KMS CMEK) instead of passing 500 MB Parquet snapshots straight to `kms.encrypt()`?',
+          options: [
+            {
+              id: 'a',
+              label: 'KMS asymmetrically encrypts multi-gigabyte Parquet tables directly inside Cloud Storage using hardware RSA-4096 keys per row.',
+              explanation:
+                'Incorrect: KMS enforces a strict `64 KiB` plaintext limit per call and is designed to wrap small DEKs, not bulk multi-GB tables.',
+            },
+            {
+              id: 'b',
+              label: 'Cloud KMS rotates IAM `roles/secretmanager.secretAccessor` bindings every 24 hours without updating ciphertext inside GCS buckets.',
+              explanation:
+                'Incorrect: KMS rotation rotates cryptographic KEK versions, not IAM accessor role bindings.',
+            },
+            {
+              id: 'c',
+              label: 'Secret Manager automatically limits stored blobs to `64 KiB` so CMEK keys never expire past GCP Always-Free thresholds.',
+              explanation:
+                'Incorrect: `64 KiB` is the Cloud KMS `encrypt` payload ceiling (which motivates DEK+KEK envelope encryption).',
+            },
+            {
+              id: 'd',
+              label: 'Encrypt bulk data locally with a 256-bit DEK and wrap only that DEK via KMS (`64 KiB` limit) for CMEK.',
+              explanation:
+                'Correct! Wrapping only the 32-byte DEK stays cleanly inside KMS\'s `64 KiB` ceiling while enabling fast local AES-GCM encryption.',
+            },
+          ],
+          correctOptionId: 'd',
+        },
+        {
+          id: 'q-5-7-5',
+          question:
+            'CoreDNS latency triples because Python pods emit 5+ DNS queries for every external call to `api.partner.com`. What Kubernetes DNS behavior causes this, and how do you fix it?',
+          options: [
+            {
+              id: 'a',
+              label: 'CoreDNS disables external recursive forwarding whenever `cert-manager` issues TLS certificates with fewer than five SAN labels.',
+              explanation:
+                'Incorrect: `cert-manager` manages X.509 certificates and never alters pod `/etc/resolv.conf` search options.',
+            },
+            {
+              id: 'b',
+              label: 'Default `ndots:5` tries `cluster.local` search paths before external resolution; append a trailing dot or set `ndots:2`.',
+              explanation:
+                'Correct! A 2-dot hostname like `api.partner.com` has `< 5` dots, so glibc walks every search domain suffix before querying root DNS.',
+            },
+            {
+              id: 'c',
+              label: 'Kubernetes `ExternalName` Services rewrite UDP port 53 replies into base64 `Secret` lookups across split-horizon private DNS zones.',
+              explanation:
+                'Incorrect: `ExternalName` Services emit CNAME aliases cleanly without touching `Secret` objects.',
+            },
+            {
+              id: 'd',
+              label: 'Linux `/etc/resolv.conf` caches failed NXDOMAIN responses for 300 seconds in container cgroups unless `kube-proxy` restarts CoreDNS.',
+              explanation:
+                'Incorrect: standard glibc `resolv.conf` lacks an in-process negative cache; CoreDNS handles caching while `ndots:5` drives query amplification.',
             },
           ],
           correctOptionId: 'b',
         },
       ],
-      unlocksFlashcardIds: ['fc-git-10', 'fc-git-11', 'fc-git-12', 'fc-git-13'],
-      relatedDrillIds: ['git-revert-merge-commit'],
-      relatedExercisePath: 'exercises/python/',
+      unlocksFlashcardIds: ['fc-gcp-16', 'fc-gcp-17'],
+      relatedDrillIds: [
+        'gcp-nat-port-exhaustion-vpc-peering',
+        'k8s-networkpolicy-dns-drop',
+        'gcp-iam-sa-impersonation-chain',
+      ],
+      relatedExercisePath: 'exercises/iac',
+      relatedIncidentPaths: [
+        'incidents/inc-07-iac-wif-drift',
+        'incidents/inc-10-docker-dns-split-listener',
+      ],
+      relatedDsaKatas: ['PrefixRouteTrie', 'SlidingWindowRateLimiter'],
       relatedLabTrack: 'git-cloud',
+      roleCoreTracks: ['platform-sre', 'mlops', 'data-engineer'],
     },
   ],
 };
@@ -1621,11 +3151,31 @@ export const CAPSTONE_5: CapstoneDefinition = {
   mode: 'collab-2',
   difficulty: 'staff',
   estimatedHours: '8-10 hours',
+  passingScore: 80,
+  verifierCmd: 'python3 capstones/tools/verify_capstone.py --capstone cap-05 --repo ~/beelzebub-capstones/cap-05/workspace-you --json --out VERIFY_REPORT.json',
   summary:
     'Choreographed 2-AI-teammate sprint: build a multi-stage FastAPI/ONNX serving container with Prometheus metrics + Cloud Run / K8s Deployment + HPA manifests, survive an intentional broken canary push via safe `git revert -m 1` on `main`, ship a reviewed hotfix with annotated tag `v1.0.1`, and publish a blameless postmortem.',
-  asmodeusScaffoldCmd: 'asmodeus new cap-05-k8s-ml-ops --flavor python-hex',
+  asmodeusScaffoldCmd: 'python3 capstones/tools/setup_team_sim.py --capstone cap-05 --out ~/beelzebub-capstones/cap-05 --teammates 2 && cd ~/beelzebub-capstones/cap-05/workspace-you && uv init --package --python 3.12 --vcs none',
   gcpOptionalExtension:
-    'Optional GCP extension: push the pruned image to Artifact Registry and deploy to Cloud Run (`--min-instances=0`) or validate on a short-lived GKE Autopilot cluster, then delete the cluster/resources immediately to stay under $2 spend.',
+    'Optional GCP extension: push the pruned image to Artifact Registry and deploy to Cloud Run (`--min-instances=0`, `INGRESS_TRAFFIC_ALL` + IAM `roles/run.invoker`) or validate on an ephemeral `<2h` GKE Autopilot cluster (`ClusterIP` + `kubectl port-forward`, zero paid Load Balancer), then run `teardown_lab.sh` + `cloud_audit.py` immediately.',
+  cloudLabMode: {
+    labId: 'lab-03-ml-serving',
+    labPath: 'cloud-labs/lab-03-ml-serving',
+    title: 'Tier-2 Cloud Lab: Cloud Run v2 ONNX Serving, 90/10 Canary & Optional <2h GKE Burst',
+    estMonthlyUsd: '$0.00-$0.35/mo (Cloud Run min=0 + IAM invoker + optional <2h GKE burst)',
+    deployCmd:
+      'terraform -chdir=cloud-labs/lab-03-ml-serving init -backend-config="bucket=${PROJECT_ID}-tf-state" -backend-config="prefix=cloud-labs/lab-03-ml-serving" && terraform -chdir=cloud-labs/lab-03-ml-serving apply -var="project_id=${PROJECT_ID}" -var="invoker_members=[\\"user:$(gcloud config get-value account)\\"]"',
+    auditCmd:
+      'python3 cloud-labs/tools/cloud_audit.py --project "${PROJECT_ID}" --lab-id lab-03-ml-serving --json --strict-exit > CLOUD_AUDIT.json',
+    teardownCmd:
+      'bash cloud-labs/tools/teardown_lab.sh cloud-labs/lab-03-ml-serving "${PROJECT_ID}" lab-03-ml-serving',
+    guardrails: [
+      'Keep min_instance_count=0 and cpu_idle=true in us-central1 so Cloud Run stays $0 idle on $10/mo GDP and $300 Trial.',
+      'Use INGRESS_TRAFFIC_ALL + IAM roles/run.invoker instead of a $18+/mo Cloud Load Balancer or $15-$36/mo NAT/VPC Connector.',
+      'Pin OMP_NUM_THREADS=1 and ORT_INTRA_OP_NUM_THREADS=1, keep Secret Manager active versions <= 6 (Always Free), and deploy @sha256 digests.',
+      'If running the optional GKE Autopilot burst (lab-05-ephemeral-burst/gke), verify via ClusterIP + kubectl port-forward and destroy in <2h.',
+    ],
+  },
   gitRequirements: [
     'Provision the 2-teammate local simulation with `python3 capstones/tools/setup_team_sim.py --capstone cap-05 --out ~/beelzebub-capstones/cap-05 --teammates 2` (`origin.git` protected `main`, `workspace-you`, `workspace-teammate` = Ezra Sim, `workspace-reviewer` = Jasmin Reviewer).',
     'Never force-push or bypass branch protection without `PR_BOARD.md` maintainer sign-off (`BEELZEBUB_SIM_ADMIN=1` strictly for reviewed `--no-ff` merges).',
@@ -1636,7 +3186,7 @@ export const CAPSTONE_5: CapstoneDefinition = {
     'FastAPI + ONNX serving API exposes `/predict`, `/live`, `/ready` (false until model warm-up completes), and Prometheus `/metrics` with bounded request queue / async offloading.',
     'Multi-stage Dockerfile uses `uv`/slim builder -> non-root `USER`, strict `.dockerignore` excluding `.env` and `mlruns/`, and exec-form `ENTRYPOINT`.',
     'Kubernetes manifests (`k8s/deployment.yaml`, `k8s/service.yaml`, `k8s/hpa.yaml`) and `cloudrun/service.yaml` enforce `min-instances: 0`, `startupProbe`, `readinessProbe`, `livenessProbe`, realistic `requests`/`limits` avoiding Exit 137, and HPA targeting `requests.cpu`.',
-    'Simulated incident choreography completed: `workspace-teammate` pushes broken canary (missing `readinessProbe` + undersized `128Mi` memory limit), `workspace-reviewer` flags the outage on `PR_BOARD.md`, you run `git revert -m 1`, coordinate `hotfix/canary-probes-memory`, tag `v1.0.1`, and author `POSTMORTEM.md`.',
+    'Simulated incident choreography completed: `workspace-teammate` pushes a broken canary regression seeded via `TEAMMATE_PROMPT.md`, `workspace-reviewer` flags the outage on `PR_BOARD.md`, you run `git revert -m 1`, coordinate `hotfix/canary-remediation`, tag `v1.0.1`, and author `POSTMORTEM.md`.',
     'Offline pytest suite verifies `/ready` gating, bounded load behavior, manifest assertions (probes, non-zero requests/limits, non-root security context), and drift PSI helper.',
   ],
   rubric: [
@@ -1681,8 +3231,8 @@ export const CAPSTONE_5: CapstoneDefinition = {
   githubModeSteps: [
     'Create a private GitHub repository (`cap-05-k8s-ml-ops`) with branch protection on `main` (require PRs, require status checks, block force-pushes and deletions).',
     'Open initial PRs for the serving API, multi-stage Dockerfile, and K8s/Cloud Run manifests (`feat/serving-api`, `feat/k8s-manifests`).',
-    'Simulate the canary outage on a separate PR branch (`feat/canary-v2-broken`), merge it to `main`, verify staging probe/OOM check failure, and execute `git revert -m 1 <merge-sha>` via an approved revert PR (`revert(canary): ...`).',
-    'Land `hotfix/canary-probes-memory`, publish `POSTMORTEM.md`, create annotated SemVer tag `git tag -a v1.0.1 -m "..." && git push origin v1.0.1`, run `git_audit.py --json --require-tag --require-revert --max-direct-main 2`, and grade.',
+    'Simulate the canary outage on a separate PR branch (`feat/canary-v2-broken`), merge it to `main`, verify staging health/manifest check failure, and execute `git revert -m 1 <merge-sha>` via an approved revert PR (`revert(canary): ...`).',
+    'Land `hotfix/canary-remediation`, publish `POSTMORTEM.md`, create annotated SemVer tag `git tag -a v1.0.1 -m "..." && git push origin v1.0.1`, run `git_audit.py --json --require-tag --require-revert --max-direct-main 2`, and grade.',
   ],
   graderPrompt: `You are the strict Staff SRE & MLOps Grader evaluating Beelzebub Capstone 5 (cap-05).
 Inspect the learner's simulation bare remote (origin.git) or private GitHub clone, PR_BOARD.md, POSTMORTEM.md, Kubernetes/Cloud Run manifests, Dockerfile, serving tests, and GIT_AUDIT.json output.
@@ -1695,7 +3245,7 @@ Required JSON schema:
   "graderAgent": "Staff SRE Grader",
   "totalScore": <0-100 sum of rubricScores>,
   "maxScore": 100,
-  "passed": <true if totalScore >= 75 and audit_passed == true>,
+  "passed": <true if totalScore >= 80 and audit_passed == true>,
   "summary": "<concise 2-sentence assessment of serving readiness, K8s safety, and Git recovery>",
   "rubricScores": [
     {"criterionId": "serving-api-container", "label": "Serving API & Multi-Stage Non-Root Dockerfile", "score": <0-20>, "maxScore": 20, "passed": <bool>, "notes": "..."},
@@ -1717,7 +3267,7 @@ Deduction triggers:
 
 1. Teammate Role (workspace-teammate -> Ezra Sim <ezra@sim.local>, Feature Dev):
    - Build initial FastAPI/ONNX serving scaffold on \`feat/serving-api\`, then later intentionally introduce \`feat/canary-v2-broken\` removing \`readinessProbe\` and setting \`limits.memory: 128Mi\` (triggering simulated OOMKilled Exit 137 + 502 outage).
-   - Coordinate with Jeremie on \`hotfix/canary-probes-memory\` after the safe revert lands.
+   - Coordinate with Jeremie on \`hotfix/canary-remediation\` after the safe revert lands.
 
 2. Reviewer Role (workspace-reviewer -> Jasmin Reviewer <jasmin@sim.local>, Strict SRE Reviewer):
    - Enforce K8s QoS, Exit 137 headroom, \`startupProbe\`/\`readinessProbe\`/\`livenessProbe\`, non-root Dockerfile, and HPA \`requests.cpu\` rules on \`PR_BOARD.md\`.

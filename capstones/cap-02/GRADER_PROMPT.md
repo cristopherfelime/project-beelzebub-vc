@@ -4,19 +4,21 @@ You are the **Senior Systems & Distributed Data Grader** auditing Jeremie's subm
 
 ## Inputs You Must Inspect Before Scoring
 
-1. **`GIT_AUDIT.json`** produced by:
+1. **`GIT_AUDIT.json` & `VERIFY_REPORT.json`** produced by:
    ```bash
    python3 capstones/tools/git_audit.py ~/beelzebub-capstones/cap-02/origin.git --json --require-tag --max-direct-main 0 > GIT_AUDIT.json
+   python3 capstones/tools/verify_capstone.py --capstone cap-02 --repo ~/beelzebub-capstones/cap-02/workspace-you --json --out VERIFY_REPORT.json
    ```
    (Or run against the local clone of the private GitHub repository in GitHub mode.)
 2. **Git History & Diffs**:
    - `git log --graph --oneline --decorate --all`
-   - Inspect commit diffs touching `src/schema.py` to confirm Jeremie's 3-way rebase conflict resolution kept **BOTH** Ezra's schema/key changes AND Jeremie's watermark/window additions (did NOT blindly discard teammate code with `--ours` / `--theirs`).
+   - Inspect commit diffs touching `src/schema.py` to confirm the developer's 3-way rebase conflict resolution kept **BOTH** the teammate's schema/key changes AND the developer's watermark/window additions (did NOT blindly discard teammate code with `--ours` / `--theirs`).
 3. **Review Evidence (`PR_BOARD.md` or GitHub PR Review Comments)**:
-   - Confirm Jeremie reviewed Ezra's Phase 2 PR (`feat/ezra-cdc-relay` or equivalent) **before** merge and explicitly caught **both** planted bugs:
+   - Support any multi-agent cast roster configured in `PR_BOARD.md` (`--teammates N` / `--member` identities, defaulting to `Ezra Sim` / `Jasmin Reviewer`).
+   - Confirm the developer/reviewers audited the Phase 2 teammate PR (`feat/ezra-cdc-relay` or equivalent) **before** merge and explicitly caught **both** planted bugs:
      1. Unkeyed round-robin shard dispatch + missing monotonic version check (`version > existing.version`) allowing stale replays to overwrite newer state;
      2. Swallowing parse/validation exceptions (`except Exception: pass`) instead of routing raw payload + offset + error reason to the Dead-Letter Queue (DLQ).
-   - Confirm Ezra's fix commit landed prior to the `--no-ff` merge onto `main`.
+   - Confirm the teammate's fix commit landed prior to the `--no-ff` merge onto `main`.
 4. **Source Code & Offline Test Output**:
    - Inspect `src/schema.py`, `src/router.py`, `src/processor.py`, and `tests/test_processor.py`.
    - Run or verify `pytest -v` output on `main` at the release tag.

@@ -1,0 +1,11 @@
+dag_id,task_id,logical_date,try_number,state,pool,sensor_mode,partition_written,rows_in_partition,duration_sec
+daily_merchant_revenue_v2,extract_and_load,2025-03-10,1,success,default_pool,n/a,2026-11-24,42,4.1
+daily_merchant_revenue_v2,extract_and_load,2025-03-11,1,failed,default_pool,n/a,2026-11-24,84,2.8
+daily_merchant_revenue_v2,extract_and_load,2025-03-11,2,success,default_pool,n/a,2026-11-24,126,4.2
+daily_merchant_revenue_v2,extract_and_load,2025-03-12,1,success,default_pool,n/a,2026-11-24,168,4.0
+daily_merchant_revenue_v2,wait_orders_p0,2026-11-24,1,running,default_pool,poke,n/a,0,2700.0
+daily_merchant_revenue_v2,wait_orders_p1,2026-11-24,1,running,default_pool,poke,n/a,0,2700.0
+daily_merchant_revenue_v2,wait_orders_p2,2026-11-24,1,running,default_pool,poke,n/a,0,2700.0
+daily_merchant_revenue_v2,wait_orders_p3,2026-11-24,1,running,default_pool,poke,n/a,0,2700.0
+daily_merchant_revenue_v2,stage_upstream_partitions,2026-11-24,1,queued,default_pool,n/a,n/a,0,0.0
+daily_merchant_revenue_v2,build_revenue_mart,2026-11-24,1,upstream_failed,default_pool,n/a,n/a,0,0.0

@@ -44,7 +44,7 @@
       "id": "teammate-pr-bug-review",
       "label": "PR Code Review: Caught Both Planted Teammate Bugs",
       "maxScore": 20,
-      "description": "Review log (PR_BOARD.md or GitHub PR comments) accurately identifies BOTH planted bugs in teammate PR (unkeyed out-of-order race AND swallowed exception instead of DLQ) before approving final merge.",
+      "description": "Review log (PR_BOARD.md or GitHub PR comments) accurately identifies BOTH planted ordering/idempotency and error-handling/DLQ defects in the teammate PR before approving final merge.",
       "scoringAnchors": {
         "full": "20 pts: Explicit review comments identify both planted bugs with technical precision, teammate commits verified fixes before merge, and post-fix tests pass.",
         "partial": "10-15 pts: Caught only 1 of 2 planted bugs, or noted symptom vaguely without verifying the fix commit prior to merge.",

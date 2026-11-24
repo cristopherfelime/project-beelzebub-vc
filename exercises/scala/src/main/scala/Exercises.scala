@@ -27,23 +27,33 @@ case class WindowKey(
 object Exercises {
   private val SupportedCurrencies: Set[String] = Set("MYR", "USD", "SGD")
 
+  private def validateAccountId(accountId: String): Either[ValidationError, String] = {
+    val cleaned = accountId.trim
+    Either.cond(cleaned.nonEmpty, cleaned, EmptyAccountId)
+  }
+
+  private def validateAmount(amountCents: Long): Either[ValidationError, Long] =
+    Either.cond(amountCents > 0L, amountCents, NonPositiveAmount(amountCents))
+
+  private def validateCurrency(currency: String): Either[ValidationError, String] = {
+    val normalized = currency.trim.toUpperCase
+    Either.cond(
+      SupportedCurrencies.contains(normalized),
+      normalized,
+      UnsupportedCurrency(normalized)
+    )
+  }
+
   /**
-   * Validates raw incoming transactions using right-biased Either[ValidationError, ValidTxn].
+   * Validates raw incoming transactions using a chained right-biased Either for-comprehension.
    */
   def validateTxn(raw: RawTxn): Either[ValidationError, ValidTxn] = {
-    // STUDY CHALLENGE: clear this body and implement chained Either validation.
-    val cleanAccount = raw.accountId.trim
-    val cleanCurrency = raw.currency.trim.toUpperCase
-
-    if (cleanAccount.isEmpty) {
-      Left(EmptyAccountId)
-    } else if (raw.amountCents <= 0L) {
-      Left(NonPositiveAmount(raw.amountCents))
-    } else if (!SupportedCurrencies.contains(cleanCurrency)) {
-      Left(UnsupportedCurrency(cleanCurrency))
-    } else {
-      Right(ValidTxn(cleanAccount, cleanCurrency, raw.amountCents, raw.epochSeconds))
-    }
+    // STUDY CHALLENGE: clear this body and implement chained Either for-comprehension validation.
+    for {
+      cleanAccount  <- validateAccountId(raw.accountId)
+      validAmount   <- validateAmount(raw.amountCents)
+      cleanCurrency <- validateCurrency(raw.currency)
+    } yield ValidTxn(cleanAccount, cleanCurrency, validAmount, raw.epochSeconds)
   }
 
   /**
@@ -65,5 +75,33 @@ object Exercises {
       val bucket = Math.floorDiv(txn.epochSeconds, windowSeconds) * windowSeconds
       WindowKey(txn.accountId, bucket)
     }(_.amountCents)(_ + _)
+  }
+
+  /**
+   * Two-stage salted tumbling window aggregation eliminating hot-key partition skew.
+   */
+  def saltedWindowReduce(
+    txns: Seq[ValidTxn],
+    windowSeconds: Long,
+    saltBuckets: Int
+  ): Map[WindowKey, Long] = {
+    // STUDY CHALLENGE: perform salted partial aggregation followed by second-stage merge by WindowKey.
+    require(windowSeconds > 0L, "windowSeconds must be > 0")
+    require(saltBuckets > 0, "saltBuckets must be > 0")
+
+    val stage1: Map[(WindowKey, Int), Long] = txns.zipWithIndex.groupMapReduce {
+      case (txn, idx) =>
+        val bucket = Math.floorDiv(txn.epochSeconds, windowSeconds) * windowSeconds
+        val salt = Math.floorMod(idx, saltBuckets)
+        (WindowKey(txn.accountId, bucket), salt)
+    } {
+      case (txn, _) => txn.amountCents
+    }(_ + _)
+
+    stage1.toSeq.groupMapReduce {
+      case ((windowKey, _salt), _) => windowKey
+    } {
+      case (_, partialSum) => partialSum
+    }(_ + _)
   }
 }
