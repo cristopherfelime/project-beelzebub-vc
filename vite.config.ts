@@ -27,7 +27,13 @@ export default defineConfig({
             normalized.includes('/src/components/InlineText.tsx') ||
             normalized.includes('/src/components/ArchNodeGraphics.tsx') ||
             normalized.includes('/src/components/AiStudioTip.tsx') ||
+            normalized.includes('/src/components/ColabGpuTip.tsx') ||
+            normalized.includes('/src/components/MathExpression.tsx') ||
+            normalized.includes('/src/components/GlossaryContext.tsx') ||
+            normalized.includes('/src/curriculum/colabLabsIndex.ts') ||
             normalized.includes('/src/engines/inlineMarkdown.ts') ||
+            normalized.includes('/src/engines/mathAstEngine.ts') ||
+            normalized.includes('/src/engines/glossaryEngine.ts') ||
             normalized.includes('/src/state/progressStore.ts')
           ) {
             return 'app-core';

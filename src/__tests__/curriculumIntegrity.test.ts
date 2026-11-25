@@ -8,6 +8,12 @@ import {
   getUnlockedFlashcardIdsFromIndex,
 } from '../curriculum/actIndex';
 import {
+  COLAB_LABS,
+  getColabLabsForCapstone,
+  getColabLabsForChapter,
+  getColabLabsForMlOpsTab,
+} from '../curriculum/colabLabsIndex';
+import {
   ALL_CHAPTERS,
   CAPSTONES,
   CURRICULUM_ACTS,
@@ -18,6 +24,7 @@ import {
 } from '../curriculum/registry';
 import { CHAOS_DRILLS } from '../data/chaosDrills';
 import { FLASHCARDS } from '../data/flashcards';
+import { GLOSSARY_BY_ID } from '../engines/glossaryEngine';
 import { ROLE_TRACKS, ROLE_TRACK_LIST } from '../engines/interviewEngine';
 
 const CAPSTONE_RUBRICS = import.meta.glob<unknown>(
@@ -224,6 +231,22 @@ describe('Beelzebub v2 Curriculum, Visual Specs & Capstone Integrity', () => {
         expect(optionIds.has(q.correctOptionId), `${chapter.id} quiz ${q.id}`).toBe(true);
       }
 
+      expect(chapter.intuition, `${chapter.id} intuition must be defined`).toBeDefined();
+      const intuition = chapter.intuition!;
+      expect(intuition.analogy.trim().length, `${chapter.id} intuition.analogy`).toBeGreaterThan(5);
+      expect(intuition.plainEnglish.trim().length, `${chapter.id} intuition.plainEnglish`).toBeGreaterThan(5);
+      expect(intuition.keyTermIds.length, `${chapter.id} intuition.keyTermIds`).toBeGreaterThanOrEqual(3);
+      for (const termId of intuition.keyTermIds) {
+        expect(GLOSSARY_BY_ID[termId], `${chapter.id} unknown glossary termId ${termId}`).toBeDefined();
+      }
+      if (chapter.step1AnchorVisualId !== undefined) {
+        const visualIds = new Set(chapter.visuals.map((v) => v.id));
+        expect(
+          visualIds.has(chapter.step1AnchorVisualId),
+          `${chapter.id} step1AnchorVisualId ${chapter.step1AnchorVisualId}`,
+        ).toBe(true);
+      }
+
       for (const visual of chapter.visuals) {
         if (visual.kind === 'animated-flow') {
           expect(visual.nodes.length, `${chapter.id} flow nodes`).toBeGreaterThanOrEqual(4);
@@ -247,8 +270,81 @@ describe('Beelzebub v2 Curriculum, Visual Specs & Capstone Integrity', () => {
               }
             }
           }
+        } else if (visual.kind === 'structural-diagram') {
+          expect(visual.presets.length, `${chapter.id} ${visual.id} presets`).toBeGreaterThanOrEqual(1);
+          const presetIds = new Set(visual.presets.map((p) => p.id));
+          expect(presetIds.size, `${chapter.id} ${visual.id} unique preset ids`).toBe(visual.presets.length);
+
+          if (visual.variant === 'memory-budget') {
+            for (const preset of visual.presets) {
+              expect(preset.segments.length, `${chapter.id} ${visual.id}:${preset.id} segments`).toBeGreaterThanOrEqual(1);
+              expect(preset.totalCapacity, `${chapter.id} ${visual.id}:${preset.id} totalCapacity`).toBeGreaterThan(0);
+            }
+          } else if (visual.variant === 'ring-quorum') {
+            for (const preset of visual.presets) {
+              expect(preset.nodes.length, `${chapter.id} ${visual.id}:${preset.id} nodes`).toBeGreaterThanOrEqual(1);
+            }
+          } else if (visual.variant === 'timeline-lanes') {
+            for (const preset of visual.presets) {
+              expect(preset.lanes.length, `${chapter.id} ${visual.id}:${preset.id} lanes`).toBeGreaterThanOrEqual(1);
+              expect(preset.events.length, `${chapter.id} ${visual.id}:${preset.id} events`).toBeGreaterThanOrEqual(1);
+            }
+          } else if (visual.variant === 'response-curve') {
+            for (const preset of visual.presets) {
+              expect(preset.points.length, `${chapter.id} ${visual.id}:${preset.id} points`).toBeGreaterThanOrEqual(1);
+            }
+          } else if (visual.variant === 'matrix-grid') {
+            for (const preset of visual.presets) {
+              expect(preset.rowLabels.length, `${chapter.id} ${visual.id}:${preset.id} rowLabels`).toBeGreaterThanOrEqual(1);
+              expect(preset.colLabels.length, `${chapter.id} ${visual.id}:${preset.id} colLabels`).toBeGreaterThanOrEqual(1);
+              expect(preset.cells.length, `${chapter.id} ${visual.id}:${preset.id} cells`).toBeGreaterThanOrEqual(1);
+            }
+          }
         }
       }
+    }
+  });
+
+  it('enforces Beelzebub v3.1 structural diagram coverage across all 8 Acts and all 5 primitives', () => {
+    const requiredVariants = [
+      'memory-budget',
+      'ring-quorum',
+      'timeline-lanes',
+      'response-curve',
+      'matrix-grid',
+    ] as const;
+    const variantCounts: Record<string, number> = Object.fromEntries(
+      requiredVariants.map((variant) => [variant, 0]),
+    );
+    let totalStructuralDiagrams = 0;
+
+    for (const act of CURRICULUM_ACTS) {
+      let actStructuralCount = 0;
+      for (const chapter of act.chapters) {
+        for (const visual of chapter.visuals) {
+          if (visual.kind === 'structural-diagram') {
+            actStructuralCount += 1;
+            totalStructuralDiagrams += 1;
+            variantCounts[visual.variant] = (variantCounts[visual.variant] ?? 0) + 1;
+          }
+        }
+      }
+      expect(
+        actStructuralCount,
+        `${act.id} structural-diagram count must be >= 2`,
+      ).toBeGreaterThanOrEqual(2);
+    }
+
+    expect(
+      totalStructuralDiagrams,
+      'total structural-diagram count across all 52 chapters must be >= 20',
+    ).toBeGreaterThanOrEqual(20);
+
+    for (const variant of requiredVariants) {
+      expect(
+        variantCounts[variant],
+        `structural-diagram variant "${variant}" count must be >= 2`,
+      ).toBeGreaterThanOrEqual(2);
     }
   });
 
@@ -470,12 +566,137 @@ describe('Beelzebub v2 Curriculum, Visual Specs & Capstone Integrity', () => {
     for (const pureDir of ['src/engines', 'src/state']) {
       const absDir = path.resolve(cwd, pureDir);
       const files = (fs.readdirSync(absDir) as string[]).filter((f) => f.endsWith('.ts'));
+      if (pureDir === 'src/engines') {
+        expect(files).toContain('mathAstEngine.ts');
+        expect(files).toContain('glossaryEngine.ts');
+        expect(files).toContain('structuralVisualEngine.ts');
+      }
       for (const file of files) {
         const src = fs.readFileSync(path.join(absDir, file), 'utf8');
         expect(src, `${pureDir}/${file} must not import react`).not.toMatch(
           /from\s+['"]react['"]|require\(['"]react['"]\)/,
         );
       }
+    }
+  });
+
+  it('validates Tier-2B Colab GPU Burst lab metadata, on-disk notebooks, mappings, and static offline/emoji hygiene', async () => {
+    interface NodeStatSubset {
+      isFile(): boolean;
+    }
+    interface NodeFsSubset {
+      existsSync(target: string): boolean;
+      statSync(target: string): NodeStatSubset;
+      readFileSync(target: string, encoding: 'utf8'): string;
+    }
+    interface NodePathSubset {
+      resolve(...segments: string[]): string;
+    }
+    const fsSpec: string = 'node:fs';
+    const pathSpec: string = 'node:path';
+    const fs = (await import(/* @vite-ignore */ fsSpec)) as NodeFsSubset;
+    const path = (await import(/* @vite-ignore */ pathSpec)) as NodePathSubset;
+    const cwd = (globalThis as { process?: { cwd?: () => string } }).process?.cwd?.() ?? '.';
+
+    expect(COLAB_LABS).toHaveLength(5);
+
+    const chapterIndexIds = new Set(ALL_CHAPTER_INDEX.map((c) => c.id));
+    const capstoneIndexIds = new Set(CAPSTONE_INDEX.map((c) => c.id));
+    const labIds = new Set<string>();
+    const notebookPaths = new Set<string>();
+
+    for (const lab of COLAB_LABS) {
+      expect(labIds.has(lab.id), `duplicate Colab lab id: ${lab.id}`).toBe(false);
+      labIds.add(lab.id);
+
+      expect(lab.notebookPath.trim().length, `${lab.id} notebookPath must be non-empty`).toBeGreaterThan(0);
+      expect(lab.notebookPath, `${lab.id} notebookPath pattern`).toMatch(
+        /^colab-labs\/colab-0[1-5]-.*\/lab\.ipynb$/,
+      );
+      expect(notebookPaths.has(lab.notebookPath), `duplicate notebookPath: ${lab.notebookPath}`).toBe(false);
+      notebookPaths.add(lab.notebookPath);
+
+      const absNotebookPath = path.resolve(cwd, lab.notebookPath);
+      expect(fs.existsSync(absNotebookPath), `${lab.id} notebook missing on disk: ${lab.notebookPath}`).toBe(true);
+      expect(fs.statSync(absNotebookPath).isFile(), `${lab.id} notebookPath must be a regular file`).toBe(true);
+
+      expect(lab.mappedChapterIds.length, `${lab.id} mappedChapterIds non-empty`).toBeGreaterThan(0);
+      for (const chapterId of lab.mappedChapterIds) {
+        expect(chapterIndexIds.has(chapterId), `${lab.id} unknown chapter id: ${chapterId}`).toBe(true);
+      }
+
+      expect(lab.mappedCapstoneIds.length, `${lab.id} mappedCapstoneIds non-empty`).toBeGreaterThan(0);
+      for (const capstoneId of lab.mappedCapstoneIds) {
+        expect(capstoneIndexIds.has(capstoneId), `${lab.id} unknown capstone id: ${capstoneId}`).toBe(true);
+      }
+    }
+
+    expect([...labIds].sort()).toEqual(['colab-01', 'colab-02', 'colab-03', 'colab-04', 'colab-05']);
+    expect(notebookPaths.size).toBe(5);
+
+    const requiredChapters = [
+      'ch-4-2',
+      'ch-4-3',
+      'ch-4-5',
+      'ch-4-6',
+      'ch-4-7',
+      'ch-5-2',
+      'ch-6-1',
+      'ch-6-2',
+      'ch-6-3',
+      'ch-6-5',
+      'ch-6-6',
+    ];
+    for (const chapterId of requiredChapters) {
+      expect(
+        getColabLabsForChapter(chapterId).length,
+        `chapter ${chapterId} must map to at least one Colab lab`,
+      ).toBeGreaterThanOrEqual(1);
+    }
+
+    for (const targetCap of ['cap-04', 'cap-05', 'cap-06', 'cap-07']) {
+      expect(
+        getColabLabsForCapstone(targetCap).length,
+        `capstone ${targetCap} must map to at least one Colab lab`,
+      ).toBeGreaterThanOrEqual(1);
+    }
+    for (const nonColabCap of ['cap-00', 'cap-01', 'cap-02', 'cap-03']) {
+      expect(getColabLabsForCapstone(nonColabCap), `capstone ${nonColabCap} must have no Colab labs`).toEqual([]);
+    }
+
+    const requiredMlOpsTabs = ['vram', 'rag', 'eval-pit', 'ab-cuped', 'drift-slo', 'rag-eval'] as const;
+    for (const tab of requiredMlOpsTabs) {
+      expect(
+        getColabLabsForMlOpsTab(tab).length,
+        `MLOps tab ${tab} must map to at least one Colab lab`,
+      ).toBeGreaterThanOrEqual(1);
+    }
+    expect(getColabLabsForMlOpsTab('vram')[0]?.id).toBe('colab-04');
+    expect(getColabLabsForMlOpsTab('rag').map((l) => l.id)).toContain('colab-05');
+    expect(getColabLabsForMlOpsTab('rag-eval').map((l) => l.id)).toContain('colab-05');
+    expect(getColabLabsForMlOpsTab('ab-cuped').map((l) => l.id)).toContain('colab-01');
+    expect(getColabLabsForMlOpsTab('drift-slo').map((l) => l.id)).toContain('colab-01');
+
+    const unicodeEmojiRe = /[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/u;
+
+    const colabIndexSrc = fs.readFileSync(path.resolve(cwd, 'src/curriculum/colabLabsIndex.ts'), 'utf8');
+    expect(colabIndexSrc, 'colabLabsIndex.ts must not import react').not.toMatch(
+      /from\s+['"]react['"]|require\(['"]react['"]\)/,
+    );
+    expect(
+      colabIndexSrc,
+      'colabLabsIndex.ts must not statically import acts, registry, labs, or components',
+    ).not.toMatch(/(?:from|import)\s+['"](?:\.\/(?:acts\/|registry)|\.\.\/(?:labs\/|components\/))/);
+    expect(colabIndexSrc, 'colabLabsIndex.ts must not contain external URLs').not.toMatch(/https?:\/\//i);
+    expect(colabIndexSrc, 'colabLabsIndex.ts must not access browser globals').not.toMatch(
+      /\b(?:window\.|document\.|localStorage\b)/,
+    );
+    expect(colabIndexSrc, 'colabLabsIndex.ts must contain zero Unicode emojis').not.toMatch(unicodeEmojiRe);
+
+    for (const relComponentPath of ['src/components/ColabGpuTip.tsx', 'src/components/AiStudioTip.tsx']) {
+      const componentSrc = fs.readFileSync(path.resolve(cwd, relComponentPath), 'utf8');
+      expect(componentSrc, `${relComponentPath} must not contain external URLs`).not.toMatch(/https?:\/\//i);
+      expect(componentSrc, `${relComponentPath} must contain zero Unicode emojis`).not.toMatch(unicodeEmojiRe);
     }
   });
 });

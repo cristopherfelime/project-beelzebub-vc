@@ -94,10 +94,198 @@ export interface EmbeddedSimVisualSpec {
   targetTrack: TrackId;
 }
 
+export type StructuralAccent = 'orange' | 'blue' | 'green' | 'purple' | 'red' | 'yellow';
+
+export type StructuralStatus = 'nominal' | 'watch' | 'critical';
+
+export interface ChapterIntuition {
+  analogy: string;
+  plainEnglish: string;
+  keyTermIds: string[];
+}
+
+export interface MemoryBudgetSegment {
+  id: string;
+  label: string;
+  value: number;
+  accent?: StructuralAccent;
+  detail?: string;
+}
+
+export interface MemoryBudgetPreset {
+  id: string;
+  label: string;
+  totalCapacity: number;
+  unit: string;
+  softThreshold?: number;
+  hardThreshold?: number;
+  softLabel?: string;
+  hardLabel?: string;
+  status: StructuralStatus;
+  statusLabel: string;
+  caption: string;
+  segments: MemoryBudgetSegment[];
+}
+
+export interface MemoryBudgetVisualSpec {
+  kind: 'structural-diagram';
+  variant: 'memory-budget';
+  id: string;
+  title: string;
+  subtitle: string;
+  presets: MemoryBudgetPreset[];
+}
+
+export interface RingQuorumNode {
+  id: string;
+  label: string;
+  angleDeg: number;
+  role?: 'primary' | 'replica' | 'added' | 'down' | 'quorum';
+  accent?: StructuralAccent;
+  detail?: string;
+}
+
+export interface RingQuorumPreset {
+  id: string;
+  label: string;
+  mode: 'hash-ring' | 'quorum';
+  status: StructuralStatus;
+  statusLabel: string;
+  caption: string;
+  ringSummary?: string;
+  replicationFactorN?: number;
+  writeQuorumW?: number;
+  readQuorumR?: number;
+  movedFractionLabel?: string;
+  nodes: RingQuorumNode[];
+  highlightedArcStartDeg?: number;
+  highlightedArcEndDeg?: number;
+}
+
+export interface RingQuorumVisualSpec {
+  kind: 'structural-diagram';
+  variant: 'ring-quorum';
+  id: string;
+  title: string;
+  subtitle: string;
+  presets: RingQuorumPreset[];
+}
+
+export interface TimelineLaneEvent {
+  id: string;
+  laneIndex: number;
+  label: string;
+  startPct: number;
+  endPct: number;
+  accent?: StructuralAccent;
+  detail?: string;
+}
+
+export interface TimelineMarker {
+  id: string;
+  label: string;
+  atPct: number;
+  accent?: StructuralAccent;
+}
+
+export interface TimelineLanesPreset {
+  id: string;
+  label: string;
+  xAxisLabel: string;
+  status: StructuralStatus;
+  statusLabel: string;
+  caption: string;
+  lanes: { id: string; label: string }[];
+  events: TimelineLaneEvent[];
+  markers?: TimelineMarker[];
+}
+
+export interface TimelineLanesVisualSpec {
+  kind: 'structural-diagram';
+  variant: 'timeline-lanes';
+  id: string;
+  title: string;
+  subtitle: string;
+  presets: TimelineLanesPreset[];
+}
+
+export interface ResponseCurvePoint {
+  x: number;
+  y: number;
+  label?: string;
+}
+
+export interface ResponseCurvePreset {
+  id: string;
+  label: string;
+  xLabel: string;
+  yLabel: string;
+  xMin: number;
+  xMax: number;
+  yMin: number;
+  yMax: number;
+  dangerStartX?: number;
+  dangerLabel?: string;
+  focusX: number;
+  focusY: number;
+  focusLabel: string;
+  status: StructuralStatus;
+  statusLabel: string;
+  caption: string;
+  points: ResponseCurvePoint[];
+}
+
+export interface ResponseCurveVisualSpec {
+  kind: 'structural-diagram';
+  variant: 'response-curve';
+  id: string;
+  title: string;
+  subtitle: string;
+  presets: ResponseCurvePreset[];
+}
+
+export interface MatrixGridCell {
+  row: number;
+  col: number;
+  label?: string;
+  valueLabel?: string;
+  state: 'active' | 'pruned' | 'skew' | 'idle';
+  accent?: StructuralAccent;
+  detail?: string;
+}
+
+export interface MatrixGridPreset {
+  id: string;
+  label: string;
+  rowLabels: string[];
+  colLabels: string[];
+  status: StructuralStatus;
+  statusLabel: string;
+  caption: string;
+  cells: MatrixGridCell[];
+}
+
+export interface MatrixGridVisualSpec {
+  kind: 'structural-diagram';
+  variant: 'matrix-grid';
+  id: string;
+  title: string;
+  subtitle: string;
+  presets: MatrixGridPreset[];
+}
+
+export type StructuralDiagramVisualSpec =
+  | MemoryBudgetVisualSpec
+  | RingQuorumVisualSpec
+  | TimelineLanesVisualSpec
+  | ResponseCurveVisualSpec
+  | MatrixGridVisualSpec;
+
 export type VisualSpec =
   | AnimatedFlowVisualSpec
   | FormulaVisualSpec
-  | EmbeddedSimVisualSpec;
+  | EmbeddedSimVisualSpec
+  | StructuralDiagramVisualSpec;
 
 export interface CodeComparison {
   title: string;
@@ -152,6 +340,8 @@ export interface ChapterDefinition {
   subtitle: string;
   estimatedMinutes: number;
   professions: ProfessionTag[];
+  intuition?: ChapterIntuition;
+  step1AnchorVisualId?: string;
   painFirst: {
     headline: string;
     scenario: string;

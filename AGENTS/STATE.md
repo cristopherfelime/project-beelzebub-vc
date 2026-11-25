@@ -1,9 +1,60 @@
 # AGENTS/STATE.md — `project-beelzebub-vc` (`beelzebub-sandbox`)
 
 ## Current Bookmark
-- **Phase:** **Beelzebub v3 — Release Ready + In-App Google AI Studio Quota-Saver Integration**
-- **Last Updated:** 2026-11-25T11:01:00+08:00
-- **Last Active Agent:** Jasmin (Gemini, coordinator on Account #3 `antigravity_antigravity_3`)
+- **Phase:** **Beelzebub v3.1 Tier-2B — Optional Google Colab GPU Burst Labs Complete & Verified (200 CUs/mo Pool)**
+- **Last Updated:** 2026-11-25T13:28:00+08:00
+- **Last Active Agent:** Jasmin (Gemini, Wave C doc sync & closure on `main`)
+
+---
+
+## Beelzebub v3.1 Tier-2B — Optional Google Colab GPU Burst Labs (2026-11-25 13:28 +08:00)
+
+Added optional **Tier-2B Google Colab GPU Burst Labs (`colab-labs/`)** designed around Google AI Pro's **200 Compute Units/month** (`90-day FIFO` rollover) at **`$0` extra GCP billing**, keeping Tier-1 100% offline/GPU-free and Tier-2A `$10/mo` GDP GCP CLI labs free of `$450-$700+/mo` 24/7 Vertex AI GPU endpoints:
+
+1. **Pillar 1 — Tier-2B Colab GPU Burst Pack (`colab-labs/`, `cloud-labs/README.md`):**
+   - Created `colab-labs/README.md` documenting the 4-pool workflow, dynamic CU burn table (High-RAM CPU, T4 `15 GB`, NVIDIA L4 `22.5 GB` `~1.6 CU/hr` default, TPU v5e-1/v6e-1, A100 `40/80 GB`), 90-day FIFO rollover rule, VS Code Google Colab extension idle-drain warning, zero-secrets policy (`google.colab.userdata`), and mandatory 3-part notebook contract (`Cell 1` metadata/guardrails, `Cell 2` CUDA/VRAM/BF16 check + CPU fallback, final cell `COLAB_RUN_SUMMARY.json` + `AUTO_UNASSIGN = True` -> `runtime.unassign()`).
+   - Built **5** clean-output (`outputs: []`, `execution_count: null`) nbformat 4 notebooks: `colab-01-gbdt-shap-onnx/lab.ipynb` (`ch-4-2, ch-4-3, ch-4-5, ch-4-6, cap-04`), `colab-02-pytorch-amp-profiler/lab.ipynb` (`ch-4-7, cap-04`), `colab-03-vllm-kvcache-bench/lab.ipynb` (`ch-5-2, ch-6-1, cap-05, cap-07`), `colab-04-qlora-sft-dpo-budget/lab.ipynb` (`ch-6-2, ch-6-6, cap-06`), and `colab-05-hybrid-rag-rerank-docling/lab.ipynb` (`ch-6-3, ch-6-5, ch-6-6, cap-06, cap-07`).
+   - Cross-linked `colab-labs/` in `cloud-labs/README.md` on the 24/7 Vertex AI L4 cost-trap row.
+2. **Pillar 2 — Pure MLOps Colab Estimators & Curriculum Index (`src/engines/mlopsEngine.ts`, `src/curriculum/colabLabsIndex.ts`, `src/curriculum/acts/act4.ts`..`act6.ts`):**
+   - Appended `Colab L4 (22.5 GB VRAM)`, `Colab A100 (40 GB VRAM)`, and `Colab A100 (80 GB VRAM)` targets to `calculateVramBudget`, and added pure `ColabGpuTier`, `ColabCuBudgetEstimate`, and `estimateColabCuBudget` across 6 GPU/TPU tiers (`200 CU/mo` default) in `src/engines/mlopsEngine.ts`.
+   - Created zero-React, zero-browser-global `src/curriculum/colabLabsIndex.ts` (`COLAB_LABS`, `getColabLabById`, `getColabLabsForChapter`, `getColabLabsForCapstone`, `getColabLabsForMlOpsTab`) covering all 11 mapped chapters, `cap-04`..`cap-07`, and all 6 MLOps tabs, plus updated GCP cost guardrails in `act4.ts`..`act6.ts`.
+3. **Pillar 3 — Collapsible `<ColabGpuTip />` UI, MLOps CU Estimator & Chunk Pinning (`src/components/ColabGpuTip.tsx`, `src/labs/MlOpsGenAiLab.tsx`, `src/components/{ChapterReader,CapstoneHub,RoadmapView}.tsx`, `src/styles/theme.css`, `vite.config.ts`):**
+   - Built collapsed-by-default `<ColabGpuTip />` (`<details className="colab-gpu-tip">`) with GPU/CU badge, 100% offline Tier-1 note, 200 CU/mo guardrail, notebook paths, and `role="status" aria-live="polite"` clipboard copy feedback; wired across `RoadmapView`, `ChapterReader`, `CapstoneHub`, and `MlOpsGenAiLab` (plus interactive Colab CU estimator on Tab 1).
+   - Added `.colab-gpu-tip*` rules in `src/styles/theme.css` and pinned `ColabGpuTip.tsx` and `colabLabsIndex.ts` to `'app-core'` in `vite.config.ts`.
+4. **Pillar 4 — Offline Tests, CI Gate & Wave C Doc Sync (`colab-labs/tools/test_colab_labs.py`, `src/__tests__/{mlopsEngine,curriculumIntegrity}.test.ts`, `.github/workflows/ci.yml`):**
+   - Added `colab-labs/tools/test_colab_labs.py` (`34` tests) verifying nbformat 4, clean outputs, 3-part cell contracts, Python 3.12 `ast.parse`, zero secrets/emojis, and domain contracts; added 2 tests in `mlopsEngine.test.ts` (`9` total) and 1 Tier-2B test in `curriculumIntegrity.test.ts` (`11` total); wired `colab-labs/tools/test_colab_labs.py` into `.github/workflows/ci.yml` (`10` Python suites).
+
+### Post-Tier-2B v3.1 Verification Evidence (2026-11-25 13:28 +08:00)
+- **`npm run typecheck` (`tsc --noEmit`):** Exit `0` (`0` errors).
+- **`npm test` (`vitest run`):** **`11/11` test files, `105/105` tests passed** in `1.03s` (`mlopsEngine`: `9` tests; `curriculumIntegrity`: `11` tests).
+- **`npm run build` (`tsc --noEmit && vite build`):** **`86 modules transformed`**, built in `1.20s` (`0` chunks > 500 kB) -> `dist/assets/index-BsqqjhOL.js` (**`123.80 kB`**, `123,795 B`, gzip `35.48 kB`), `dist/assets/app-core-C_q0adhO.js` (**`114.84 kB`**, `114,843 B`, gzip `38.47 kB` — includes `ColabGpuTip.tsx` & `colabLabsIndex.ts`), `dist/assets/ChapterReader-D-KLwObz.js` (**`127.89 kB`**, `127,886 B`, gzip `35.20 kB`, `0` static `sandbox-labs-cloud` imports and `0` static `sandbox-labs-mlops` imports), `dist/assets/index-oTQ3tIuX.css` (**`53.67 kB`**, `53,674 B`, gzip `9.20 kB`), `dist/sql-wasm.wasm` (**`688,280 B`**).
+- **`exercises/python/.venv/bin/pytest -q ...` (all 10 Python suites incl. `colab-labs/tools/test_colab_labs.py` `34` tests):** **`251 passed in 8.68s`**.
+- **`HYGIENE_GATES_ALL_OK`:** `0` non-SVG external URLs, `0` React/network/browser-global leaks in `src/engines/`, `src/state/`, or `src/curriculum/colabLabsIndex.ts`, `0` Unicode emojis, `0` `.practice/` or `incidents/*/work/` dirs.
+
+---
+
+## Beelzebub v3.1 — Final Wave 3 Closure Milestone (2026-11-25T12:05 +08:00)
+
+Completed all v3.1 comprehension, mathematical clarity, visual primitives, and closure verification gates:
+
+1. **Pure Offline Math AST & Live Equation Ribbon (`src/engines/mathAstEngine.ts`, `src/components/MathExpression.tsx`, `src/engines/formulaEngine.ts`, `src/__tests__/mathAstEngine.test.ts`):**
+   - Built a 100% offline Math AST tokenizer/parser/substitutor supporting fractions, nested scripts, Greek symbols (`lambda`, `rho`, `theta`), multi-line/piped clauses, and path-safe escaping (zero KaTeX/MathJax CDN dependencies).
+   - Wired `<LiveEquationRibbon />` across all **9 Formula Visualizers** (`FORMULA_EQUATION_SPECS`, 1:1 variable parity tested) and `<MathExpression />` across all **54 Step 3 Internals formulas**.
+2. **Offline Technical Glossary & Popovers (`src/engines/glossaryEngine.ts`, `src/components/GlossaryContext.tsx`, `src/components/InlineText.tsx`):**
+   - Created a **124-term offline technical glossary** spanning all 8 `ProfessionTag` domains (`foundations`, `git`, `de`, `gcp`, `k8s`, `systems`, `mlops`, `genai`) with whole-word, CLI-flag-safe, code-span-safe prose matching (`detectChapterGlossaryIds` & `tokenizeWithGlossary`) and interactive dotted-underline popovers in `ChapterReader`.
+3. **52/52 Intuition First, Step 1 Visual Anchors & 26 Structural SVG Diagrams (`src/curriculum/acts/act0.ts`..`act7.ts`, `src/engines/structuralVisualEngine.ts`, `src/components/StructuralDiagrams.tsx`, `src/components/ChapterReader.tsx`):**
+   - Added **Intuition First** blocks (`analogy`, `plainEnglish`, `>= 3` validated `keyTermIds`) across **52/52 chapters** and **Step 1 Visual Anchors** (`26` explicit `step1AnchorVisualId` pointers + deterministic `ChapterReader` visual fallback across all 52 chapters).
+   - Built **5 native SVG visual primitives** (`memory-budget: 7`, `timeline-lanes: 8`, `response-curve: 5`, `matrix-grid: 4`, `ring-quorum: 2`) totaling **26 Structural SVG Diagrams** across all 8 Acts (`act-0: 3, act-1: 3, act-2: 4, act-3: 3, act-4: 4, act-5: 3, act-6: 3, act-7: 3`, `108` total chapter visuals).
+4. **Wave 3 Closure Parity & Strict Test Gates (`src/curriculum/actIndex.ts`, `src/__tests__/curriculumIntegrity.test.ts`):**
+   - Synced all **26** updated `visualsCount` entries in `src/curriculum/actIndex.ts` (`1:1` parity across all `52` chapters, zero static imports of `act0..act7`/`registry`).
+   - Tightened `src/__tests__/curriculumIntegrity.test.ts`: promoted `chapter.intuition` (`analogy`, `plainEnglish`, `>= 3` resolved `keyTermIds`) to **required on all 52 chapters**, added explicit `structural-diagram` coverage gate (`>= 2` per Act, `>= 20` total, `>= 2` per primitive across all 5 primitives), and explicitly verified dynamic pure-engine coverage of `mathAstEngine.ts`, `glossaryEngine.ts`, and `structuralVisualEngine.ts`.
+
+### Post-Wave-3 v3.1 Verification Evidence (2026-11-25T12:05 +08:00)
+- **`npm run typecheck` (`tsc --noEmit`):** Exit `0` (`0` errors).
+- **`npm test` (`vitest run`):** **`11/11` test files, `102/102` tests passed** in `965ms` (including `mathAstEngine.test.ts` `10`, `glossaryAndStructural.test.ts` `9`, tightened `curriculumIntegrity.test.ts` `10`).
+- **`npm run build` (`tsc --noEmit && vite build`):** **`84 modules transformed`**, built in `1.14s` -> `dist/assets/index-B-dAU8GA.js` (**`121.64 kB`**, `121,643 B`, gzip `34.51 kB`), `dist/assets/app-core-CRCRbGwm.js` (`104.67 kB`, `104,668 B`, gzip `36.19 kB`), `dist/assets/ChapterReader-D6lLk9Oy.js` (`126.73 kB`, `126,727 B`, gzip `34.88 kB`, `0` static `sandbox-labs-cloud` imports — only lazy `React.lazy` import), `dist/sql-wasm.wasm` (**`688,280 B`**), zero `>500 kB` chunk warnings.
+- **`exercises/python/.venv/bin/pytest -q ...` (all 9 Python suites):** **`217 passed in 8.45s`**.
+- **Offline / Purity / CSS / Emoji / Scratch Hygiene:** `0` non-SVG external URLs across `index.html`, `MathExpression.tsx`, `AiStudioTip.tsx`, `StructuralDiagrams.tsx`, and `GlossaryContext.tsx`; `0` `react`/network/browser-global code accesses in all `14` `src/engines/` and `src/state/` modules; `0` `64ch`/`74ch` width caps in `src/styles/theme.css`; `0` Unicode emojis across `src/`, docs, and logs; `0` leftover `.practice/` or `incidents/*/work/` dirs.
 
 ---
 

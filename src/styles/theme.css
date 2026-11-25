@@ -1955,6 +1955,73 @@ textarea.input::placeholder {
   gap: 8px;
 }
 
+.colab-gpu-tip {
+  width: 100%;
+  background: var(--bg-surface);
+  border: 1px solid rgba(16, 185, 129, 0.36);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.colab-gpu-tip-summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 10px 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.colab-gpu-tip-summary::-webkit-details-marker {
+  display: none;
+}
+
+.colab-gpu-tip-title {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.colab-badge {
+  border-color: rgba(16, 185, 129, 0.45);
+  background: rgba(16, 185, 129, 0.14);
+  color: #a7f3d0;
+}
+
+.colab-gpu-tip-body {
+  padding: 12px 14px 14px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.colab-gpu-tip-why {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.colab-gpu-tip-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.colab-gpu-tip-snippet-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .gcp-card {
   background: var(--bg-surface);
   border: 1px solid rgba(56, 189, 248, 0.38);
@@ -3148,5 +3215,456 @@ textarea.input::placeholder {
     max-width: 100%;
     white-space: normal;
     text-align: left;
+  }
+}
+
+/* ============================================================================
+   Beelzebub v3.1: Offline Math AST, Glossary Popover & Structural SVG Scenes
+   ============================================================================ */
+
+.formula-visualizer-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.formula-field-active {
+  border-radius: var(--radius-sm);
+  outline: 1.5px solid var(--accent);
+  outline-offset: 4px;
+  background: rgba(249, 115, 22, 0.06);
+}
+
+.math-ribbon {
+  background: var(--bg-code);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.math-ribbon-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.math-ribbon-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.math-mode-switch {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.math-ribbon-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  overflow-x: auto;
+}
+
+.math-ribbon-line.live {
+  background: rgba(56, 189, 248, 0.05);
+  border-color: rgba(56, 189, 248, 0.28);
+}
+
+.math-line-tag {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  min-width: 52px;
+}
+
+.math-expr {
+  font-family: "Cambria Math", "STIX Two Math", "Times New Roman", Georgia, serif;
+  font-size: 16px;
+  line-height: 1.55;
+  color: var(--text-primary);
+  display: inline-flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.internals-formula-math {
+  background: var(--bg-code);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  overflow-x: auto;
+}
+
+.internals-formula-math .math-expr {
+  font-size: 15px;
+  color: #e0f2fe;
+}
+
+.math-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.math-row,
+.math-clauses,
+.math-clause,
+.math-seq,
+.math-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.math-clause-sep {
+  margin: 0 8px;
+  color: var(--border-strong);
+  font-family: var(--font-sans);
+}
+
+.math-frac {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  vertical-align: middle;
+  margin: 0 3px;
+  line-height: 1.2;
+}
+
+.math-frac-num {
+  padding: 0 4px 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.math-frac-bar {
+  width: 100%;
+  min-width: 18px;
+  height: 1.5px;
+  background: var(--text-secondary);
+}
+
+.math-frac-den {
+  padding: 2px 4px 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.math-script-wrap {
+  display: inline-flex;
+  align-items: baseline;
+}
+
+.math-sup {
+  font-size: 0.72em;
+  vertical-align: super;
+  margin-left: 1px;
+}
+
+.math-sub {
+  font-size: 0.72em;
+  vertical-align: sub;
+  margin-left: 1px;
+  font-style: normal;
+}
+
+.math-op {
+  font-family: var(--font-sans);
+  font-style: normal;
+  color: var(--text-secondary);
+  margin: 0 2px;
+}
+
+.math-op.compact {
+  margin: 0 2px 0 -1px;
+}
+
+.math-fn {
+  font-family: var(--font-sans);
+  font-style: normal;
+  font-weight: 600;
+  font-size: 0.9em;
+  color: #bae6fd;
+}
+
+.math-var {
+  font-style: italic;
+  color: var(--accent-text);
+  padding: 1px 3px;
+  border-radius: 4px;
+}
+
+.math-var.interactive {
+  appearance: none;
+  background: rgba(249, 115, 22, 0.1);
+  border: 1px solid rgba(249, 115, 22, 0.34);
+  font-family: inherit;
+  font-size: inherit;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.math-var.interactive:hover,
+.math-var.active {
+  background: rgba(249, 115, 22, 0.25);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.math-sub-val {
+  appearance: none;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  background: rgba(56, 189, 248, 0.14);
+  color: #e0f2fe;
+  font-family: var(--font-mono);
+  font-size: 0.84em;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.math-sub-val:hover,
+.math-sub-val.active {
+  background: rgba(249, 115, 22, 0.24);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.math-unit {
+  font-size: 0.8em;
+  color: var(--text-secondary);
+}
+
+.math-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.9em;
+  color: var(--text-primary);
+}
+
+.math-paren {
+  color: var(--text-muted);
+}
+
+.math-text {
+  font-family: var(--font-sans);
+  font-style: normal;
+  font-size: 0.88em;
+  color: var(--text-secondary);
+}
+
+/* Intuition First, Step 1 Visual Anchor & Inline Glossary */
+
+.intuition-card {
+  background: rgba(56, 189, 248, 0.06);
+  border: 1px solid rgba(56, 189, 248, 0.34);
+  border-radius: var(--radius-lg);
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.intuition-badge {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #bae6fd;
+}
+
+.intuition-analogy {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 700;
+  line-height: 1.5;
+  color: var(--text-primary);
+}
+
+.intuition-plain {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.key-terms-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(56, 189, 248, 0.2);
+}
+
+.key-term-chip {
+  appearance: none;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.key-term-chip:hover,
+.key-term-chip.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.glossary-term-btn {
+  appearance: none;
+  border: none;
+  border-bottom: 1.5px dotted rgba(56, 189, 248, 0.72);
+  background: transparent;
+  color: #bae6fd;
+  padding: 0 1px;
+  margin: 0;
+  font: inherit;
+  cursor: pointer;
+  transition: color 0.12s ease, background-color 0.12s ease;
+}
+
+.glossary-term-btn:hover,
+.glossary-term-btn.active {
+  background: rgba(56, 189, 248, 0.16);
+  color: #eef2f8;
+  border-radius: 3px;
+}
+
+.glossary-popover {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 60;
+  width: min(420px, calc(100vw - 24px));
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+}
+
+.glossary-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.glossary-popover-title {
+  font-size: 15px;
+  color: var(--text-primary);
+}
+
+.glossary-popover-def {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--text-primary);
+}
+
+.glossary-popover-intuition {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.step1-anchor-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.step1-anchor-banner {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  padding: 14px 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.structural-scene-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.structural-svg-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.structural-svg-wrap > svg {
+  display: block;
+  width: 100%;
+  min-width: 460px;
+  height: auto;
+}
+
+.structural-legend-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (max-width: 720px) {
+  .glossary-popover {
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    width: auto;
+  }
+
+  .math-expr {
+    font-size: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .math-var.interactive,
+  .math-sub-val,
+  .key-term-chip,
+  .glossary-term-btn {
+    transition: none;
   }
 }

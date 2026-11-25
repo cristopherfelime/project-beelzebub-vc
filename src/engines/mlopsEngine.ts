@@ -58,6 +58,9 @@ export function calculateVramBudget(input: VramBudgetInput): VramBudgetResult {
     { name: 'RTX 4070 (8 GB VRAM)', capacityGb: 8 },
     { name: '32 GB System RAM (CPU Offload)', capacityGb: 32 },
     { name: 'Vertex AI L4 (24 GB VRAM)', capacityGb: 24 },
+    { name: 'Colab L4 (22.5 GB VRAM)', capacityGb: 22.5 },
+    { name: 'Colab A100 (40 GB VRAM)', capacityGb: 40 },
+    { name: 'Colab A100 (80 GB VRAM)', capacityGb: 80 },
   ];
 
   const targets: HardwareTargetFit[] = hardwareList.map((hw) => {
@@ -86,6 +89,100 @@ export function calculateVramBudget(input: VramBudgetInput): VramBudgetResult {
     cudaRuntimeGb,
     totalVramGb,
     targets,
+  };
+}
+
+export type ColabGpuTier = 't4' | 'l4' | 'a100-40' | 'a100-80' | 'tpu-v5e' | 'tpu-v6e';
+
+export interface ColabCuBudgetEstimate {
+  gpu: ColabGpuTier;
+  label: string;
+  vramGb: number;
+  approxCuPerHour: number;
+  hours: number;
+  monthlyBudgetCu: number;
+  estimatedCuBurn: number;
+  pctOfMonthlyBudget: number;
+  maxHoursPerMonthlyBudget: number;
+  recommendedRole: string;
+  rateDisclaimer: string;
+}
+
+const COLAB_GPU_TIER_CATALOG: Record<
+  ColabGpuTier,
+  {
+    label: string;
+    vramGb: number;
+    approxCuPerHour: number;
+    recommendedRole: string;
+  }
+> = {
+  t4: {
+    label: 'Colab T4 (15 GB)',
+    vramGb: 15,
+    approxCuPerHour: 1.5,
+    recommendedRole: 'Legacy light inference/debug',
+  },
+  l4: {
+    label: 'Colab L4 (22.5 GB)',
+    vramGb: 22.5,
+    approxCuPerHour: 1.6,
+    recommendedRole: 'Default best-value GPU for Acts 4-6 (BF16 + vLLM + QLoRA 7B)',
+  },
+  'a100-40': {
+    label: 'Colab A100 (40 GB)',
+    vramGb: 40,
+    approxCuPerHour: 5.3,
+    recommendedRole: 'Medium 14B QLoRA / larger batch SFT/DPO bursts',
+  },
+  'a100-80': {
+    label: 'Colab A100 (80 GB)',
+    vramGb: 80,
+    approxCuPerHour: 7.5,
+    recommendedRole: '32B QLoRA or long-context KV-cache stress tests',
+  },
+  'tpu-v5e': {
+    label: 'Colab TPU v5e-1 (16 GB HBM)',
+    vramGb: 16,
+    approxCuPerHour: 1.5,
+    recommendedRole: 'JAX/XLA matrix-heavy experiments (limited PyTorch ops)',
+  },
+  'tpu-v6e': {
+    label: 'Colab TPU v6e-1 (32 GB HBM)',
+    vramGb: 32,
+    approxCuPerHour: 2.5,
+    recommendedRole: 'High-throughput JAX/XLA training bursts',
+  },
+};
+
+export function estimateColabCuBudget(
+  gpu: ColabGpuTier,
+  hours: number,
+  monthlyBudgetCu = 200,
+): ColabCuBudgetEstimate {
+  const tier = COLAB_GPU_TIER_CATALOG[gpu];
+  const clampedHours = Math.max(0, Math.min(200, Number.isFinite(hours) ? hours : 0));
+  const clampedBudget = Math.max(
+    1,
+    Number.isFinite(monthlyBudgetCu) ? monthlyBudgetCu : 200,
+  );
+  const estimatedCuBurn = round2(clampedHours * tier.approxCuPerHour);
+  const pctOfMonthlyBudget = round2((estimatedCuBurn / clampedBudget) * 100);
+  const maxHoursPerMonthlyBudget = round2(clampedBudget / tier.approxCuPerHour);
+
+  return {
+    gpu,
+    label: tier.label,
+    vramGb: tier.vramGb,
+    approxCuPerHour: tier.approxCuPerHour,
+    hours: round2(clampedHours),
+    monthlyBudgetCu: round2(clampedBudget),
+    estimatedCuBurn,
+    pctOfMonthlyBudget,
+    maxHoursPerMonthlyBudget,
+    recommendedRole: tier.recommendedRole,
+    rateDisclaimer:
+      'CU/hr rates are dynamic approximations that vary with Google Colab supply and hardware tier. Always keep runtime.unassign() enabled and manually disconnect/delete the runtime in the VS Code Google Colab extension sidebar to protect your 200 CU/mo 90-day FIFO rollover pool.',
   };
 }
 

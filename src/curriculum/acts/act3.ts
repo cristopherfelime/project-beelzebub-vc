@@ -25,6 +25,14 @@ export const ACT_3: ActDefinition = {
         'CPython GIL ceilings, PyObject memory bloat, GC stop-the-world tail latency & why engines choose Rust while control planes choose Go',
       estimatedMinutes: 25,
       professions: ['systems', 'de', 'mlops'],
+      intuition: {
+        analogy:
+          'Think of a modern data platform like an airport: Python is the air-traffic desk scheduling routes, Go runs the high-concurrency gate control planes, and Rust is the jet engine burning straight through contiguous fuel lines without pausing to sweep the cabin.',
+        plainEnglish:
+          'Keep Python at the orchestration and API boundary, push CPU-heavy parsing and SIMD kernels into zero-GC Rust engines (`Polars`, `PyO3`, `Apache Arrow` zero-copy buffers), and run concurrent networked control planes on Go.',
+        keyTermIds: ['apache-arrow', 'polars', 'pyo3', 'rust-ownership', 'gmp-scheduler', 'p99-latency'],
+      },
+      step1AnchorVisualId: 'struct-3-1-polyglot-ram',
       painFirst: {
         headline: 'Pure-Python Log & Token Pipeline Saturates 1 Core at 100% CPU While 15 Cores Sit Idle',
         scenario:
@@ -166,6 +174,80 @@ export const ACT_3: ActDefinition = {
               activeEdgeIndices: [3],
               caption:
                 'Deterministic Drop frees scratch buffers instantly as Parquet/Arrow outputs flush to storage.',
+            },
+          ],
+        },
+        {
+          kind: 'structural-diagram',
+          variant: 'memory-budget',
+          id: 'struct-3-1-polyglot-ram',
+          title: '10M int64 RAM Footprint: Native Contiguous Slab vs Boxed Python list[int]',
+          subtitle:
+            'Compare 80 MB contiguous 8-byte scalars in Go/Rust against ~360 MB pointer + PyLong heap overhead inside a 256 MB worker buffer budget.',
+          presets: [
+            {
+              id: 'native-contiguous-80mb',
+              label: 'Go []int64 / Rust Vec<i64> (80 MB Contiguous)',
+              totalCapacity: 256,
+              unit: 'MB',
+              softThreshold: 192,
+              hardThreshold: 256,
+              softLabel: '192 MB Soft',
+              hardLabel: '256 MB',
+              status: 'nominal',
+              statusLabel: '80 MB Contiguous (0 Ptr Chase)',
+              caption:
+                '10M packed 8-byte scalars occupy 80 MB in one contiguous cache-friendly slab (Go `[]int64` skips GC pointer scanning; Rust `Vec<i64>` frees deterministically on `Drop`), leaving 176 MB headroom inside a 256 MB buffer cap.',
+              segments: [
+                {
+                  id: 'native-scalar-slab',
+                  label: '10M Packed 8-Byte int64 / i64 Values',
+                  value: 80,
+                  accent: 'green',
+                  detail:
+                    '10,000,000 x 8 bytes = 80 MB packed sequentially inside L1/L2/L3 cache lines; unlocks SIMD vectorization with zero per-element heap allocation or pointer chasing.',
+                },
+              ],
+            },
+            {
+              id: 'python-boxed-360mb',
+              label: 'Python list[int] (~360 MB Pointer + PyLong)',
+              totalCapacity: 256,
+              unit: 'MB',
+              softThreshold: 192,
+              hardThreshold: 256,
+              softLabel: '192 MB',
+              hardLabel: '256 MB',
+              status: 'critical',
+              statusLabel: '4.5x RAM Bloat (GC + Cache Miss)',
+              caption:
+                'A Python `list[int]` of 10M integers stores 80 MB of 8-byte `PyObject*` pointers plus 280 MB of heap-allocated 28-byte `PyLong` objects (~360 MB total), overflowing a 256 MB buffer budget by +104 MB while incurring cache misses and GC stalls.',
+              segments: [
+                {
+                  id: 'py-ptr-array',
+                  label: 'list Pointer Array (10M x 8B)',
+                  value: 80,
+                  accent: 'orange',
+                  detail:
+                    'Contiguous array of 8-byte PyObject* pointers inside the Python list container--already matching the entire Go/Rust data footprint before storing a single integer value.',
+                },
+                {
+                  id: 'py-pylong-headers',
+                  label: 'PyLong Headers & Refcounts (10M x 24B)',
+                  value: 240,
+                  accent: 'red',
+                  detail:
+                    'Each boxed CPython integer carries ob_refcnt, ob_type pointer, and header fields on the heap, causing pointer chasing across scattered memory pages and heavy GC/allocator pressure.',
+                },
+                {
+                  id: 'py-int-digits',
+                  label: 'PyLong Value Digits (10M x 4B)',
+                  value: 40,
+                  accent: 'yellow',
+                  detail:
+                    'Actual integer digit payload inside each 28-byte PyLong object, dwarfed 8:1 by pointer and object-boxing overhead.',
+                },
+              ],
             },
           ],
         },
@@ -373,6 +455,13 @@ Rust   Vec<i64>:  ~80 MB   (contiguous scalar buffer, deterministic Drop)`,
         'Implicit structural interfaces, %w error chains with errors.Is/As, typed-nil interface traps, http.Server timeouts, graceful shutdown & pprof',
       estimatedMinutes: 35,
       professions: ['systems', 'de'],
+      intuition: {
+        analogy:
+          'A production Go service is like a hardened customs checkpoint: small consumer-owned badges decouple adapters, wrapped error stamps preserve the full audit trail, strict timers evict stalled visitors, and diagnostic cameras stay locked inside the staff-only room.',
+        plainEnglish:
+          'Accept small consumer-defined interfaces, wrap errors with `%w` for `errors.Is`/`errors.As`, always return untyped `nil` on success, harden `http.Server` with explicit timeouts plus `SIGTERM` graceful `Shutdown(ctx)`, and bind `pprof` strictly to loopback (`127.0.0.1:6060`).',
+        keyTermIds: ['pprof', 'sigterm', 'hexagonal-architecture', 'p99-latency', 'gmp-scheduler'],
+      },
       painFirst: {
         headline: 'Slowloris Clients Pin Open Sockets Forever, Rolling Deploys Drop Writes & Public pprof Leaks Heap Profiles',
         scenario:
@@ -801,6 +890,14 @@ batch = append(batch, 99)`,
         'Work-stealing M:N scheduling, unbuffered deadlocks, ctx.Done leak prevention, errgroup.SetLimit & race detection',
       estimatedMinutes: 35,
       professions: ['systems', 'de'],
+      intuition: {
+        analogy:
+          'Go GMP concurrency is like a busy kitchen with a bounded ticket rail: chefs steal tickets from idle stations without calling a manager, only the cashier closes the rail, and a cancellation bell clears every blocked cook immediately when an order times out.',
+        plainEnglish:
+          'Bound concurrency with `errgroup.WithContext` + `g.SetLimit(N)` or buffered channels for backpressure, let only producers close channels, guard every blocking channel operation with `<-ctx.Done()` to prevent goroutine leaks, and gate CI on `go test -race ./...`.',
+        keyTermIds: ['gmp-scheduler', 'channel-backpressure', 'go-race-detector', 'deadlock', 'oom-killer'],
+      },
+      step1AnchorVisualId: 'struct-3-3-go-gmp-cancel',
       painFirst: {
         headline: 'All Goroutines Are Asleep Deadlock at Startup -- Followed by 14,000 Leaked Workers in Prod',
         scenario:
@@ -952,6 +1049,218 @@ batch = append(batch, 99)`,
               activeEdgeIndices: [2],
               caption:
                 'Coordinator waits for `g.Wait()` after draining/collecting outputs, guaranteeing `runtime.NumGoroutine()` returns to baseline.',
+            },
+          ],
+        },
+        {
+          kind: 'structural-diagram',
+          variant: 'timeline-lanes',
+          id: 'struct-3-3-go-gmp-cancel',
+          title: 'Go GMP Worker Pool & context.WithTimeout Cancellation vs Goroutine Leak',
+          subtitle:
+            'Compare a bounded errgroup pool honoring <-ctx.Done() against an unbuffered channel send that parks leaked goroutines forever after caller timeout.',
+          presets: [
+            {
+              id: 'bounded-gmp-ctx-cancel',
+              label: 'Bounded GMP Pool + context.WithTimeout Cancel',
+              xAxisLabel: 'Execution Time (ms) -- errgroup.WithContext + g.SetLimit(2) ->',
+              status: 'nominal',
+              statusLabel: '0 Leaked Goroutines',
+              caption:
+                'Tracked producer and bounded GMP workers select on `<-gctx.Done()`. When the 50ms timeout fires, blocked sends unblock immediately, workers unwind cleanly, and `g.Wait()` returns with `runtime.NumGoroutine()` back at baseline.',
+              lanes: [
+                { id: 'lane-coord', label: 'Coordinator + Ctx' },
+                { id: 'lane-prod', label: 'Producer G (jobs)' },
+                { id: 'lane-p0', label: 'P0: Worker G1' },
+                { id: 'lane-p1', label: 'P1: Worker G2' },
+              ],
+              events: [
+                {
+                  id: 'c-start',
+                  laneIndex: 0,
+                  label: 'WithTimeout(50ms)',
+                  startPct: 2,
+                  endPct: 26,
+                  accent: 'blue',
+                  detail:
+                    'Derives g, gctx := errgroup.WithContext(ctx) with a 50ms deadline, buffered jobs channel (backpressure), and g.SetLimit(2).',
+                },
+                {
+                  id: 'c-wait',
+                  laneIndex: 0,
+                  label: 'Wait -> 0 leaks',
+                  startPct: 74,
+                  endPct: 98,
+                  accent: 'green',
+                  detail:
+                    'g.Wait() returns only after the tracked producer and all bounded workers finish unwinding; runtime.NumGoroutine() returns to baseline.',
+                },
+                {
+                  id: 'p-feed',
+                  laneIndex: 1,
+                  label: 'Send jobs (buffered)',
+                  startPct: 8,
+                  endPct: 50,
+                  accent: 'purple',
+                  detail:
+                    'Producer feeds buffered jobs chan inside select { case jobs <- j: case <-gctx.Done(): } while applying backpressure.',
+                },
+                {
+                  id: 'p-close',
+                  laneIndex: 1,
+                  label: 'Done -> close()',
+                  startPct: 52,
+                  endPct: 76,
+                  accent: 'green',
+                  detail:
+                    'Timeout closes gctx.Done(); producer exits select immediately, executes defer close(jobs) as sole closer, and returns cleanly.',
+                },
+                {
+                  id: 'w1-run',
+                  laneIndex: 2,
+                  label: 'Job #1 -> Slot[0]',
+                  startPct: 14,
+                  endPct: 48,
+                  accent: 'blue',
+                  detail:
+                    'Worker G1 on logical processor P0 processes Job #1 and writes to disjoint results[0] slot with zero shared-map races.',
+                },
+                {
+                  id: 'w1-exit',
+                  laneIndex: 2,
+                  label: 'Cancel + Done',
+                  startPct: 52,
+                  endPct: 72,
+                  accent: 'green',
+                  detail:
+                    'Worker G1 observes <-gctx.Done(), skips remaining work, and exits cleanly before g.Wait() finishes.',
+                },
+                {
+                  id: 'w2-run',
+                  laneIndex: 3,
+                  label: 'Job #2 (slow RPC)',
+                  startPct: 16,
+                  endPct: 50,
+                  accent: 'orange',
+                  detail:
+                    'Worker G2 on P1 parks on netpoller awaiting a slow upstream RPC without blocking OS thread M.',
+                },
+                {
+                  id: 'w2-exit',
+                  laneIndex: 3,
+                  label: 'Abort + Done',
+                  startPct: 52,
+                  endPct: 72,
+                  accent: 'green',
+                  detail:
+                    'Context deadline aborts the in-flight RPC; G2 exits via <-gctx.Done() instead of blocking on a result send.',
+                },
+              ],
+              markers: [
+                { id: 'm-timeout', label: '50ms ctx.Done()', atPct: 51, accent: 'orange' },
+                { id: 'm-baseline', label: 'g.Wait() Clean', atPct: 85, accent: 'green' },
+              ],
+            },
+            {
+              id: 'unbuffered-goroutine-leak',
+              label: 'Unbuffered Channel Goroutine Leak (Missing ctx.Done)',
+              xAxisLabel: 'Execution Time (ms) -- Caller Times Out While Workers Stay Parked ->',
+              status: 'critical',
+              statusLabel: 'Leaked Gs -> Pod OOM',
+              caption:
+                'An unbuffered results channel without a `<-ctx.Done()` select branch leaves worker goroutines permanently parked in `chan send` after the caller returns on timeout. Repeated timeouts leak thousands of goroutines until cgroup OOM.',
+              lanes: [
+                { id: 'lane-caller', label: 'HTTP Handler' },
+                { id: 'lane-ch', label: 'Unbuffered chan' },
+                { id: 'lane-g1', label: 'Spawned G1' },
+                { id: 'lane-g2', label: 'Spawned G2' },
+              ],
+              events: [
+                {
+                  id: 'h-spawn',
+                  laneIndex: 0,
+                  label: 'Spawn + wait 50ms',
+                  startPct: 2,
+                  endPct: 38,
+                  accent: 'blue',
+                  detail:
+                    'Handler spawns untracked goroutines sending onto make(chan Res) (unbuffered) and selects against time.After(50ms).',
+                },
+                {
+                  id: 'h-ret',
+                  laneIndex: 0,
+                  label: 'Return 504 Early',
+                  startPct: 40,
+                  endPct: 68,
+                  accent: 'orange',
+                  detail:
+                    'Handler returns 504 Timeout and stops reading from the unbuffered channel without waiting for child goroutines.',
+                },
+                {
+                  id: 'ch-open',
+                  laneIndex: 1,
+                  label: 'Waiting for receiver',
+                  startPct: 6,
+                  endPct: 38,
+                  accent: 'purple',
+                  detail:
+                    'Unbuffered channel requires simultaneous rendezvous between sender and receiver.',
+                },
+                {
+                  id: 'ch-orphan',
+                  laneIndex: 1,
+                  label: 'No Receiver Ever (Blocked)',
+                  startPct: 40,
+                  endPct: 98,
+                  accent: 'red',
+                  detail:
+                    'Once the handler exits, nobody will ever receive from ch; GC cannot reclaim the channel or its blocked sender goroutines.',
+                },
+                {
+                  id: 'g1-work',
+                  laneIndex: 2,
+                  label: 'Slow RPC (65ms)',
+                  startPct: 6,
+                  endPct: 48,
+                  accent: 'yellow',
+                  detail:
+                    'G1 finishes its slow upstream RPC 15ms after the caller already timed out and returned.',
+                },
+                {
+                  id: 'g1-leak',
+                  laneIndex: 2,
+                  label: 'LEAKED: ch <- res forever',
+                  startPct: 50,
+                  endPct: 98,
+                  accent: 'red',
+                  detail:
+                    'Blocks forever on unbuffered send with no <-ctx.Done() escape; visible as parked chan send in /debug/pprof/goroutine.',
+                },
+                {
+                  id: 'g2-work',
+                  laneIndex: 3,
+                  label: 'Slow RPC (80ms)',
+                  startPct: 8,
+                  endPct: 56,
+                  accent: 'yellow',
+                  detail:
+                    'G2 finishes 30ms late and also blocks attempting to write into the abandoned unbuffered channel.',
+                },
+                {
+                  id: 'g2-leak',
+                  laneIndex: 3,
+                  label: 'LEAKED: parked in heap',
+                  startPct: 58,
+                  endPct: 98,
+                  accent: 'red',
+                  detail:
+                    'Each leaked goroutine retains its 2+ KB stack and captured payload buffers in RSS until the pod hits Exit 137 OOM.',
+                },
+              ],
+              markers: [
+                { id: 'm-504', label: 'Caller Exits (50ms)', atPct: 39, accent: 'orange' },
+                { id: 'm-oom', label: '14k Gs Parked', atPct: 84, accent: 'red' },
+              ],
             },
           ],
         },
@@ -1274,6 +1583,13 @@ wg.Wait()`,
         'Stack vs heap moves, std::thread::scope, NLL borrow rules, impl vs dyn Trait, thiserror, #[serde(borrow)] & zero-cost iterators',
       estimatedMinutes: 35,
       professions: ['systems', 'de', 'mlops'],
+      intuition: {
+        analogy:
+          'Rust ownership works like a strict library checkout desk: any number of readers can hold reference passes at once, or one editor can check out the exclusive editing pen, and the moment the final borrower sets the book down the desk frees it with zero cleanup crew pauses.',
+        plainEnglish:
+          'Enforce Aliasing XOR Mutability (`&T` vs `&mut T`) with Non-Lexical Lifetimes, share stack slices across threads zero-copy via `std::thread::scope`, propagate typed `thiserror` `Result` enums with `?`, and borrow input slices via `#[serde(borrow)]` + `Cow<\'a, str>`.',
+        keyTermIds: ['rust-ownership', 'serde', 'adt', 'p99-latency'],
+      },
       painFirst: {
         headline: 'Fighting `E0382` UseAfterMove & `E0502` MutWhileShared Without Reflexive `.clone()` or Heap Copies',
         scenario:
@@ -1699,6 +2015,14 @@ println!("{}", first);`,
         'Work-stealing Send futures, MutexGuard across .await, tokio::select! cancel safety, PyO3 0.26+ py.detach & zero-copy Arrow',
       estimatedMinutes: 35,
       professions: ['systems', 'de', 'mlops', 'genai'],
+      intuition: {
+        analogy:
+          'Tokio async workers are like express checkout cashiers who only scan fast barcodes and step aside whenever a customer waits on a bank check; anyone who starts packing heavy crates at the register freezes the whole lane unless sent to the spawn_blocking backroom.',
+        plainEnglish:
+          'Keep Tokio futures `Send` by dropping `std::sync::MutexGuard` before `.await`, offload blocking CPU or file work to `spawn_blocking`, use cancel-safe primitives inside `tokio::select!`, and release the CPython GIL in PyO3 (`py.detach`) over zero-copy Apache Arrow slices.',
+        keyTermIds: ['tokio', 'pyo3', 'apache-arrow', 'polars', 'rust-ownership', 'channel-backpressure'],
+      },
+      step1AnchorVisualId: 'struct-3-5-tokio-blocking',
       painFirst: {
         headline: 'Holding `MutexGuard` Across `.await` Deadlocks Tokio, `select!` Drops Partial Lines & PyO3 Freezes FastAPI',
         scenario:
@@ -1852,6 +2176,208 @@ println!("{}", first);`,
               activeEdgeIndices: [5],
               caption:
                 'Upon completion, `py.detach` re-acquires the GIL briefly to wrap output Arrow buffers back as a Python object.',
+            },
+          ],
+        },
+        {
+          kind: 'structural-diagram',
+          variant: 'timeline-lanes',
+          id: 'struct-3-5-tokio-blocking',
+          title: 'Tokio Cooperative Executor: spawn_blocking Offload vs Blocking Stall',
+          subtitle:
+            'See how offloading synchronous CPU/I/O work keeps Tokio workers and K8s probes responsive while blocking calls starve the event loop.',
+          presets: [
+            {
+              id: 'spawn-blocking-offload',
+              label: 'spawn_blocking Offload Keeps Event Loop Responsive',
+              xAxisLabel: 'Execution Time (ms) -- Tokio Cooperative Workers + Blocking Pool ->',
+              status: 'nominal',
+              statusLabel: 'Sub-ms Health & P99',
+              caption:
+                'Offloading heavy synchronous compression, disk I/O, or `py.detach` CPU work to `tokio::task::spawn_blocking` lets the async worker yield immediately at `.await` so readiness probes and peer RPCs keep completing in <2ms.',
+              lanes: [
+                { id: 'lane-w0', label: 'Tokio Worker #0' },
+                { id: 'lane-w1', label: 'Tokio Worker #1' },
+                { id: 'lane-blk', label: 'Blocking Pool' },
+                { id: 'lane-probe', label: 'K8s /healthz Probe' },
+              ],
+              events: [
+                {
+                  id: 'w0-offload',
+                  laneIndex: 0,
+                  label: 'spawn_blocking()',
+                  startPct: 2,
+                  endPct: 24,
+                  accent: 'purple',
+                  detail:
+                    'Async handler dispatches 80ms sync compression/hashing to Tokio dedicated blocking thread pool and yields immediately at .await.',
+                },
+                {
+                  id: 'w0-reqa',
+                  laneIndex: 0,
+                  label: 'Serve Req A',
+                  startPct: 26,
+                  endPct: 48,
+                  accent: 'blue',
+                  detail:
+                    'Worker #0 stays free to poll concurrent async HTTP/gRPC futures with zero starvation.',
+                },
+                {
+                  id: 'w0-reqb',
+                  laneIndex: 0,
+                  label: 'Serve Req B',
+                  startPct: 50,
+                  endPct: 74,
+                  accent: 'blue',
+                  detail:
+                    'Continues multiplexing I/O-bound tasks cooperatively across .await suspension points.',
+                },
+                {
+                  id: 'w0-resume',
+                  laneIndex: 0,
+                  label: 'Resume + Reply',
+                  startPct: 78,
+                  endPct: 98,
+                  accent: 'green',
+                  detail:
+                    'Blocking pool signals completion; Worker #0 resumes the awaiting Send future and flushes the HTTP response.',
+                },
+                {
+                  id: 'w1-actor',
+                  laneIndex: 1,
+                  label: 'mpsc Actor + Req C',
+                  startPct: 6,
+                  endPct: 42,
+                  accent: 'green',
+                  detail:
+                    'Dedicated Tokio mpsc actor mutates shared state lock-free while Req C awaits Redis.',
+                },
+                {
+                  id: 'w1-steal',
+                  laneIndex: 1,
+                  label: 'Work-Steal Req D',
+                  startPct: 46,
+                  endPct: 84,
+                  accent: 'blue',
+                  detail:
+                    'Work-stealing executor runs ready Send futures on Worker #1; sync MutexGuards are strictly dropped before every .await.',
+                },
+                {
+                  id: 'blk-crunch',
+                  laneIndex: 2,
+                  label: '80ms Sync CPU / Disk Compress',
+                  startPct: 14,
+                  endPct: 76,
+                  accent: 'orange',
+                  detail:
+                    'Dedicated blocking-pool OS thread executes synchronous compression or py.detach CPU crunch without occupying an async worker slot.',
+                },
+                {
+                  id: 'p-ok1',
+                  laneIndex: 3,
+                  label: '200 OK (1ms)',
+                  startPct: 28,
+                  endPct: 48,
+                  accent: 'green',
+                  detail:
+                    'Kubernetes readiness probe is polled immediately on Tokio workers with sub-millisecond tail latency.',
+                },
+                {
+                  id: 'p-ok2',
+                  laneIndex: 3,
+                  label: '200 OK (1ms)',
+                  startPct: 60,
+                  endPct: 80,
+                  accent: 'green',
+                  detail:
+                    'Subsequent health checks stay green throughout heavy CPU offload.',
+                },
+              ],
+              markers: [
+                { id: 'm-yield', label: '.await Yields', atPct: 22, accent: 'purple' },
+                { id: 'm-done', label: 'Offload Joins', atPct: 77, accent: 'green' },
+              ],
+            },
+            {
+              id: 'blocking-stalls-worker',
+              label: 'Blocking Call Stalls Async Worker Thread',
+              xAxisLabel: 'Execution Time (ms) -- Sync Call / Held Lock Starves Executor ->',
+              status: 'critical',
+              statusLabel: 'Executor Starved (502)',
+              caption:
+                'Calling blocking I/O, heavy sync CPU loops, or holding a `std::sync::Mutex` / CPython GIL directly inside an async path pins the OS worker thread. Queued sibling futures and K8s probes cannot be polled until the stall ends.',
+              lanes: [
+                { id: 'lane-w0-b', label: 'Tokio Worker #0' },
+                { id: 'lane-q-b', label: 'Local Run Queue' },
+                { id: 'lane-py-b', label: 'FastAPI / GIL' },
+                { id: 'lane-probe-b', label: 'K8s /healthz Probe' },
+              ],
+              events: [
+                {
+                  id: 'w0-stall',
+                  laneIndex: 0,
+                  label: 'BLOCKED: Sync CPU / Mutex Lock (No Yield)',
+                  startPct: 4,
+                  endPct: 82,
+                  accent: 'red',
+                  detail:
+                    'Async task executes synchronous blocking work on the Tokio worker thread; cooperative scheduling cannot preempt it to poll sibling futures.',
+                },
+                {
+                  id: 'w0-late',
+                  laneIndex: 0,
+                  label: 'Late Poll',
+                  startPct: 84,
+                  endPct: 98,
+                  accent: 'yellow',
+                  detail:
+                    'Worker finally yields after 400ms--too late for already timed-out requests.',
+                },
+                {
+                  id: 'q-starve',
+                  laneIndex: 1,
+                  label: 'Req A, Req B, Timers Starved in Queue',
+                  startPct: 10,
+                  endPct: 82,
+                  accent: 'orange',
+                  detail:
+                    'Ready futures sit idle in the run queue waiting for a poll tick while Worker #0 stays pinned in synchronous execution.',
+                },
+                {
+                  id: 'py-gil',
+                  laneIndex: 2,
+                  label: 'GIL Held Inside PyO3 (No py.detach)',
+                  startPct: 8,
+                  endPct: 80,
+                  accent: 'red',
+                  detail:
+                    'Analogous Python failure: omitting py.detach() holds CPython GIL for 400ms, freezing the entire FastAPI asyncio event loop.',
+                },
+                {
+                  id: 'p-wait',
+                  laneIndex: 3,
+                  label: 'Waiting for Poll...',
+                  startPct: 20,
+                  endPct: 64,
+                  accent: 'yellow',
+                  detail:
+                    'Readiness probe socket waits unread in epoll because the pinned event-loop thread never polls new connections.',
+                },
+                {
+                  id: 'p-fail',
+                  laneIndex: 3,
+                  label: 'Probe Timeout -> 502',
+                  startPct: 66,
+                  endPct: 98,
+                  accent: 'red',
+                  detail:
+                    'Kubernetes marks the pod NotReady and drops traffic with 502 errors despite healthy downstream dependencies.',
+                },
+              ],
+              markers: [
+                { id: 'm-pin', label: 'Worker Pinned', atPct: 14, accent: 'red' },
+                { id: 'm-probe-fail', label: 'Probe Fails', atPct: 66, accent: 'orange' },
+              ],
             },
           ],
         },

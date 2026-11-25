@@ -1,26 +1,26 @@
-# `project-beelzebub-vc` — Full Maintainer & Cold-Start Handoff Guide (v3)
+# `project-beelzebub-vc` — Full Maintainer & Cold-Start Handoff Guide (v3.1)
 
-Welcome, future Jasmin (Gemini) or Ezra (Claude)! This document is the self-contained handoff brief for continuing development of **Beelzebub v3** (`beelzebub-sandbox`) inside `\\wsl.localhost\Ubuntu\home\user\projects\project-beelzebub-vc`.
+Welcome, future Jasmin (Gemini) or Ezra (Claude)! This document is the self-contained handoff brief for continuing development of **Beelzebub v3.1** (`beelzebub-sandbox`) inside `\\wsl.localhost\Ubuntu\home\user\projects\project-beelzebub-vc`.
 
 Always follow the Mandatory Session Boot Read Order in [`AGENTS.md`](../AGENTS.md) (`AGENTS/PROJECT_CONTEXT.md` -> `AGENTS/STATE.md` -> `AGENTS/HANDOFF.md` -> newest log in `AGENTS/AGENTS_LOGS/`) and append a new immutable session log under `AGENTS/AGENTS_LOGS/` whenever completing a milestone.
 
 ---
 
-## 1. Where Things Stand Right Now (v3)
+## 1. Where Things Stand Right Now (v3.1)
 
-**Beelzebub v3** delivers a **Tier-1 100%-offline Engineering Academy, Browser WASM SQL/Design Crucible, Noisy Incident Arena & Capstone Studio** paired with an **optional Tier-2 `$10/mo` GDP CLI GCP Cloud Lab (`cloud-labs/`)**:
+**Beelzebub v3.1** delivers a **Tier-1 100%-offline Engineering Academy, Browser WASM SQL/Design Crucible, Noisy Incident Arena & Capstone Studio** paired with **optional Tier-2A `$10/mo` GDP CLI GCP Cloud Labs (`cloud-labs/`)** and **optional Tier-2B Google Colab GPU Burst Labs (`colab-labs/`, `200 CUs/mo` via Google AI Pro at `$0` extra GCP billing)**:
 
 | Layer | Current Verified Inventory | Key Paths |
 | --- | --- | --- |
-| **App Shell, Bundle Split & State** | Code-split Vite bundle (`121.64 kB` entry chunk, `77` modules, `0` warnings >500 kB, `ChapterReader` decoupled from cloud bundle), Dual Workspace (`Academy Roadmap` + `Free Sandbox` `1`–`7`), Focus Mode, Role Fast-Track & `$10/mo` GDP persistence (`v1 -> v2` migration, `validateCapstoneGradeJson`, `validateCloudAuditJson`), accessible focus-trapped modals & capture-phase `Escape` | `vite.config.ts`, `src/App.tsx`, `src/styles/theme.css`, `src/state/progressStore.ts` |
-| **Curriculum & Lazy Index** | **8 Acts (`act0`..`act7`), 52 Chapters, 260 balanced quiz questions (`65/65/65/65`), 8 Capstones**, lazy `loadActModule` via slim zero-static-import `actIndex.ts` | `src/curriculum/actIndex.ts`, `src/curriculum/registry.ts`, `src/curriculum/acts/*.ts`, `src/curriculum/extras/*.ts` |
-| **Roadmap, Reader & Interview Crucible** | Winding S-curve (`h1->h2->h3`), Role Fast-Track selector scoping `START`/`CONTINUE` beacon, 4-Step Reader + `.venv` Practice Bridge (`arena.py` & `kata.py`), **15m auto-timed Diagnostic Exam** & **30m locked Mixed Interview Sprint**, 10 SVG silhouettes + 9 interactive Formula Visualizers | `src/components/{RoadmapView,ChapterReader,InterviewCrucibleModal,ArchNodeGraphics,VisualDiagrams}.tsx` |
-| **Pure Engines & WASM SQLite** | 11 pure Node-safe TS modules (`0` `react` imports): Erlang-C Little's Law, mass-conserving Spark salting, Qwen/Llama GQA KV-cache, K8s `hpaBlocked`, scaled SLO burn-rate, CUPED/SRM, strict WIF CEL parser, 8 SQL + 5 Design Pushback scenarios + bundled `sql.js` (`688,280 B` WASM via `BASE_URL`) | `src/engines/*.ts`, `src/utils/browserSqlRunner.ts`, `public/sql-wasm.wasm` |
-| **Free Sandbox Labs (`1`–`7`)** | `DataEngineeringLab` (5 tabs incl. WASM SQL & Design Crucible), `MlOpsGenAiLab` (6 tabs), `RustGoLab` (3 tabs), `ScalaSparkLab` (3 tabs), `ChaosDrillsLab` (**52** hypothesis-gated drills), `RefreshCallbackLab` (**164** flashcards + active recall), `GitCloudLab` (3 tabs incl. `$10/mo` FinOps & Network/WIF Tracer) | `src/labs/*.tsx`, `src/data/{chaosDrills,flashcards}.ts` |
+| **App Shell, Bundle Split & State** | Code-split Vite bundle (`86` modules, `123.80 kB` entry chunk, `114.84 kB` `app-core` incl. `ColabGpuTip.tsx` & `colabLabsIndex.ts`, `127.89 kB` `ChapterReader` with `0` static `sandbox-labs-cloud` or `sandbox-labs-mlops` imports, `53.67 kB` CSS, `0` warnings >500 kB), Dual Workspace (`Academy Roadmap` + `Free Sandbox` `1`–`7`), Focus Mode, full-width layout alignment (zero `64ch`/`74ch` caps), collapsible `<AiStudioTip />` (11 views) + `<ColabGpuTip />` (4 views), Role Fast-Track & `$10/mo` GDP persistence (`v1 -> v2` migration, `validateCapstoneGradeJson`, `validateCloudAuditJson`), accessible focus-trapped modals & capture-phase `Escape` | `vite.config.ts`, `src/App.tsx`, `src/styles/theme.css`, `src/state/progressStore.ts` |
+| **Curriculum & Lazy Index** | **8 Acts (`act0`..`act7`), 52 Chapters (`52/52` Intuition First + Step 1 Visual Anchors, `108` total visuals incl. `26` Structural SVG Diagrams), 260 balanced quiz questions (`65/65/65/65`), 8 Capstones**, lazy `loadActModule` via slim zero-static-import `actIndex.ts` (`1:1` parity) + pure `colabLabsIndex.ts` mapping 5 Tier-2B Colab labs across 11 Acts 4–6 chapters, `cap-04`..`cap-07`, and all 6 MLOps tabs | `src/curriculum/actIndex.ts`, `src/curriculum/colabLabsIndex.ts`, `src/curriculum/registry.ts`, `src/curriculum/acts/*.ts`, `src/curriculum/extras/*.ts` |
+| **Roadmap, Reader, Glossary & Visuals** | Winding S-curve (`h1->h2->h3`), Role Fast-Track selector scoping `START`/`CONTINUE` beacon, 4-Step Reader + **124-term offline glossary** with inline dotted-underline popovers + `.venv` Practice Bridge (`arena.py` & `kata.py`), **15m auto-timed Diagnostic Exam** & **30m locked Mixed Interview Sprint**, 10 SVG silhouettes + **26 native Structural SVG Diagrams** (5 primitives) + **9 Formula Visualizers & 54 Step 3 Internals formulas** via pure offline Math AST + Live Equation Ribbon, and collapsible `<ColabGpuTip />` GPU burst cards | `src/components/{RoadmapView,ChapterReader,GlossaryContext,InlineText,AiStudioTip,ColabGpuTip,InterviewCrucibleModal,ArchNodeGraphics,VisualDiagrams,StructuralDiagrams,MathExpression}.tsx` |
+| **Pure Engines & WASM SQLite** | **14 pure Node-safe TS modules** (`0` `react` imports): Erlang-C Little's Law, mass-conserving Spark salting, Qwen/Llama GQA KV-cache, Colab L4 (`22.5 GB`) & A100 (`40/80 GB`) VRAM targets + `estimateColabCuBudget` (`200 CU/mo` pool across 6 GPU/TPU tiers), K8s `hpaBlocked`, scaled SLO burn-rate, CUPED/SRM, strict WIF CEL parser, pure **Math AST parser/substitutor**, **124-term glossary engine**, **5 structural diagram layout engines**, 8 SQL + 5 Design Pushback scenarios + bundled `sql.js` (`688,280 B` WASM via `BASE_URL`) | `src/engines/*.ts`, `src/utils/browserSqlRunner.ts`, `public/sql-wasm.wasm` |
+| **Free Sandbox Labs (`1`–`7`)** | `DataEngineeringLab` (5 tabs incl. WASM SQL & Design Crucible), `MlOpsGenAiLab` (6 tabs incl. Colab L4/A100 VRAM targets, `200 CU/mo` Colab GPU estimator & `<ColabGpuTip />`), `RustGoLab` (3 tabs), `ScalaSparkLab` (3 tabs), `ChaosDrillsLab` (**52** hypothesis-gated drills), `RefreshCallbackLab` (**164** flashcards + active recall), `GitCloudLab` (3 tabs incl. `$10/mo` FinOps & Network/WIF Tracer) | `src/labs/*.tsx`, `src/data/{chaosDrills,flashcards}.ts` |
 | **Exercises (`exercises/`)** | `kata.py` + `Makefile` managing **9 packs / 10 targets**: `python`, `sql-de` (25 SQLite katas, runnable DuckDB `dbt_mini_project/`, mock PySpark, `polars-duckdb`), `dsa`, `genai`, `data-platform`, `iac`, `go`, `rust`, `scala` | `exercises/kata.py`, `exercises/{python,sql-de,dsa,genai,data-platform,iac,go,rust,scala}/` |
 | **Incidents (`incidents/`)** | **10 noisy broken-repo labs** (`inc-01`..`inc-10`) + `arena.py` (`init`, auto-`.venv` `verify`, `reset`), spoiler-free `PAGER_ALERT.md` / `HINTS.md` | `incidents/arena.py`, `incidents/inc-01..10/`, `incidents/test_incidents.py` |
-| **Capstones (`capstones/`) & Cloud Labs (`cloud-labs/`)** | **8 packs (`cap-00`..`cap-07`)** + stdlib `setup_team_sim.py`, `git_audit.py`, `verify_capstone.py`; optional **`$10/mo` GDP `cloud-labs/`** (`bootstrap/` + `lab-01..05/` + REST/stopped-disk/global-cap `cloud_audit.py` + `teardown_lab.sh`) | `capstones/`, `cloud-labs/`, `src/components/CapstoneHub.tsx` |
-| **Tests & CI** | **`9/9` Vitest (`82/82` tests)** + **`9` pytest suites (`217` tests)** + `tsc --noEmit` (`0` errors) + CI offline/purity/frozen-uv/`verify-go-rust` | `src/__tests__/*.test.ts`, `.github/workflows/ci.yml` |
+| **Capstones, Cloud Labs (2A) & Colab Labs (2B)** | **8 packs (`cap-00`..`cap-07`)** + stdlib `setup_team_sim.py`, `git_audit.py`, `verify_capstone.py`; optional **Tier-2A `$10/mo` GDP `cloud-labs/`** (`bootstrap/` + `lab-01..05/` + `cloud_audit.py` + `teardown_lab.sh`); optional **Tier-2B `colab-labs/`** (`README.md`, 5 clean-output `.ipynb` notebooks `colab-01`..`colab-05`, `tools/test_colab_labs.py` `34` tests, `runtime.unassign()` + VS Code disconnect guardrails) | `capstones/`, `cloud-labs/`, `colab-labs/`, `src/components/CapstoneHub.tsx` |
+| **Tests & CI** | **`11/11` Vitest (`105/105` tests)** + **`10` pytest suites (`251` tests)** + `tsc --noEmit` (`0` errors) + CI offline/purity/frozen-uv/`verify-go-rust` | `src/__tests__/*.test.ts`, `colab-labs/tools/test_colab_labs.py`, `.github/workflows/ci.yml` |
 
 ---
 
@@ -56,12 +56,12 @@ Always follow the Mandatory Session Boot Read Order in [`AGENTS.md`](../AGENTS.m
 ## 5. Copy-Pasteable Cold-Start Handoff Prompt
 
 ```text
-Hey Jasmin! We're continuing Beelzebub v3 (`project-beelzebub-vc`) inside `\\wsl.localhost\Ubuntu\home\user\projects\project-beelzebub-vc`.
+Hey Jasmin! We're continuing Beelzebub v3.1 (`project-beelzebub-vc`) inside `\\wsl.localhost\Ubuntu\home\user\projects\project-beelzebub-vc`.
 
 Before doing anything else:
 1. Read `AGENTS/PROJECT_CONTEXT.md`, `AGENTS/STATE.md`, `AGENTS/HANDOFF.md`, and the newest log in `AGENTS/AGENTS_LOGS/`.
 2. Keep every invariant intact:
-   - Tier-1 100% offline forever in `src/`, `index.html`, `exercises/`, `incidents/`, and `capstones/tools/`; keep optional live GCP execution scoped to `cloud-labs/` + Mode C (`$10/mo` GDP budget).
+   - Tier-1 100% offline forever in `src/`, `index.html`, `exercises/`, `incidents/`, and `capstones/tools/`; keep optional live GCP execution scoped to Tier-2A `cloud-labs/` + Mode C (`$10/mo` GDP budget) and optional GPU notebook bursts scoped to Tier-2B `colab-labs/` (`200 CUs/mo` AI Pro pool, `$0` extra GCP spend).
    - Pure Node-testable engines (`src/engines/`, `src/state/`) with zero `react` imports.
    - Never run `git commit`, `git tag`, or `git push` (I commit manually), and clean up any `.practice/` or `incidents/*/work/` folders after testing.
    - Keep `AGENTS/AGENTS_LOGS/` immutable and respond as Jasmin with kaomojis ONLY — zero emojis.
@@ -69,9 +69,9 @@ Before doing anything else:
    - NEVER use Account #1 or Account #2; use only Accounts #3–#7.
 4. Verified baseline:
    - `npm run typecheck` -> 0 errors
-   - `npm test` -> 9/9 files, 82/82 tests passed
-   - `npm run build` -> 77 modules, 121.64 kB entry chunk + 688,280 B `dist/sql-wasm.wasm`
-   - `exercises/python/.venv/bin/pytest -q exercises/python exercises/sql-de exercises/dsa exercises/genai exercises/data-platform exercises/iac capstones/tools/test_capstone_tools.py incidents/test_incidents.py cloud-labs/tools/test_cloud_audit.py` -> 217 passed
+   - `npm test` -> 11/11 files, 105/105 tests passed
+   - `npm run build` -> 86 modules, 123.80 kB entry chunk (`114.84 kB` `app-core`, `127.89 kB` `ChapterReader`, `53.67 kB` CSS) + 688,280 B `dist/sql-wasm.wasm`
+   - `exercises/python/.venv/bin/pytest -q exercises/python exercises/sql-de exercises/dsa exercises/genai exercises/data-platform exercises/iac capstones/tools/test_capstone_tools.py incidents/test_incidents.py cloud-labs/tools/test_cloud_audit.py colab-labs/tools/test_colab_labs.py` -> 251 passed (10 suites)
 
 Confirm what you loaded and ask what milestone we want to tackle next!
 ```

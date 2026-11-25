@@ -1,6 +1,8 @@
 import { Suspense, lazy, useEffect, useId, useMemo, useState } from 'react';
 import { AlertTriangleIcon, ArrowRightIcon, CheckIcon } from './UiIcons';
 import { InlineText } from './InlineText';
+import { LiveEquationRibbon } from './MathExpression';
+import { StructuralDiagramRenderer } from './StructuralDiagrams';
 import type {
   EmbeddedSimId,
   FlowEdge,
@@ -11,6 +13,7 @@ import type {
 } from '../curriculum/types';
 import {
   DEFAULT_RRF_CANDIDATES,
+  FORMULA_EQUATION_SPECS,
   calcBigQueryScanCost,
   calcK8sPodSizing,
   calcKvCacheMemory,
@@ -860,6 +863,7 @@ function BigQueryScanCostVisualizer({
   const [creditBudgetUsd, setCreditBudgetUsd] = useState<10 | 300>(
     initialBudgetMode === 'trial-300-onetime' ? 300 : 10,
   );
+  const [activeVarKey, setActiveVarKey] = useState<string | null>(null);
 
   useEffect(() => {
     if (initialBudgetMode) {
@@ -895,10 +899,28 @@ function BigQueryScanCostVisualizer({
   const naiveWidth = 380;
   const optWidth = Math.max(6, Math.round((res.monthlyScannedTb / maxTib) * 380));
   const clampedBurnPct = Math.min(100, Math.round(res.budgetBurnPct));
+  const effectiveSelCols = selectStar ? 40 : selectedColumns;
+  const effectivePartDays = partitionFilterApplied ? partitionDaysQueried : 365;
+  const monthlyQueries = queriesPerDay * 30;
 
   return (
-    <div className="formula-layout">
-      <div className="formula-controls">
+    <div className="formula-visualizer-stack">
+      <LiveEquationRibbon
+        spec={FORMULA_EQUATION_SPECS['bigquery-scan-cost']}
+        bindings={{
+          Table_TB: { value: tableTb },
+          Sel_Cols: { value: effectiveSelCols },
+          Total_Cols: { value: 40 },
+          Part_Days: { value: effectivePartDays },
+          Queries: { value: monthlyQueries },
+        }}
+        resultLabel={`Billable = ${res.billableTb.toFixed(2)} TB ($${res.monthlyCostUsd.toFixed(2)}/mo)`}
+        activeVarKey={activeVarKey}
+        onHoverVar={setActiveVarKey}
+        onSelectVar={setActiveVarKey}
+      />
+      <div className="formula-layout">
+        <div className="formula-controls">
         <div className="field">
           <span className="field-label">GCP Credit Guardrail Tier</span>
           <div className="mode-switch" role="group" aria-label="BigQuery Credit Budget Tier">
@@ -947,7 +969,13 @@ function BigQueryScanCostVisualizer({
             </button>
           </div>
         </div>
-        <div className="field">
+        <div
+          className={`field ${activeVarKey === 'Table_TB' ? 'formula-field-active' : ''}`}
+          onMouseEnter={() => setActiveVarKey('Table_TB')}
+          onMouseLeave={() => setActiveVarKey(null)}
+          onFocus={() => setActiveVarKey('Table_TB')}
+          onBlur={() => setActiveVarKey(null)}
+        >
           <label className="field-label" htmlFor="bq-table-tb">
             Table Size: {tableTb} TiB
           </label>
@@ -961,7 +989,13 @@ function BigQueryScanCostVisualizer({
             onChange={(e) => setTableTb(Number(e.target.value))}
           />
         </div>
-        <div className="field">
+        <div
+          className={`field ${activeVarKey === 'Queries' ? 'formula-field-active' : ''}`}
+          onMouseEnter={() => setActiveVarKey('Queries')}
+          onMouseLeave={() => setActiveVarKey(null)}
+          onFocus={() => setActiveVarKey('Queries')}
+          onBlur={() => setActiveVarKey(null)}
+        >
           <label className="field-label" htmlFor="bq-qpd">
             Analytical Queries / Day: {queriesPerDay} ({queriesPerDay * 30}/mo)
           </label>
@@ -976,7 +1010,13 @@ function BigQueryScanCostVisualizer({
             onChange={(e) => setQueriesPerDay(Number(e.target.value))}
           />
         </div>
-        <div className="field">
+        <div
+          className={`field ${activeVarKey === 'Sel_Cols' ? 'formula-field-active' : ''}`}
+          onMouseEnter={() => setActiveVarKey('Sel_Cols')}
+          onMouseLeave={() => setActiveVarKey(null)}
+          onFocus={() => setActiveVarKey('Sel_Cols')}
+          onBlur={() => setActiveVarKey(null)}
+        >
           <label className="field-label" htmlFor="bq-cols">
             Columns Selected: {selectStar ? '40 (SELECT *)' : `${selectedColumns} / 40`}
           </label>
@@ -991,7 +1031,13 @@ function BigQueryScanCostVisualizer({
             onChange={(e) => setSelectedColumns(Number(e.target.value))}
           />
         </div>
-        <div className="field">
+        <div
+          className={`field ${activeVarKey === 'Part_Days' ? 'formula-field-active' : ''}`}
+          onMouseEnter={() => setActiveVarKey('Part_Days')}
+          onMouseLeave={() => setActiveVarKey(null)}
+          onFocus={() => setActiveVarKey('Part_Days')}
+          onBlur={() => setActiveVarKey(null)}
+        >
           <label className="field-label" htmlFor="bq-part-days">
             Partition Days Queried: {partitionFilterApplied ? `${partitionDaysQueried} / 365d` : '365 / 365d'}
           </label>
@@ -1084,6 +1130,7 @@ function BigQueryScanCostVisualizer({
           </div>
         </div>
       </div>
+      </div>
     </div>
   );
 }
@@ -1143,6 +1190,7 @@ function KvCacheMemoryVisualizer() {
   const [kvDtypeBytes, setKvDtypeBytes] = useState<1 | 2>(2);
   const [contextLen, setContextLen] = useState(8192);
   const [batchSize, setBatchSize] = useState(2);
+  const [activeVarKey, setActiveVarKey] = useState<string | null>(null);
 
   const preset = KV_MODEL_PRESETS.find((p) => p.id === presetId) ?? KV_MODEL_PRESETS[1];
   const modelWeightsGb = preset.weightsByPrecisionGb[precision];
@@ -1171,88 +1219,135 @@ function KvCacheMemoryVisualizer() {
   const ohPx = Math.max(4, toPx(res.cudaOverheadGb));
   const rtxPx = barX + toPx(8);
   const l4Px = barX + toPx(24);
+  const fitsColabL4_22_5Gb = res.totalVramGb <= 22.5;
+  const fitsColabA100_40Gb = res.totalVramGb <= 40;
+  const fitsColabA100_80Gb = res.totalVramGb <= 80;
 
   return (
-    <div className="formula-layout">
-      <div className="formula-controls">
-        <div className="field">
-          <span className="field-label">Transformer Architecture Preset</span>
-          <div className="row-wrap" role="group" aria-label="Transformer Architecture Preset">
-            {KV_MODEL_PRESETS.map((item) => (
+    <div className="formula-visualizer-stack">
+      <LiveEquationRibbon
+        spec={FORMULA_EQUATION_SPECS['kv-cache-memory']}
+        bindings={{
+          Layers: { value: preset.layers },
+          KV_Heads: { value: preset.kvHeads },
+          Head_Dim: { value: preset.headDim },
+          Context_Len: { value: contextLen, display: contextLen.toLocaleString() },
+          Batch: { value: batchSize },
+          Bytes_Per_Elem: { value: kvDtypeBytes },
+        }}
+        resultLabel={`KV = ${res.totalKvGb.toFixed(2)} GB (Total ${res.totalVramGb.toFixed(2)} GB)`}
+        activeVarKey={activeVarKey}
+        onHoverVar={setActiveVarKey}
+        onSelectVar={setActiveVarKey}
+      />
+      <div className="formula-layout">
+        <div className="formula-controls">
+          <div
+            className={`field ${
+              activeVarKey === 'Layers' || activeVarKey === 'KV_Heads' || activeVarKey === 'Head_Dim'
+                ? 'formula-field-active'
+                : ''
+            }`}
+            onMouseEnter={() => setActiveVarKey('KV_Heads')}
+            onMouseLeave={() => setActiveVarKey(null)}
+            onFocus={() => setActiveVarKey('KV_Heads')}
+            onBlur={() => setActiveVarKey(null)}
+          >
+            <span className="field-label">Transformer Architecture Preset</span>
+            <div className="row-wrap" role="group" aria-label="Transformer Architecture Preset">
+              {KV_MODEL_PRESETS.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-pressed={presetId === item.id}
+                  className={`pill ${presetId === item.id ? 'active' : ''}`}
+                  onClick={() => setPresetId(item.id)}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div
+            className={`field ${activeVarKey === 'Bytes_Per_Elem' ? 'formula-field-active' : ''}`}
+            onMouseEnter={() => setActiveVarKey('Bytes_Per_Elem')}
+            onMouseLeave={() => setActiveVarKey(null)}
+            onFocus={() => setActiveVarKey('Bytes_Per_Elem')}
+            onBlur={() => setActiveVarKey(null)}
+          >
+            <span className="field-label">Weight Precision &amp; KV Cache Dtype</span>
+            <div className="row-wrap" role="group" aria-label="Weight Precision and KV Cache Dtype">
+              {(['FP16', 'INT8', 'Q4_K_M'] as const).map((prec) => (
+                <button
+                  key={prec}
+                  type="button"
+                  aria-pressed={precision === prec}
+                  className={`pill ${precision === prec ? 'active' : ''}`}
+                  onClick={() => setPrecision(prec)}
+                >
+                  {prec}
+                </button>
+              ))}
               <button
-                key={item.id}
                 type="button"
-                aria-pressed={presetId === item.id}
-                className={`pill ${presetId === item.id ? 'active' : ''}`}
-                onClick={() => setPresetId(item.id)}
+                aria-pressed={kvDtypeBytes === 2}
+                className={`pill ${kvDtypeBytes === 2 ? 'active' : ''}`}
+                onClick={() => setKvDtypeBytes(2)}
               >
-                {item.label}
+                KV FP16 (2B)
               </button>
-            ))}
+              <button
+                type="button"
+                aria-pressed={kvDtypeBytes === 1}
+                className={`pill ${kvDtypeBytes === 1 ? 'active' : ''}`}
+                onClick={() => setKvDtypeBytes(1)}
+              >
+                KV FP8 (1B)
+              </button>
+            </div>
+          </div>
+          <div
+            className={`field ${activeVarKey === 'Context_Len' ? 'formula-field-active' : ''}`}
+            onMouseEnter={() => setActiveVarKey('Context_Len')}
+            onMouseLeave={() => setActiveVarKey(null)}
+            onFocus={() => setActiveVarKey('Context_Len')}
+            onBlur={() => setActiveVarKey(null)}
+          >
+            <label className="field-label" htmlFor="kv-ctx">
+              Context Window: {contextLen.toLocaleString()} tokens ({res.kvPerSequenceMb} MiB/seq)
+            </label>
+            <input
+              id="kv-ctx"
+              className="slider"
+              type="range"
+              min={1024}
+              max={32768}
+              step={1024}
+              value={contextLen}
+              onChange={(e) => setContextLen(Number(e.target.value))}
+            />
+          </div>
+          <div
+            className={`field ${activeVarKey === 'Batch' ? 'formula-field-active' : ''}`}
+            onMouseEnter={() => setActiveVarKey('Batch')}
+            onMouseLeave={() => setActiveVarKey(null)}
+            onFocus={() => setActiveVarKey('Batch')}
+            onBlur={() => setActiveVarKey(null)}
+          >
+            <label className="field-label" htmlFor="kv-batch">
+              Concurrent Requests (Batch): {batchSize}
+            </label>
+            <input
+              id="kv-batch"
+              className="slider"
+              type="range"
+              min={1}
+              max={16}
+              value={batchSize}
+              onChange={(e) => setBatchSize(Number(e.target.value))}
+            />
           </div>
         </div>
-        <div className="field">
-          <span className="field-label">Weight Precision &amp; KV Cache Dtype</span>
-          <div className="row-wrap" role="group" aria-label="Weight Precision and KV Cache Dtype">
-            {(['FP16', 'INT8', 'Q4_K_M'] as const).map((prec) => (
-              <button
-                key={prec}
-                type="button"
-                aria-pressed={precision === prec}
-                className={`pill ${precision === prec ? 'active' : ''}`}
-                onClick={() => setPrecision(prec)}
-              >
-                {prec}
-              </button>
-            ))}
-            <button
-              type="button"
-              aria-pressed={kvDtypeBytes === 2}
-              className={`pill ${kvDtypeBytes === 2 ? 'active' : ''}`}
-              onClick={() => setKvDtypeBytes(2)}
-            >
-              KV FP16 (2B)
-            </button>
-            <button
-              type="button"
-              aria-pressed={kvDtypeBytes === 1}
-              className={`pill ${kvDtypeBytes === 1 ? 'active' : ''}`}
-              onClick={() => setKvDtypeBytes(1)}
-            >
-              KV FP8 (1B)
-            </button>
-          </div>
-        </div>
-        <div className="field">
-          <label className="field-label" htmlFor="kv-ctx">
-            Context Window: {contextLen.toLocaleString()} tokens ({res.kvPerSequenceMb} MiB/seq)
-          </label>
-          <input
-            id="kv-ctx"
-            className="slider"
-            type="range"
-            min={1024}
-            max={32768}
-            step={1024}
-            value={contextLen}
-            onChange={(e) => setContextLen(Number(e.target.value))}
-          />
-        </div>
-        <div className="field">
-          <label className="field-label" htmlFor="kv-batch">
-            Concurrent Requests (Batch): {batchSize}
-          </label>
-          <input
-            id="kv-batch"
-            className="slider"
-            type="range"
-            min={1}
-            max={16}
-            value={batchSize}
-            onChange={(e) => setBatchSize(Number(e.target.value))}
-          />
-        </div>
-      </div>
 
       <div className="formula-svg-box">
         <svg
@@ -1323,6 +1418,21 @@ function KvCacheMemoryVisualizer() {
             {res.fitsVertexL4_24Gb ? <CheckIcon size={12} /> : <AlertTriangleIcon size={12} />}
             <span>{res.fitsVertexL4_24Gb ? 'Fits' : 'OOM'}</span>
           </span>
+          <span className={`badge ${fitsColabL4_22_5Gb ? 'badge-ok' : 'badge-err'}`}>
+            <span>Colab L4 (22.5 GiB, ~1.6 CU/hr):</span>
+            {fitsColabL4_22_5Gb ? <CheckIcon size={12} /> : <AlertTriangleIcon size={12} />}
+            <span>{fitsColabL4_22_5Gb ? 'Fits' : 'OOM'}</span>
+          </span>
+          <span className={`badge ${fitsColabA100_40Gb ? 'badge-ok' : 'badge-err'}`}>
+            <span>Colab A100 (40 GiB, ~5.3 CU/hr):</span>
+            {fitsColabA100_40Gb ? <CheckIcon size={12} /> : <AlertTriangleIcon size={12} />}
+            <span>{fitsColabA100_40Gb ? 'Fits' : 'OOM'}</span>
+          </span>
+          <span className={`badge ${fitsColabA100_80Gb ? 'badge-ok' : 'badge-err'}`}>
+            <span>Colab A100 (80 GiB, ~7.5 CU/hr):</span>
+            {fitsColabA100_80Gb ? <CheckIcon size={12} /> : <AlertTriangleIcon size={12} />}
+            <span>{fitsColabA100_80Gb ? 'Fits' : 'OOM'}</span>
+          </span>
           <span className="badge badge-accent">
             GQA + KV Savings vs MHA: {res.gqaSavingsPct}%
           </span>
@@ -1330,6 +1440,7 @@ function KvCacheMemoryVisualizer() {
             Max Seqs on L4: {res.maxSequencesInTargetGpu}
           </span>
         </div>
+      </div>
       </div>
     </div>
   );
@@ -1340,6 +1451,7 @@ function LittlesLawQueueVisualizer() {
   const [serviceTimeMs, setServiceTimeMs] = useState(25);
   const [workerCount, setWorkerCount] = useState(5);
   const [batchSize, setBatchSize] = useState(4);
+  const [activeVarKey, setActiveVarKey] = useState<string | null>(null);
 
   const res = useMemo(
     () =>
@@ -1388,67 +1500,118 @@ function LittlesLawQueueVisualizer() {
   const dangerX = plotLeft + 0.8 * plotW;
 
   return (
-    <div className="formula-layout">
-      <div className="formula-controls">
-        <div className="field">
-          <label className="field-label" htmlFor="ll-lambda">
-            Arrival Rate (lambda): {arrivalRatePerSec} req/s
-          </label>
-          <input
-            id="ll-lambda"
-            className="slider"
-            type="range"
-            min={10}
-            max={480}
-            step={10}
-            value={arrivalRatePerSec}
-            onChange={(e) => setArrivalRatePerSec(Number(e.target.value))}
-          />
+    <div className="formula-visualizer-stack">
+      <LiveEquationRibbon
+        spec={FORMULA_EQUATION_SPECS['littles-law-queue']}
+        bindings={{
+          lambda: { value: arrivalRatePerSec },
+          Workers: { value: workerCount },
+          Worker_Rate: {
+            value: res.singleWorkerCapacityPerSec,
+            display: res.singleWorkerCapacityPerSec.toFixed(1),
+          },
+          W:
+            res.totalWaitMs === null
+              ? { value: 'inf', display: 'inf' }
+              : {
+                  value: Number((res.totalWaitMs / 1000).toFixed(3)),
+                  display: (res.totalWaitMs / 1000).toFixed(3),
+                },
+        }}
+        resultLabel={
+          res.isUnstable || res.wipItemsL === null
+            ? `rho = ${(res.utilizationRho * 100).toFixed(0)}% | UNSTABLE (+${res.lagGrowthPerSec}/s)`
+            : `rho = ${(res.utilizationRho * 100).toFixed(0)}% | L = ${res.wipItemsL.toFixed(1)} items`
+        }
+        activeVarKey={activeVarKey}
+        onHoverVar={setActiveVarKey}
+        onSelectVar={setActiveVarKey}
+      />
+      <div className="formula-layout">
+        <div className="formula-controls">
+          <div
+            className={`field ${activeVarKey === 'lambda' ? 'formula-field-active' : ''}`}
+            onMouseEnter={() => setActiveVarKey('lambda')}
+            onMouseLeave={() => setActiveVarKey(null)}
+            onFocus={() => setActiveVarKey('lambda')}
+            onBlur={() => setActiveVarKey(null)}
+          >
+            <label className="field-label" htmlFor="ll-lambda">
+              Arrival Rate (lambda): {arrivalRatePerSec} req/s
+            </label>
+            <input
+              id="ll-lambda"
+              className="slider"
+              type="range"
+              min={10}
+              max={480}
+              step={10}
+              value={arrivalRatePerSec}
+              onChange={(e) => setArrivalRatePerSec(Number(e.target.value))}
+            />
+          </div>
+          <div
+            className={`field ${activeVarKey === 'Worker_Rate' ? 'formula-field-active' : ''}`}
+            onMouseEnter={() => setActiveVarKey('Worker_Rate')}
+            onMouseLeave={() => setActiveVarKey(null)}
+            onFocus={() => setActiveVarKey('Worker_Rate')}
+            onBlur={() => setActiveVarKey(null)}
+          >
+            <label className="field-label" htmlFor="ll-svc">
+              Service Time per Item (W_svc): {serviceTimeMs} ms
+            </label>
+            <input
+              id="ll-svc"
+              className="slider"
+              type="range"
+              min={5}
+              max={100}
+              step={5}
+              value={serviceTimeMs}
+              onChange={(e) => setServiceTimeMs(Number(e.target.value))}
+            />
+          </div>
+          <div
+            className={`field ${activeVarKey === 'Workers' ? 'formula-field-active' : ''}`}
+            onMouseEnter={() => setActiveVarKey('Workers')}
+            onMouseLeave={() => setActiveVarKey(null)}
+            onFocus={() => setActiveVarKey('Workers')}
+            onBlur={() => setActiveVarKey(null)}
+          >
+            <label className="field-label" htmlFor="ll-workers">
+              Consumer Workers: {workerCount} (cap {res.totalCapacityPerSec} req/s)
+            </label>
+            <input
+              id="ll-workers"
+              className="slider"
+              type="range"
+              min={1}
+              max={12}
+              value={workerCount}
+              onChange={(e) => setWorkerCount(Number(e.target.value))}
+            />
+          </div>
+          <div
+            className={`field ${activeVarKey === 'W' ? 'formula-field-active' : ''}`}
+            onMouseEnter={() => setActiveVarKey('W')}
+            onMouseLeave={() => setActiveVarKey(null)}
+            onFocus={() => setActiveVarKey('W')}
+            onBlur={() => setActiveVarKey(null)}
+          >
+            <label className="field-label" htmlFor="ll-batch">
+              Micro-Batch Size: {batchSize}
+            </label>
+            <input
+              id="ll-batch"
+              className="slider"
+              type="range"
+              min={1}
+              max={32}
+              value={batchSize}
+              onChange={(e) => setBatchSize(Number(e.target.value))}
+            />
+          </div>
         </div>
-        <div className="field">
-          <label className="field-label" htmlFor="ll-svc">
-            Service Time per Item (W_svc): {serviceTimeMs} ms
-          </label>
-          <input
-            id="ll-svc"
-            className="slider"
-            type="range"
-            min={5}
-            max={100}
-            step={5}
-            value={serviceTimeMs}
-            onChange={(e) => setServiceTimeMs(Number(e.target.value))}
-          />
-        </div>
-        <div className="field">
-          <label className="field-label" htmlFor="ll-workers">
-            Consumer Workers: {workerCount} (cap {res.totalCapacityPerSec} req/s)
-          </label>
-          <input
-            id="ll-workers"
-            className="slider"
-            type="range"
-            min={1}
-            max={12}
-            value={workerCount}
-            onChange={(e) => setWorkerCount(Number(e.target.value))}
-          />
-        </div>
-        <div className="field">
-          <label className="field-label" htmlFor="ll-batch">
-            Micro-Batch Size: {batchSize}
-          </label>
-          <input
-            id="ll-batch"
-            className="slider"
-            type="range"
-            min={1}
-            max={32}
-            value={batchSize}
-            onChange={(e) => setBatchSize(Number(e.target.value))}
-          />
-        </div>
-      </div>
 
       <div className="formula-svg-box">
         <svg
@@ -1516,6 +1679,7 @@ function LittlesLawQueueVisualizer() {
           </div>
         </div>
       </div>
+      </div>
     </div>
   );
 }
@@ -1525,6 +1689,7 @@ function PrThresholdMatrixVisualizer() {
   const [positiveRatePct, setPositiveRatePct] = useState(2);
   const [fpCostUsd, setFpCostUsd] = useState(5);
   const [fnCostUsd, setFnCostUsd] = useState(120);
+  const [activeVarKey, setActiveVarKey] = useState<string | null>(null);
 
   const res = useMemo(
     () =>
@@ -1555,89 +1720,140 @@ function PrThresholdMatrixVisualizer() {
   ];
 
   return (
-    <div className="formula-layout">
-      <div className="formula-controls">
-        <div className="field">
-          <label className="field-label" htmlFor="pr-thresh">
-            Decision Threshold: {res.threshold.toFixed(2)}
-          </label>
-          <input
-            id="pr-thresh"
-            className="slider"
-            type="range"
-            min={0.05}
-            max={0.95}
-            step={0.05}
-            value={threshold}
-            onChange={(e) => setThreshold(Number(e.target.value))}
-          />
-        </div>
-        <div className="field">
-          <label className="field-label" htmlFor="pr-base-rate">
-            Positive Base Rate (Fraud / Defect): {positiveRatePct}%
-          </label>
-          <input
-            id="pr-base-rate"
-            className="slider"
-            type="range"
-            min={0.5}
-            max={25}
-            step={0.5}
-            value={positiveRatePct}
-            onChange={(e) => setPositiveRatePct(Number(e.target.value))}
-          />
-        </div>
-        <div className="grid-2">
-          <div className="field">
-            <label className="field-label" htmlFor="pr-fp-cost">
-              FP Cost: ${fpCostUsd}
+    <div className="formula-visualizer-stack">
+      <LiveEquationRibbon
+        spec={FORMULA_EQUATION_SPECS['pr-threshold-matrix']}
+        bindings={{
+          P: { value: res.precision, display: res.precision.toFixed(3) },
+          R: { value: res.recall, display: res.recall.toFixed(3) },
+          FP: { value: res.fp },
+          Cost_FP: { value: fpCostUsd },
+          FN: { value: res.fn },
+          Cost_FN: { value: fnCostUsd },
+        }}
+        resultLabel={`F1 = ${f1Pct.toFixed(1)}% | Cost = $${res.expectedCostUsd.toLocaleString()}`}
+        activeVarKey={activeVarKey}
+        onHoverVar={setActiveVarKey}
+        onSelectVar={setActiveVarKey}
+      />
+      <div className="formula-layout">
+        <div className="formula-controls">
+          <div
+            className={`field ${
+              activeVarKey === 'P' || activeVarKey === 'R' ? 'formula-field-active' : ''
+            }`}
+            onMouseEnter={() => setActiveVarKey('P')}
+            onMouseLeave={() => setActiveVarKey(null)}
+            onFocus={() => setActiveVarKey('P')}
+            onBlur={() => setActiveVarKey(null)}
+          >
+            <label className="field-label" htmlFor="pr-thresh">
+              Decision Threshold: {res.threshold.toFixed(2)}
             </label>
             <input
-              id="pr-fp-cost"
+              id="pr-thresh"
               className="slider"
               type="range"
-              min={1}
-              max={50}
-              value={fpCostUsd}
-              onChange={(e) => setFpCostUsd(Number(e.target.value))}
+              min={0.05}
+              max={0.95}
+              step={0.05}
+              value={threshold}
+              onChange={(e) => setThreshold(Number(e.target.value))}
             />
           </div>
-          <div className="field">
-            <label className="field-label" htmlFor="pr-fn-cost">
-              FN Cost: ${fnCostUsd}
+          <div
+            className={`field ${activeVarKey === 'R' ? 'formula-field-active' : ''}`}
+            onMouseEnter={() => setActiveVarKey('R')}
+            onMouseLeave={() => setActiveVarKey(null)}
+            onFocus={() => setActiveVarKey('R')}
+            onBlur={() => setActiveVarKey(null)}
+          >
+            <label className="field-label" htmlFor="pr-base-rate">
+              Positive Base Rate (Fraud / Defect): {positiveRatePct}%
             </label>
             <input
-              id="pr-fn-cost"
+              id="pr-base-rate"
               className="slider"
               type="range"
-              min={10}
-              max={500}
-              step={10}
-              value={fnCostUsd}
-              onChange={(e) => setFnCostUsd(Number(e.target.value))}
+              min={0.5}
+              max={25}
+              step={0.5}
+              value={positiveRatePct}
+              onChange={(e) => setPositiveRatePct(Number(e.target.value))}
             />
           </div>
-        </div>
+          <div className="grid-2">
+            <div
+              className={`field ${activeVarKey === 'Cost_FP' ? 'formula-field-active' : ''}`}
+              onMouseEnter={() => setActiveVarKey('Cost_FP')}
+              onMouseLeave={() => setActiveVarKey(null)}
+              onFocus={() => setActiveVarKey('Cost_FP')}
+              onBlur={() => setActiveVarKey(null)}
+            >
+              <label className="field-label" htmlFor="pr-fp-cost">
+                FP Cost: ${fpCostUsd}
+              </label>
+              <input
+                id="pr-fp-cost"
+                className="slider"
+                type="range"
+                min={1}
+                max={50}
+                value={fpCostUsd}
+                onChange={(e) => setFpCostUsd(Number(e.target.value))}
+              />
+            </div>
+            <div
+              className={`field ${activeVarKey === 'Cost_FN' ? 'formula-field-active' : ''}`}
+              onMouseEnter={() => setActiveVarKey('Cost_FN')}
+              onMouseLeave={() => setActiveVarKey(null)}
+              onFocus={() => setActiveVarKey('Cost_FN')}
+              onBlur={() => setActiveVarKey(null)}
+            >
+              <label className="field-label" htmlFor="pr-fn-cost">
+                FN Cost: ${fnCostUsd}
+              </label>
+              <input
+                id="pr-fn-cost"
+                className="slider"
+                type="range"
+                min={10}
+                max={500}
+                step={10}
+                value={fnCostUsd}
+                onChange={(e) => setFnCostUsd(Number(e.target.value))}
+              />
+            </div>
+          </div>
 
-        <div className="confusion-grid">
-          <div className="slot-box free">
-            <strong>TP: {res.tp}</strong>
-            <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>Caught positives</div>
-          </div>
-          <div className="slot-box occupied">
-            <strong>FP: {res.fp}</strong>
-            <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>False alarms</div>
-          </div>
-          <div className="slot-box" style={{ borderColor: 'var(--warn)', background: 'var(--warn-soft)' }}>
-            <strong>FN: {res.fn}</strong>
-            <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>Missed incidents</div>
-          </div>
-          <div className="slot-box">
-            <strong>TN: {res.tn}</strong>
-            <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>Clean negatives</div>
+          <div className="confusion-grid">
+            <div className="slot-box free">
+              <strong>TP: {res.tp}</strong>
+              <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>Caught positives</div>
+            </div>
+            <div
+              className={`slot-box occupied ${activeVarKey === 'FP' ? 'formula-field-active' : ''}`}
+              onMouseEnter={() => setActiveVarKey('FP')}
+              onMouseLeave={() => setActiveVarKey(null)}
+            >
+              <strong>FP: {res.fp}</strong>
+              <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>False alarms</div>
+            </div>
+            <div
+              className={`slot-box ${activeVarKey === 'FN' ? 'formula-field-active' : ''}`}
+              style={{ borderColor: 'var(--warn)', background: 'var(--warn-soft)' }}
+              onMouseEnter={() => setActiveVarKey('FN')}
+              onMouseLeave={() => setActiveVarKey(null)}
+            >
+              <strong>FN: {res.fn}</strong>
+              <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>Missed incidents</div>
+            </div>
+            <div className="slot-box">
+              <strong>TN: {res.tn}</strong>
+              <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>Clean negatives</div>
+            </div>
           </div>
         </div>
-      </div>
 
       <div className="formula-svg-box">
         <svg viewBox="0 0 560 190" role="img" aria-label="Precision Recall Accuracy F1 bar comparison">
@@ -1670,6 +1886,7 @@ function PrThresholdMatrixVisualizer() {
           </div>
         )}
       </div>
+      </div>
     </div>
   );
 }
@@ -1681,6 +1898,7 @@ function SparkShuffleSkewVisualizer() {
   const [combineMode, setCombineMode] = useState<'groupByKey' | 'reduceByKey'>('groupByKey');
   const [saltBuckets, setSaltBuckets] = useState(1);
   const [executorRamGb, setExecutorRamGb] = useState(8);
+  const [activeVarKey, setActiveVarKey] = useState<string | null>(null);
 
   const res = useMemo(
     () =>
@@ -1705,105 +1923,149 @@ function SparkShuffleSkewVisualizer() {
   const medianY = chartBottom - (res.medianPartitionMb / maxMb) * chartH;
 
   return (
-    <div className="formula-layout">
-      <div className="formula-controls">
-        <div className="field">
-          <span className="field-label">Aggregation Strategy</span>
-          <div className="mode-switch" role="group" aria-label="Spark Aggregation Strategy">
-            <button
-              type="button"
-              aria-pressed={combineMode === 'groupByKey'}
-              className={`mode-btn ${combineMode === 'groupByKey' ? 'active' : ''}`}
-              onClick={() => setCombineMode('groupByKey')}
-            >
-              groupByKey
-            </button>
-            <button
-              type="button"
-              aria-pressed={combineMode === 'reduceByKey'}
-              className={`mode-btn ${combineMode === 'reduceByKey' ? 'active' : ''}`}
-              onClick={() => setCombineMode('reduceByKey')}
-            >
-              reduceByKey (Map Combine)
-            </button>
-          </div>
-        </div>
-        <div className="field">
-          <label className="field-label" htmlFor="spark-dataset">
-            Input Dataset Size: {datasetGb} GB ({res.shuffleGb} GB shuffled)
-          </label>
-          <input
-            id="spark-dataset"
-            className="slider"
-            type="range"
-            min={4}
-            max={128}
-            step={4}
-            value={datasetGb}
-            onChange={(e) => setDatasetGb(Number(e.target.value))}
-          />
-        </div>
-        <div className="field">
-          <label className="field-label" htmlFor="spark-parts">
-            Shuffle Partitions: {partitions}
-          </label>
-          <input
-            id="spark-parts"
-            className="slider"
-            type="range"
-            min={8}
-            max={24}
-            value={partitions}
-            onChange={(e) => setPartitions(Number(e.target.value))}
-          />
-        </div>
-        <div className="field">
-          <label className="field-label" htmlFor="spark-hot">
-            Hot-Key Skew Multiplier: {skewFactor}x
-          </label>
-          <input
-            id="spark-hot"
-            className="slider"
-            type="range"
-            min={1}
-            max={30}
-            step={1}
-            value={skewFactor}
-            onChange={(e) => setSkewFactor(Number(e.target.value))}
-          />
-        </div>
-        <div className="field">
-          <label className="field-label" htmlFor="spark-ram">
-            Executor RAM: {executorRamGb} GB
-          </label>
-          <input
-            id="spark-ram"
-            className="slider"
-            type="range"
-            min={2}
-            max={32}
-            step={2}
-            value={executorRamGb}
-            onChange={(e) => setExecutorRamGb(Number(e.target.value))}
-          />
-        </div>
-        <div className="field">
-          <span className="field-label">Key Salting Factor (N sub-keys)</span>
-          <div className="row-wrap" role="group" aria-label="Key Salting Factor">
-            {[1, 2, 4, 8].map((s) => (
+    <div className="formula-visualizer-stack">
+      <LiveEquationRibbon
+        spec={FORMULA_EQUATION_SPECS['spark-shuffle-skew']}
+        bindings={{
+          Shuffle_GB: { value: res.shuffleGb, display: res.shuffleGb.toFixed(1) },
+          Skew: { value: skewFactor },
+          Partitions: { value: partitions },
+          Salt: { value: saltBuckets },
+        }}
+        resultLabel={`Max Task = ${(res.maxPartitionMb / 1024).toFixed(2)} GB (${res.stragglerSlowdownX.toFixed(1)}x skew)`}
+        activeVarKey={activeVarKey}
+        onHoverVar={setActiveVarKey}
+        onSelectVar={setActiveVarKey}
+      />
+      <div className="formula-layout">
+        <div className="formula-controls">
+          <div
+            className={`field ${activeVarKey === 'Shuffle_GB' ? 'formula-field-active' : ''}`}
+            onMouseEnter={() => setActiveVarKey('Shuffle_GB')}
+            onMouseLeave={() => setActiveVarKey(null)}
+            onFocus={() => setActiveVarKey('Shuffle_GB')}
+            onBlur={() => setActiveVarKey(null)}
+          >
+            <span className="field-label">Aggregation Strategy</span>
+            <div className="mode-switch" role="group" aria-label="Spark Aggregation Strategy">
               <button
-                key={s}
                 type="button"
-                aria-pressed={saltBuckets === s}
-                className={`pill ${saltBuckets === s ? 'active' : ''}`}
-                onClick={() => setSaltBuckets(s)}
+                aria-pressed={combineMode === 'groupByKey'}
+                className={`mode-btn ${combineMode === 'groupByKey' ? 'active' : ''}`}
+                onClick={() => setCombineMode('groupByKey')}
               >
-                {s === 1 ? 'No Salt (1x)' : `Salt ${s}x`}
+                groupByKey
               </button>
-            ))}
+              <button
+                type="button"
+                aria-pressed={combineMode === 'reduceByKey'}
+                className={`mode-btn ${combineMode === 'reduceByKey' ? 'active' : ''}`}
+                onClick={() => setCombineMode('reduceByKey')}
+              >
+                reduceByKey (Map Combine)
+              </button>
+            </div>
+          </div>
+          <div
+            className={`field ${activeVarKey === 'Shuffle_GB' ? 'formula-field-active' : ''}`}
+            onMouseEnter={() => setActiveVarKey('Shuffle_GB')}
+            onMouseLeave={() => setActiveVarKey(null)}
+            onFocus={() => setActiveVarKey('Shuffle_GB')}
+            onBlur={() => setActiveVarKey(null)}
+          >
+            <label className="field-label" htmlFor="spark-dataset">
+              Input Dataset Size: {datasetGb} GB ({res.shuffleGb} GB shuffled)
+            </label>
+            <input
+              id="spark-dataset"
+              className="slider"
+              type="range"
+              min={4}
+              max={128}
+              step={4}
+              value={datasetGb}
+              onChange={(e) => setDatasetGb(Number(e.target.value))}
+            />
+          </div>
+          <div
+            className={`field ${activeVarKey === 'Partitions' ? 'formula-field-active' : ''}`}
+            onMouseEnter={() => setActiveVarKey('Partitions')}
+            onMouseLeave={() => setActiveVarKey(null)}
+            onFocus={() => setActiveVarKey('Partitions')}
+            onBlur={() => setActiveVarKey(null)}
+          >
+            <label className="field-label" htmlFor="spark-parts">
+              Shuffle Partitions: {partitions}
+            </label>
+            <input
+              id="spark-parts"
+              className="slider"
+              type="range"
+              min={8}
+              max={24}
+              value={partitions}
+              onChange={(e) => setPartitions(Number(e.target.value))}
+            />
+          </div>
+          <div
+            className={`field ${activeVarKey === 'Skew' ? 'formula-field-active' : ''}`}
+            onMouseEnter={() => setActiveVarKey('Skew')}
+            onMouseLeave={() => setActiveVarKey(null)}
+            onFocus={() => setActiveVarKey('Skew')}
+            onBlur={() => setActiveVarKey(null)}
+          >
+            <label className="field-label" htmlFor="spark-hot">
+              Hot-Key Skew Multiplier: {skewFactor}x
+            </label>
+            <input
+              id="spark-hot"
+              className="slider"
+              type="range"
+              min={1}
+              max={30}
+              step={1}
+              value={skewFactor}
+              onChange={(e) => setSkewFactor(Number(e.target.value))}
+            />
+          </div>
+          <div className="field">
+            <label className="field-label" htmlFor="spark-ram">
+              Executor RAM: {executorRamGb} GB
+            </label>
+            <input
+              id="spark-ram"
+              className="slider"
+              type="range"
+              min={2}
+              max={32}
+              step={2}
+              value={executorRamGb}
+              onChange={(e) => setExecutorRamGb(Number(e.target.value))}
+            />
+          </div>
+          <div
+            className={`field ${activeVarKey === 'Salt' ? 'formula-field-active' : ''}`}
+            onMouseEnter={() => setActiveVarKey('Salt')}
+            onMouseLeave={() => setActiveVarKey(null)}
+            onFocus={() => setActiveVarKey('Salt')}
+            onBlur={() => setActiveVarKey(null)}
+          >
+            <span className="field-label">Key Salting Factor (N sub-keys)</span>
+            <div className="row-wrap" role="group" aria-label="Key Salting Factor">
+              {[1, 2, 4, 8].map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  aria-pressed={saltBuckets === s}
+                  className={`pill ${saltBuckets === s ? 'active' : ''}`}
+                  onClick={() => setSaltBuckets(s)}
+                >
+                  {s === 1 ? 'No Salt (1x)' : `Salt ${s}x`}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
-      </div>
 
       <div className="formula-svg-box">
         <svg viewBox="0 0 560 205" role="img" aria-label="Spark shuffle partition size skew histogram">
@@ -1906,6 +2168,7 @@ function SparkShuffleSkewVisualizer() {
           </div>
         </div>
       </div>
+      </div>
     </div>
   );
 }
@@ -1913,6 +2176,7 @@ function SparkShuffleSkewVisualizer() {
 function RrfHybridFusionVisualizer() {
   const [rrfK, setRrfK] = useState(60);
   const [denseWeightPct, setDenseWeightPct] = useState(50);
+  const [activeVarKey, setActiveVarKey] = useState<string | null>(null);
 
   const res = useMemo(
     () =>
@@ -1926,44 +2190,74 @@ function RrfHybridFusionVisualizer() {
   );
 
   const maxScore = Math.max(0.0001, res.maxRrfScore);
+  const topDoc = res.rankings[0];
 
   return (
-    <div className="formula-layout">
-      <div className="formula-controls">
-        <div className="field">
-          <label className="field-label" htmlFor="rrf-k">
-            RRF Smoothing Constant (k): {res.k}
-          </label>
-          <input
-            id="rrf-k"
-            className="slider"
-            type="range"
-            min={1}
-            max={120}
-            value={rrfK}
-            onChange={(e) => setRrfK(Number(e.target.value))}
-          />
+    <div className="formula-visualizer-stack">
+      <LiveEquationRibbon
+        spec={FORMULA_EQUATION_SPECS['rrf-hybrid-fusion']}
+        bindings={{
+          w_dense: { value: res.denseWeight, display: res.denseWeight.toFixed(2) },
+          w_lex: { value: res.lexicalWeight, display: res.lexicalWeight.toFixed(2) },
+          k: { value: res.k },
+          Rank_dense: { value: topDoc?.denseRank ?? 1 },
+          Rank_lex: { value: topDoc?.lexicalRank ?? 1 },
+        }}
+        resultLabel={`#1 Score = ${(topDoc?.rrfScore ?? 0).toFixed(4)} (Spread ${res.scoreSpreadPct.toFixed(1)}%)`}
+        activeVarKey={activeVarKey}
+        onHoverVar={setActiveVarKey}
+        onSelectVar={setActiveVarKey}
+      />
+      <div className="formula-layout">
+        <div className="formula-controls">
+          <div
+            className={`field ${activeVarKey === 'k' ? 'formula-field-active' : ''}`}
+            onMouseEnter={() => setActiveVarKey('k')}
+            onMouseLeave={() => setActiveVarKey(null)}
+            onFocus={() => setActiveVarKey('k')}
+            onBlur={() => setActiveVarKey(null)}
+          >
+            <label className="field-label" htmlFor="rrf-k">
+              RRF Smoothing Constant (k): {res.k}
+            </label>
+            <input
+              id="rrf-k"
+              className="slider"
+              type="range"
+              min={1}
+              max={120}
+              value={rrfK}
+              onChange={(e) => setRrfK(Number(e.target.value))}
+            />
+          </div>
+          <div
+            className={`field ${
+              activeVarKey === 'w_dense' || activeVarKey === 'w_lex' ? 'formula-field-active' : ''
+            }`}
+            onMouseEnter={() => setActiveVarKey('w_dense')}
+            onMouseLeave={() => setActiveVarKey(null)}
+            onFocus={() => setActiveVarKey('w_dense')}
+            onBlur={() => setActiveVarKey(null)}
+          >
+            <label className="field-label" htmlFor="rrf-dense">
+              Fusion Mix: {100 - denseWeightPct}% BM25 / {denseWeightPct}% Dense
+            </label>
+            <input
+              id="rrf-dense"
+              className="slider"
+              type="range"
+              min={0}
+              max={100}
+              step={5}
+              value={denseWeightPct}
+              onChange={(e) => setDenseWeightPct(Number(e.target.value))}
+            />
+          </div>
+          <div className="callout">
+            Formula: <code>score(d) = w_dense/(k + r_dense) + w_lex/(k + r_lex)</code>. Score spread:{' '}
+            <strong>{res.scoreSpreadPct.toFixed(1)}%</strong>.
+          </div>
         </div>
-        <div className="field">
-          <label className="field-label" htmlFor="rrf-dense">
-            Fusion Mix: {100 - denseWeightPct}% BM25 / {denseWeightPct}% Dense
-          </label>
-          <input
-            id="rrf-dense"
-            className="slider"
-            type="range"
-            min={0}
-            max={100}
-            step={5}
-            value={denseWeightPct}
-            onChange={(e) => setDenseWeightPct(Number(e.target.value))}
-          />
-        </div>
-        <div className="callout">
-          Formula: <code>score(d) = w_dense/(k + r_dense) + w_lex/(k + r_lex)</code>. Score spread:{' '}
-          <strong>{res.scoreSpreadPct.toFixed(1)}%</strong>.
-        </div>
-      </div>
 
       <div className="formula-svg-box">
         <svg viewBox="0 0 560 195" role="img" aria-label="Reciprocal Rank Fusion combined ranking chart">
@@ -1993,6 +2287,7 @@ function RrfHybridFusionVisualizer() {
           })}
         </svg>
       </div>
+      </div>
     </div>
   );
 }
@@ -2004,6 +2299,7 @@ function StorageIoScanVisualizer() {
   const [availableRamGb, setAvailableRamGb] = useState(16);
   const [format, setFormat] = useState<'parquet' | 'csv'>('parquet');
   const [executionMode, setExecutionMode] = useState<'streaming' | 'eager'>('streaming');
+  const [activeVarKey, setActiveVarKey] = useState<string | null>(null);
 
   const scanResult = useMemo(
     () =>
@@ -2051,104 +2347,148 @@ function StorageIoScanVisualizer() {
     .filter((b) => b.willOom)
     .map((b) => shortLabelByEngine[b.engine] ?? b.label);
 
+  const compressionRatio = format === 'parquet' ? 0.25 : 1.0;
+  const rowSelectivityRatio = rowSelectivityPct / 100;
+
   return (
-    <div className="formula-layout">
-      <div className="formula-controls">
-        <div className="field">
-          <span className="field-label">File Format</span>
-          <div className="row-wrap" role="group" aria-label="File Format">
-            {(['parquet', 'csv'] as const).map((fmt) => (
+    <div className="formula-visualizer-stack">
+      <LiveEquationRibbon
+        spec={FORMULA_EQUATION_SPECS['storage-io-scan']}
+        bindings={{
+          Raw_GB: { value: datasetGb },
+          Compression: { value: compressionRatio, display: compressionRatio.toFixed(2) },
+          Cols_Sel: { value: colsSelected },
+          Row_Selectivity: {
+            value: Number(rowSelectivityRatio.toFixed(2)),
+            display: rowSelectivityRatio.toFixed(2),
+          },
+        }}
+        resultLabel={`Best Scan = ${recommendedBench.bytesScannedGb.toFixed(1)} GB (${recommendedBench.estimatedSeconds}s)`}
+        activeVarKey={activeVarKey}
+        onHoverVar={setActiveVarKey}
+        onSelectVar={setActiveVarKey}
+      />
+      <div className="formula-layout">
+        <div className="formula-controls">
+          <div
+            className={`field ${activeVarKey === 'Compression' ? 'formula-field-active' : ''}`}
+            onMouseEnter={() => setActiveVarKey('Compression')}
+            onMouseLeave={() => setActiveVarKey(null)}
+            onFocus={() => setActiveVarKey('Compression')}
+            onBlur={() => setActiveVarKey(null)}
+          >
+            <span className="field-label">File Format</span>
+            <div className="row-wrap" role="group" aria-label="File Format">
+              {(['parquet', 'csv'] as const).map((fmt) => (
+                <button
+                  key={fmt}
+                  type="button"
+                  aria-pressed={format === fmt}
+                  className={`pill ${format === fmt ? 'active' : ''}`}
+                  onClick={() => setFormat(fmt)}
+                >
+                  {fmt.toUpperCase()}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="field">
+            <span className="field-label">Execution Mode (Polars / DuckDB)</span>
+            <div className="row-wrap" role="group" aria-label="Execution Mode">
               <button
-                key={fmt}
                 type="button"
-                aria-pressed={format === fmt}
-                className={`pill ${format === fmt ? 'active' : ''}`}
-                onClick={() => setFormat(fmt)}
+                aria-pressed={executionMode === 'streaming'}
+                className={`pill ${executionMode === 'streaming' ? 'active' : ''}`}
+                onClick={() => setExecutionMode('streaming')}
               >
-                {fmt.toUpperCase()}
+                Streaming (engine=&quot;streaming&quot;)
               </button>
-            ))}
+              <button
+                type="button"
+                aria-pressed={executionMode === 'eager'}
+                className={`pill ${executionMode === 'eager' ? 'active' : ''}`}
+                onClick={() => setExecutionMode('eager')}
+              >
+                Eager (.collect() OOM risk)
+              </button>
+            </div>
+          </div>
+          <div
+            className={`field ${activeVarKey === 'Raw_GB' ? 'formula-field-active' : ''}`}
+            onMouseEnter={() => setActiveVarKey('Raw_GB')}
+            onMouseLeave={() => setActiveVarKey(null)}
+            onFocus={() => setActiveVarKey('Raw_GB')}
+            onBlur={() => setActiveVarKey(null)}
+          >
+            <label className="field-label" htmlFor="io-gb">
+              Raw Dataset Size: {datasetGb} GB
+            </label>
+            <input
+              id="io-gb"
+              className="slider"
+              type="range"
+              min={1}
+              max={150}
+              value={datasetGb}
+              onChange={(e) => setDatasetGb(Number(e.target.value))}
+            />
+          </div>
+          <div className="field">
+            <label className="field-label" htmlFor="io-ram">
+              Workstation RAM Limit: {availableRamGb} GB
+            </label>
+            <input
+              id="io-ram"
+              className="slider"
+              type="range"
+              min={8}
+              max={64}
+              step={8}
+              value={availableRamGb}
+              onChange={(e) => setAvailableRamGb(Number(e.target.value))}
+            />
+          </div>
+          <div
+            className={`field ${activeVarKey === 'Cols_Sel' ? 'formula-field-active' : ''}`}
+            onMouseEnter={() => setActiveVarKey('Cols_Sel')}
+            onMouseLeave={() => setActiveVarKey(null)}
+            onFocus={() => setActiveVarKey('Cols_Sel')}
+            onBlur={() => setActiveVarKey(null)}
+          >
+            <label className="field-label" htmlFor="io-cols">
+              Columns Projected: {colsSelected} / 40
+            </label>
+            <input
+              id="io-cols"
+              className="slider"
+              type="range"
+              min={1}
+              max={40}
+              value={colsSelected}
+              onChange={(e) => setColsSelected(Number(e.target.value))}
+            />
+          </div>
+          <div
+            className={`field ${activeVarKey === 'Row_Selectivity' ? 'formula-field-active' : ''}`}
+            onMouseEnter={() => setActiveVarKey('Row_Selectivity')}
+            onMouseLeave={() => setActiveVarKey(null)}
+            onFocus={() => setActiveVarKey('Row_Selectivity')}
+            onBlur={() => setActiveVarKey(null)}
+          >
+            <label className="field-label" htmlFor="io-rows">
+              Row Predicate Selectivity: {rowSelectivityPct}%
+            </label>
+            <input
+              id="io-rows"
+              className="slider"
+              type="range"
+              min={1}
+              max={100}
+              value={rowSelectivityPct}
+              onChange={(e) => setRowSelectivityPct(Number(e.target.value))}
+            />
           </div>
         </div>
-        <div className="field">
-          <span className="field-label">Execution Mode (Polars / DuckDB)</span>
-          <div className="row-wrap" role="group" aria-label="Execution Mode">
-            <button
-              type="button"
-              aria-pressed={executionMode === 'streaming'}
-              className={`pill ${executionMode === 'streaming' ? 'active' : ''}`}
-              onClick={() => setExecutionMode('streaming')}
-            >
-              Streaming (engine=&quot;streaming&quot;)
-            </button>
-            <button
-              type="button"
-              aria-pressed={executionMode === 'eager'}
-              className={`pill ${executionMode === 'eager' ? 'active' : ''}`}
-              onClick={() => setExecutionMode('eager')}
-            >
-              Eager (.collect() OOM risk)
-            </button>
-          </div>
-        </div>
-        <div className="field">
-          <label className="field-label" htmlFor="io-gb">
-            Raw Dataset Size: {datasetGb} GB
-          </label>
-          <input
-            id="io-gb"
-            className="slider"
-            type="range"
-            min={1}
-            max={150}
-            value={datasetGb}
-            onChange={(e) => setDatasetGb(Number(e.target.value))}
-          />
-        </div>
-        <div className="field">
-          <label className="field-label" htmlFor="io-ram">
-            Workstation RAM Limit: {availableRamGb} GB
-          </label>
-          <input
-            id="io-ram"
-            className="slider"
-            type="range"
-            min={8}
-            max={64}
-            step={8}
-            value={availableRamGb}
-            onChange={(e) => setAvailableRamGb(Number(e.target.value))}
-          />
-        </div>
-        <div className="field">
-          <label className="field-label" htmlFor="io-cols">
-            Columns Projected: {colsSelected} / 40
-          </label>
-          <input
-            id="io-cols"
-            className="slider"
-            type="range"
-            min={1}
-            max={40}
-            value={colsSelected}
-            onChange={(e) => setColsSelected(Number(e.target.value))}
-          />
-        </div>
-        <div className="field">
-          <label className="field-label" htmlFor="io-rows">
-            Row Predicate Selectivity: {rowSelectivityPct}%
-          </label>
-          <input
-            id="io-rows"
-            className="slider"
-            type="range"
-            min={1}
-            max={100}
-            value={rowSelectivityPct}
-            onChange={(e) => setRowSelectivityPct(Number(e.target.value))}
-          />
-        </div>
-      </div>
 
       <div className="formula-svg-box">
         <svg
@@ -2273,6 +2613,7 @@ function StorageIoScanVisualizer() {
           )}
         </div>
       </div>
+      </div>
     </div>
   );
 }
@@ -2285,6 +2626,7 @@ function K8sPodSizingVisualizer() {
   const [peakAppMemoryMiB, setPeakAppMemoryMiB] = useState(768);
   const [currentCpuUtilizationPct, setCurrentCpuUtilizationPct] = useState(140);
   const [gkeTier, setGkeTier] = useState<'autopilot' | 'standard'>('autopilot');
+  const [activeVarKey, setActiveVarKey] = useState<string | null>(null);
 
   const effectiveCpuLimit =
     cpuLimitMillicores > 0 ? Math.max(cpuRequestMillicores, cpuLimitMillicores) : 0;
@@ -2343,8 +2685,28 @@ function K8sPodSizingVisualizer() {
   const rssW = Math.round((peakAppMemoryMiB / scaleMax) * boxW);
 
   return (
-    <div className="formula-layout">
-      <div className="formula-controls">
+    <div className="formula-visualizer-stack">
+      <LiveEquationRibbon
+        spec={FORMULA_EQUATION_SPECS['k8s-pod-sizing']}
+        bindings={{
+          CPU_Pct: { value: currentCpuUtilizationPct },
+          Mem_Limit: {
+            value: res.effectiveMemoryLimitMiB,
+            display: res.effectiveMemoryLimitMiB > 0 ? String(res.effectiveMemoryLimitMiB) : 'Unset',
+          },
+          Peak_RAM: { value: peakAppMemoryMiB },
+        }}
+        resultLabel={`${hpaBlocked ? 'HPA Blocked' : `${res.desiredReplicas} pods`} | ${
+          res.effectiveMemoryLimitMiB > 0
+            ? `Headroom ${res.memoryHeadroomMiB >= 0 ? '+' : ''}${res.memoryHeadroomMiB} MiB`
+            : 'Limit Unset'
+        }`}
+        activeVarKey={activeVarKey}
+        onHoverVar={setActiveVarKey}
+        onSelectVar={setActiveVarKey}
+      />
+      <div className="formula-layout">
+        <div className="formula-controls">
         <div className="field">
           <span className="field-label">GKE Cluster Mode</span>
           <div className="mode-switch" role="group" aria-label="GKE Cluster Tier">
@@ -2426,7 +2788,13 @@ function K8sPodSizingVisualizer() {
               }}
             />
           </div>
-          <div className="field">
+          <div
+            className={`field ${activeVarKey === 'Mem_Limit' ? 'formula-field-active' : ''}`}
+            onMouseEnter={() => setActiveVarKey('Mem_Limit')}
+            onMouseLeave={() => setActiveVarKey(null)}
+            onFocus={() => setActiveVarKey('Mem_Limit')}
+            onBlur={() => setActiveVarKey(null)}
+          >
             <label className="field-label" htmlFor="k8s-lim">
               Memory Limit: {effectiveMemLimit === 0 ? 'Unset (0)' : `${effectiveMemLimit} MiB`}
             </label>
@@ -2446,7 +2814,13 @@ function K8sPodSizingVisualizer() {
           </div>
         </div>
 
-        <div className="field">
+        <div
+          className={`field ${activeVarKey === 'Peak_RAM' ? 'formula-field-active' : ''}`}
+          onMouseEnter={() => setActiveVarKey('Peak_RAM')}
+          onMouseLeave={() => setActiveVarKey(null)}
+          onFocus={() => setActiveVarKey('Peak_RAM')}
+          onBlur={() => setActiveVarKey(null)}
+        >
           <label className="field-label" htmlFor="k8s-rss">
             Actual Peak RSS: {peakAppMemoryMiB} MiB
           </label>
@@ -2461,7 +2835,13 @@ function K8sPodSizingVisualizer() {
             onChange={(e) => setPeakAppMemoryMiB(Number(e.target.value))}
           />
         </div>
-        <div className="field">
+        <div
+          className={`field ${activeVarKey === 'CPU_Pct' ? 'formula-field-active' : ''}`}
+          onMouseEnter={() => setActiveVarKey('CPU_Pct')}
+          onMouseLeave={() => setActiveVarKey(null)}
+          onFocus={() => setActiveVarKey('CPU_Pct')}
+          onBlur={() => setActiveVarKey(null)}
+        >
           <label className="field-label" htmlFor="k8s-cpu-util">
             Current CPU Utilization (Target 70%): {currentCpuUtilizationPct}%
           </label>
@@ -2633,6 +3013,7 @@ function K8sPodSizingVisualizer() {
           </div>
         )}
       </div>
+      </div>
     </div>
   );
 }
@@ -2645,6 +3026,7 @@ function ShardingReplicationVisualizer() {
   const [writeQuorumW, setWriteQuorumW] = useState(2);
   const [readQuorumR, setReadQuorumR] = useState(2);
   const [walIntervalMin, setWalIntervalMin] = useState(1);
+  const [activeVarKey, setActiveVarKey] = useState<string | null>(null);
 
   const clampedW = Math.min(writeQuorumW, replicationFactorN);
   const clampedR = Math.min(readQuorumR, replicationFactorN);
@@ -2666,105 +3048,143 @@ function ShardingReplicationVisualizer() {
   const visibleShards = Math.min(shardCount, 8);
 
   return (
-    <div className="formula-layout">
-      <div className="formula-controls">
-        <div className="field">
-          <label className="field-label" htmlFor="sr-tb">
-            Total Dataset Size: {totalDatasetTb} TiB
-          </label>
-          <input
-            id="sr-tb"
-            className="slider"
-            type="range"
-            min={1}
-            max={40}
-            step={1}
-            value={totalDatasetTb}
-            onChange={(e) => setTotalDatasetTb(Number(e.target.value))}
-          />
-        </div>
-        <div className="field">
-          <label className="field-label" htmlFor="sr-shards">
-            Horizontal Shards (S): {shardCount} shards ({metrics.perShardStorageGb} GiB/shard)
-          </label>
-          <input
-            id="sr-shards"
-            className="slider"
-            type="range"
-            min={2}
-            max={16}
-            step={1}
-            value={shardCount}
-            onChange={(e) => setShardCount(Number(e.target.value))}
-          />
-        </div>
-        <div className="field">
-          <label className="field-label" htmlFor="sr-replicas">
-            Read Replicas: {readReplicas} ({metrics.readQpsPerReplica} read QPS/replica @ 12k total)
-          </label>
-          <input
-            id="sr-replicas"
-            className="slider"
-            type="range"
-            min={1}
-            max={8}
-            step={1}
-            value={readReplicas}
-            onChange={(e) => setReadReplicas(Number(e.target.value))}
-          />
-        </div>
-        <div className="field">
-          <label className="field-label" htmlFor="sr-rf">
-            Replication Factor (N): {replicationFactorN}
-          </label>
-          <input
-            id="sr-rf"
-            aria-label="Replication Factor N"
-            className="slider"
-            type="range"
-            min={1}
-            max={5}
-            value={replicationFactorN}
-            onChange={(e) => {
-              const nextN = Number(e.target.value);
-              setReplicationFactorN(nextN);
-              setWriteQuorumW((prev) => Math.min(prev, nextN));
-              setReadQuorumR((prev) => Math.min(prev, nextN));
-            }}
-          />
-        </div>
-        <div className="grid-2">
+    <div className="formula-visualizer-stack">
+      <LiveEquationRibbon
+        spec={FORMULA_EQUATION_SPECS['sharding-replication-sizing']}
+        bindings={{
+          S: { value: shardCount },
+          W: { value: clampedW },
+          R: { value: clampedR },
+          N: { value: replicationFactorN },
+        }}
+        resultLabel={`Move ${metrics.consistentHashMovedPct}% | W+R=${clampedW + clampedR} ${metrics.stronglyConsistentQuorum ? '>' : '<='} N=${replicationFactorN}`}
+        activeVarKey={activeVarKey}
+        onHoverVar={setActiveVarKey}
+        onSelectVar={setActiveVarKey}
+      />
+      <div className="formula-layout">
+        <div className="formula-controls">
           <div className="field">
-            <label className="field-label" htmlFor="sr-wq">
-              Write Quorum (W): {clampedW}
+            <label className="field-label" htmlFor="sr-tb">
+              Total Dataset Size: {totalDatasetTb} TiB
             </label>
             <input
-              id="sr-wq"
-              aria-label="Write Quorum W"
+              id="sr-tb"
               className="slider"
               type="range"
               min={1}
-              max={replicationFactorN}
-              value={clampedW}
-              onChange={(e) => setWriteQuorumW(Number(e.target.value))}
+              max={40}
+              step={1}
+              value={totalDatasetTb}
+              onChange={(e) => setTotalDatasetTb(Number(e.target.value))}
+            />
+          </div>
+          <div
+            className={`field ${activeVarKey === 'S' ? 'formula-field-active' : ''}`}
+            onMouseEnter={() => setActiveVarKey('S')}
+            onMouseLeave={() => setActiveVarKey(null)}
+            onFocus={() => setActiveVarKey('S')}
+            onBlur={() => setActiveVarKey(null)}
+          >
+            <label className="field-label" htmlFor="sr-shards">
+              Horizontal Shards (S): {shardCount} shards ({metrics.perShardStorageGb} GiB/shard)
+            </label>
+            <input
+              id="sr-shards"
+              className="slider"
+              type="range"
+              min={2}
+              max={16}
+              step={1}
+              value={shardCount}
+              onChange={(e) => setShardCount(Number(e.target.value))}
             />
           </div>
           <div className="field">
-            <label className="field-label" htmlFor="sr-rq">
-              Read Quorum (R): {clampedR}
+            <label className="field-label" htmlFor="sr-replicas">
+              Read Replicas: {readReplicas} ({metrics.readQpsPerReplica} read QPS/replica @ 12k total)
             </label>
             <input
-              id="sr-rq"
-              aria-label="Read Quorum R"
+              id="sr-replicas"
               className="slider"
               type="range"
               min={1}
-              max={replicationFactorN}
-              value={clampedR}
-              onChange={(e) => setReadQuorumR(Number(e.target.value))}
+              max={8}
+              step={1}
+              value={readReplicas}
+              onChange={(e) => setReadReplicas(Number(e.target.value))}
             />
           </div>
-        </div>
+          <div
+            className={`field ${activeVarKey === 'N' ? 'formula-field-active' : ''}`}
+            onMouseEnter={() => setActiveVarKey('N')}
+            onMouseLeave={() => setActiveVarKey(null)}
+            onFocus={() => setActiveVarKey('N')}
+            onBlur={() => setActiveVarKey(null)}
+          >
+            <label className="field-label" htmlFor="sr-rf">
+              Replication Factor (N): {replicationFactorN}
+            </label>
+            <input
+              id="sr-rf"
+              aria-label="Replication Factor N"
+              className="slider"
+              type="range"
+              min={1}
+              max={5}
+              value={replicationFactorN}
+              onChange={(e) => {
+                const nextN = Number(e.target.value);
+                setReplicationFactorN(nextN);
+                setWriteQuorumW((prev) => Math.min(prev, nextN));
+                setReadQuorumR((prev) => Math.min(prev, nextN));
+              }}
+            />
+          </div>
+          <div className="grid-2">
+            <div
+              className={`field ${activeVarKey === 'W' ? 'formula-field-active' : ''}`}
+              onMouseEnter={() => setActiveVarKey('W')}
+              onMouseLeave={() => setActiveVarKey(null)}
+              onFocus={() => setActiveVarKey('W')}
+              onBlur={() => setActiveVarKey(null)}
+            >
+              <label className="field-label" htmlFor="sr-wq">
+                Write Quorum (W): {clampedW}
+              </label>
+              <input
+                id="sr-wq"
+                aria-label="Write Quorum W"
+                className="slider"
+                type="range"
+                min={1}
+                max={replicationFactorN}
+                value={clampedW}
+                onChange={(e) => setWriteQuorumW(Number(e.target.value))}
+              />
+            </div>
+            <div
+              className={`field ${activeVarKey === 'R' ? 'formula-field-active' : ''}`}
+              onMouseEnter={() => setActiveVarKey('R')}
+              onMouseLeave={() => setActiveVarKey(null)}
+              onFocus={() => setActiveVarKey('R')}
+              onBlur={() => setActiveVarKey(null)}
+            >
+              <label className="field-label" htmlFor="sr-rq">
+                Read Quorum (R): {clampedR}
+              </label>
+              <input
+                id="sr-rq"
+                aria-label="Read Quorum R"
+                className="slider"
+                type="range"
+                min={1}
+                max={replicationFactorN}
+                value={clampedR}
+                onChange={(e) => setReadQuorumR(Number(e.target.value))}
+              />
+            </div>
+          </div>
         <div className="field">
           <label className="field-label" htmlFor="sr-wal">
             WAL / Backup Clone Interval (RPO): {walIntervalMin} min
@@ -2849,6 +3269,7 @@ function ShardingReplicationVisualizer() {
           <span className="badge badge-accent">RPO: {metrics.rpoMinutes} min</span>
           <span className="badge">RTO: ~{metrics.rtoMinutesEstimate} min</span>
         </div>
+      </div>
       </div>
     </div>
   );
@@ -2938,6 +3359,10 @@ export function VisualSpecRenderer({
         onBudgetModeChange={onBudgetModeChange}
       />
     );
+  }
+
+  if (spec.kind === 'structural-diagram') {
+    return <StructuralDiagramRenderer spec={spec} />;
   }
 
   const targetTab = EMBEDDED_SIM_TARGET_TAB[spec.simId];

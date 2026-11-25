@@ -25,6 +25,14 @@ export const ACT_2: ActDefinition = {
         'Network partitions vs healthy-state latency, quorum split-brain prevention, monotonic vs Lamport clocks, and idempotent sinks',
       estimatedMinutes: 30,
       professions: ['de', 'systems', 'gcp'],
+      intuition: {
+        analogy:
+          'Running a bank ledger across 5 branch vaults when phone lines cut: either refuse withdrawals on the 2 cut-off branches until a 3-branch majority signs off, or risk two branches paying out the same dollar.',
+        plainEnglish:
+          'Networks drop packets and server wall clocks drift or jump backward, so distributed systems cannot rely on single-node assumptions. Use strict majority quorums (W + R > N or Raft floor(N/2)+1) to prevent split-brain, monotonic or logical clocks instead of NTP timestamps for ordering, and at-least-once transport plus idempotent version-guarded sinks for safe retries.',
+        keyTermIds: ['quorum', 'exactly-once', 'idempotency', 'outbox-pattern', 'p99-latency'],
+      },
+      step1AnchorVisualId: 'struct-2-1-quorum-ring',
       painFirst: {
         headline: 'Silent Split-Brain Double Billing After a 12-Second Cross-AZ Network Blip',
         scenario:
@@ -88,6 +96,104 @@ export const ACT_2: ActDefinition = {
         },
       ],
       visuals: [
+        {
+          kind: 'structural-diagram',
+          variant: 'ring-quorum',
+          id: 'struct-2-1-quorum-ring',
+          title: 'Dynamo & Raft Quorum Overlap (W + R > N)',
+          subtitle:
+            'Compare guaranteed write/read quorum intersection against stale-read windows across N=3 replicas',
+          presets: [
+            {
+              id: 'quorum-strong-overlap',
+              label: 'Strong Overlap (N=3, W=2, R=2)',
+              mode: 'quorum',
+              status: 'nominal',
+              statusLabel: 'W + R > N',
+              ringSummary: 'Write {A,B} meets Read {B,C} on B',
+              replicationFactorN: 3,
+              writeQuorumW: 2,
+              readQuorumR: 2,
+              highlightedArcStartDeg: 0,
+              highlightedArcEndDeg: 120,
+              caption:
+                'With N=3, W=2, R=2 (W + R = 4 > 3), every read quorum intersects at least one up-to-date replica (Node B) and resolves the newest version by term or version vector -- matching Raft majority floor(N/2)+1.',
+              nodes: [
+                {
+                  id: 'n-a',
+                  label: 'Node A (W)',
+                  angleDeg: 0,
+                  role: 'primary',
+                  accent: 'blue',
+                  detail:
+                    'Received write v5 and acked W=2 before client commit; not queried by this read.',
+                },
+                {
+                  id: 'n-b',
+                  label: 'Node B (W+R)',
+                  angleDeg: 120,
+                  role: 'quorum',
+                  accent: 'green',
+                  detail:
+                    'Overlap node: holds write v5 and answers the read quorum, guaranteeing fresh state.',
+                },
+                {
+                  id: 'n-c',
+                  label: 'Node C (R)',
+                  angleDeg: 240,
+                  role: 'replica',
+                  accent: 'yellow',
+                  detail:
+                    'Still holds stale v4 during async lag, but Node B v5 wins read reconciliation.',
+                },
+              ],
+            },
+            {
+              id: 'quorum-stale-window',
+              label: 'Stale Read Window (N=3, W=1, R=2)',
+              mode: 'quorum',
+              status: 'critical',
+              statusLabel: 'W + R <= N',
+              ringSummary: 'Write {A} misses Read {B,C}',
+              replicationFactorN: 3,
+              writeQuorumW: 1,
+              readQuorumR: 2,
+              highlightedArcStartDeg: 120,
+              highlightedArcEndDeg: 240,
+              caption:
+                'With N=3, W=1, R=2 (W + R = 3 <= 3), a fast single-node write ack on Node A can be completely missed by a 2-node read across {Node B, Node C}, serving stale balance v4 during replication lag or partition.',
+              nodes: [
+                {
+                  id: 'n-a',
+                  label: 'Node A (W)',
+                  angleDeg: 0,
+                  role: 'primary',
+                  accent: 'orange',
+                  detail:
+                    'Acked write v5 alone (W=1); async replication to Nodes B and C has not landed yet.',
+                },
+                {
+                  id: 'n-b',
+                  label: 'Node B (R)',
+                  angleDeg: 120,
+                  role: 'replica',
+                  accent: 'red',
+                  detail:
+                    'Serves stale v4 to the reader because W=1 did not wait for Node B durability.',
+                },
+                {
+                  id: 'n-c',
+                  label: 'Node C (R)',
+                  angleDeg: 240,
+                  role: 'replica',
+                  accent: 'red',
+                  detail:
+                    'Also serves stale v4; R=2 quorum returns v4 with zero visibility into Node A v5.',
+                },
+              ],
+            },
+          ],
+        },
         {
           kind: 'animated-flow',
           id: 'vis-2-1-raft-partition',
@@ -457,6 +563,13 @@ Side B: [Node1(Term4, Isolated), Node2]       -> local state x=500`,
         'Partition ordering keys, rebalance storms, poison-pill DLQs, Docker INTERNAL/EXTERNAL listeners & Pub/Sub ack deadlines',
       estimatedMinutes: 35,
       professions: ['de', 'gcp', 'systems'],
+      intuition: {
+        analogy:
+          'A multi-lane parcel warehouse where every box for the same customer must stay on one conveyor lane, and a shattered package gets lifted onto an inspection cart instead of halting the entire belt.',
+        plainEnglish:
+          'Kafka and Redpanda guarantee ordering only within a single topic partition, so stateful entity updates must carry a deterministic partition key. Separate retryable infrastructure blips from non-retryable poison-pill payloads by routing corrupt records to a DLQ, configure INTERNAL vs EXTERNAL advertised listeners across Docker boundaries, and keep Pub/Sub workers inside ack deadlines.',
+        keyTermIds: ['redpanda', 'dlq', 'consumer-lag', 'docker-dns', 'schema-registry', 'cdc'],
+      },
       painFirst: {
         headline: 'One Corrupt JSON Payload Freezes 400k Healthy Orders Behind an Endless Consumer Rewind',
         scenario:
@@ -891,6 +1004,14 @@ if pending >= 100:
         'Event time vs processing time, watermark heuristics, allowed lateness, late panes vs Flink side outputs, RocksDB checkpoints & Dataflow Engine',
       estimatedMinutes: 30,
       professions: ['de', 'gcp'],
+      intuition: {
+        analogy:
+          'Timing a marathon by when each runner crosses the finish mat (event time) instead of when results email arrives (processing time), waiting a short grace window before handing out medals, and logging stragglers on a separate late sheet.',
+        plainEnglish:
+          'Mobile queues and network skew deliver events out of order, so stream aggregates must group by embedded event timestamps driven by a monotonic watermark clock rather than worker wall time. Bound state memory with allowed lateness and State TTL, emit late correction panes or Flink side outputs for expired arrivals, and back large keyed state with incremental RocksDB checkpoints or Dataflow Streaming Engine.',
+        keyTermIds: ['watermark', 'lsm-tree', 'exactly-once', 'idempotency', 'consumer-lag'],
+      },
+      step1AnchorVisualId: 'struct-2-3-watermark-lanes',
       painFirst: {
         headline: 'Mobile App Offline Events Corrupt Yesterday Hourly Revenue & OOM RocksDB',
         scenario:
@@ -941,6 +1062,239 @@ if pending >= 100:
         },
       ],
       visuals: [
+        {
+          kind: 'structural-diagram',
+          variant: 'timeline-lanes',
+          id: 'struct-2-3-watermark-lanes',
+          title: 'Flink Event-Time Watermark & Late Data Side Output',
+          subtitle:
+            'Track out-of-order arrivals against W = max_ts - delta, window firing, allowed lateness, and side-output rescue',
+          presets: [
+            {
+              id: 'watermark-bounded-ooo',
+              label: 'Bounded Out-of-Orderness Watermark',
+              xAxisLabel: 'Arrival Timeline -> (Window [10:00, 10:05), delta = 30s)',
+              status: 'nominal',
+              statusLabel: 'On-Time Fire',
+              caption:
+                'Even though mobile event e3 (10:02) arrives after e2 (10:04), Watermark W = max_ts - 30s holds at 10:03:30 until e4 (10:05:30) advances W to 10:05:00 and triggers an accurate ON_TIME window fire.',
+              lanes: [
+                { id: 'lane-in', label: 'Stream Arrivals' },
+                { id: 'lane-wm', label: 'Watermark W(t)' },
+                { id: 'lane-win', label: 'Window [00-05)' },
+                { id: 'lane-out', label: 'Main Sink' },
+              ],
+              events: [
+                {
+                  id: 'ev-1',
+                  laneIndex: 0,
+                  label: 'e1: 10:01',
+                  startPct: 4,
+                  endPct: 22,
+                  accent: 'blue',
+                  detail:
+                    'In-order payment event with event_ts=10:01 enters [10:00, 10:05) RocksDB window state.',
+                },
+                {
+                  id: 'ev-2',
+                  laneIndex: 0,
+                  label: 'e2: 10:04',
+                  startPct: 26,
+                  endPct: 44,
+                  accent: 'blue',
+                  detail:
+                    'Advances max_seen_event_ts to 10:04; watermark trails by 30s at 10:03:30.',
+                },
+                {
+                  id: 'ev-3',
+                  laneIndex: 0,
+                  label: 'e3: 10:02',
+                  startPct: 48,
+                  endPct: 66,
+                  accent: 'green',
+                  detail:
+                    'Out-of-order phone event (event_ts=10:02) still beats W=10:03:30 and joins the open window cleanly.',
+                },
+                {
+                  id: 'ev-4',
+                  laneIndex: 0,
+                  label: 'e4: 10:05:30',
+                  startPct: 70,
+                  endPct: 94,
+                  accent: 'purple',
+                  detail:
+                    'Event in the next window pushes W = 10:05:30 - 30s = 10:05:00, crossing window_end.',
+                },
+                {
+                  id: 'wm-1',
+                  laneIndex: 1,
+                  label: 'W = 10:03:30',
+                  startPct: 26,
+                  endPct: 68,
+                  accent: 'orange',
+                  detail:
+                    'Bounded out-of-orderness holds W below 10:05:00 while waiting for straggling network packets.',
+                },
+                {
+                  id: 'wm-2',
+                  laneIndex: 1,
+                  label: 'W = 10:05:00',
+                  startPct: 70,
+                  endPct: 96,
+                  accent: 'orange',
+                  detail:
+                    'Monotonic watermark reaches window_end (10:05:00) and fires the ON_TIME trigger.',
+                },
+                {
+                  id: 'win-open',
+                  laneIndex: 2,
+                  label: 'Accumulate e1+e2+e3',
+                  startPct: 4,
+                  endPct: 70,
+                  accent: 'blue',
+                  detail:
+                    'Window [10:00, 10:05) accumulates all three events in keyed RocksDB state before firing.',
+                },
+                {
+                  id: 'sink-fire',
+                  laneIndex: 3,
+                  label: 'Emit ON_TIME',
+                  startPct: 72,
+                  endPct: 96,
+                  accent: 'green',
+                  detail:
+                    'Complete 5-minute revenue aggregate emits once W crosses 10:05:00 with zero lost out-of-order rows.',
+                },
+              ],
+              markers: [
+                {
+                  id: 'm-fire',
+                  label: 'W >= 10:05 (Fire)',
+                  atPct: 71,
+                  accent: 'orange',
+                },
+              ],
+            },
+            {
+              id: 'watermark-late-side-output',
+              label: 'Late Event Dropped vs Side Output Rescue',
+              xAxisLabel: 'Arrival Timeline -> (Window [10:00, 10:05), allowed_lateness = 10m)',
+              status: 'watch',
+              statusLabel: 'Side Output',
+              caption:
+                'Events arriving after W=10:05 but inside allowed_lateness (e5) emit a LATE correction pane; ultra-late subway events after 10:15 (e6) miss purged window state and are silently dropped unless rescued via Flink .sideOutputLateData(lateTag).',
+              lanes: [
+                { id: 'lane-in', label: 'Late Arrivals' },
+                { id: 'lane-win', label: 'Window State' },
+                { id: 'lane-main', label: 'Main / Late Pane' },
+                { id: 'lane-side', label: 'Side Output Tag' },
+              ],
+              events: [
+                {
+                  id: 'ev-on',
+                  laneIndex: 0,
+                  label: 'e1..e3 (on time)',
+                  startPct: 2,
+                  endPct: 28,
+                  accent: 'blue',
+                  detail: 'Normal events arrive before W reaches 10:05:00.',
+                },
+                {
+                  id: 'ev-late1',
+                  laneIndex: 0,
+                  label: 'e5: 10:03 (+4m)',
+                  startPct: 36,
+                  endPct: 62,
+                  accent: 'yellow',
+                  detail:
+                    'Arrives 4m after window_end but inside 10m allowed_lateness; state is still retained in RocksDB.',
+                },
+                {
+                  id: 'ev-late2',
+                  laneIndex: 0,
+                  label: 'e6: 10:01 (+15m)',
+                  startPct: 72,
+                  endPct: 98,
+                  accent: 'red',
+                  detail:
+                    'Subway reconnect event arrives after window_end + allowed_lateness (10:15); main window state is purged.',
+                },
+                {
+                  id: 'st-open',
+                  laneIndex: 1,
+                  label: 'Open',
+                  startPct: 2,
+                  endPct: 30,
+                  accent: 'blue',
+                  detail: 'Active window accumulating on-time records before W = 10:05.',
+                },
+                {
+                  id: 'st-grace',
+                  laneIndex: 1,
+                  label: 'Allowed Lateness',
+                  startPct: 32,
+                  endPct: 66,
+                  accent: 'yellow',
+                  detail:
+                    'Retained window state accepts e5 until W crosses 10:15:00, then purges to protect RocksDB RAM.',
+                },
+                {
+                  id: 'st-purged',
+                  laneIndex: 1,
+                  label: 'State Purged',
+                  startPct: 68,
+                  endPct: 98,
+                  accent: 'red',
+                  detail:
+                    'Window state evicted at 10:15; default pipeline without a side output silently drops e6.',
+                },
+                {
+                  id: 'out-on',
+                  laneIndex: 2,
+                  label: 'ON_TIME',
+                  startPct: 28,
+                  endPct: 46,
+                  accent: 'green',
+                  detail: 'Initial aggregate emitted when W crosses 10:05:00.',
+                },
+                {
+                  id: 'out-late',
+                  laneIndex: 2,
+                  label: 'LATE Pane',
+                  startPct: 50,
+                  endPct: 68,
+                  accent: 'yellow',
+                  detail:
+                    'Incremental correction emitted for e5; downstream sink upserts by window key.',
+                },
+                {
+                  id: 'side-rescue',
+                  laneIndex: 3,
+                  label: 'Side Output GCS',
+                  startPct: 72,
+                  endPct: 98,
+                  accent: 'orange',
+                  detail:
+                    'Flink .sideOutputLateData(lateTag) diverts expired e6 to GCS/BigQuery backfill instead of silent drop.',
+                },
+              ],
+              markers: [
+                {
+                  id: 'm-end',
+                  label: 'W=10:05 Fire',
+                  atPct: 31,
+                  accent: 'orange',
+                },
+                {
+                  id: 'm-purge',
+                  label: 'W=10:15 Purge',
+                  atPct: 67,
+                  accent: 'red',
+                },
+              ],
+            },
+          ],
+        },
         {
           kind: 'animated-flow',
           id: 'vis-2-3-flink-watermarks',
@@ -1302,6 +1656,13 @@ events = (
         'Sealed Algebraic Data Types, pure transforms vs SparkSession side effects, closure serialization traps & JVM G1GC sizing',
       estimatedMinutes: 30,
       professions: ['de', 'systems'],
+      intuition: {
+        analogy:
+          'Shipping only sealed, clearly labeled lunchboxes to remote workers instead of trying to stuff the entire kitchen (plus the sink and database connection) into the delivery truck.',
+        plainEnglish:
+          'Closed Algebraic Data Types (sealed traits or Scala 3 enums) with Option and Either force the compiler to verify every domain error branch instead of failing on nulls at 3 AM. Keep distributed transforms pure inside stateless objects so Spark lambdas never capture non-serializable outer class references, and let Tungsten off-heap binary memory spare G1GC from scanning millions of boxed heap objects.',
+        keyTermIds: ['adt', 'g1gc', 'catalyst', 'oom-killer', 'hexagonal-architecture'],
+      },
       painFirst: {
         headline: 'Spark Driver Throws NotSerializableException Before Stage 1 & Executors Freeze in Full GC',
         scenario:
@@ -1664,6 +2025,14 @@ class OrderPipeline(auditClient: JdbcAuditService, minCents: Long) {
         'Catalyst plans, DataFrame/Window API, broadcast() joins, AQE skew splitting, salted dimension explosion, explain("formatted") & executor sizing',
       estimatedMinutes: 35,
       professions: ['de', 'gcp', 'systems'],
+      intuition: {
+        analogy:
+          'Handing 199 highway toll booths ten cars each while funneling 90,000 cars into Booth 0 until the lane backs up for miles -- unless you hand every booth a pocket directory (broadcast) or split that mega-merchant across 8 salted lanes.',
+        plainEnglish:
+          'Modern Spark relies on the declarative DataFrame API so Catalyst can push filters down and generate Tungsten machine code, avoiding slow row-by-row Python UDFs. Eliminate network shuffles on small dimensions with broadcast(), let Spark 3+ AQE split hot-key stragglers dynamically or salt-and-explode both sides of skewed joins, and size executors at 4-5 cores with adequate memoryOverhead to avoid Exit 137.',
+        keyTermIds: ['aqe', 'catalyst', 'parquet', 'apache-arrow', 'g1gc', 'oom-killer'],
+      },
+      step1AnchorVisualId: 'struct-2-5-spark-skew-grid',
       painFirst: {
         headline: 'Executor 199/200 Spills 38 GB & OOMs on Skewed Join While Wrong Executor Sizing Wastes Cluster Cores',
         scenario:
@@ -1713,6 +2082,177 @@ class OrderPipeline(auditClient: JdbcAuditService, minCents: Long) {
         },
       ],
       visuals: [
+        {
+          kind: 'structural-diagram',
+          variant: 'matrix-grid',
+          id: 'struct-2-5-spark-skew-grid',
+          title: 'Spark Shuffle Partition Skew vs 8-Bucket Salted Reduce Grid',
+          subtitle:
+            'Compare an unsalted hot-key straggler hammering Task 0 (12x skew) against an 8-bucket salted + exploded balanced reduce stage',
+          presets: [
+            {
+              id: 'spark-skew-unsalted',
+              label: 'Unsalted Hot-Key Straggler (Task 0 12x Skew)',
+              rowLabels: ['Exec 0 (T0-3)', 'Exec 1 (T4-7)'],
+              colLabels: ['Lane 0', 'Lane 1', 'Lane 2', 'Lane 3'],
+              status: 'critical',
+              statusLabel: '12x Straggler',
+              caption:
+                'All 880 MB of mega-merchant M-001 hashes onto Task 0 (960 MB total = 12x the 80 MB peers), forcing disk spill and Exit 137 memoryOverhead pressure while Tasks 1-7 finish in 2s and sit idle.',
+              cells: [
+                {
+                  row: 0,
+                  col: 0,
+                  state: 'skew',
+                  accent: 'red',
+                  valueLabel: 'T0: 960MB 12x',
+                  detail:
+                    'Hot merchant_id=M-001 lands entirely on Task 0 (880 MB hot key + 80 MB normal), spilling to NVMe and risking Exit 137 OOM.',
+                },
+                {
+                  row: 0,
+                  col: 1,
+                  state: 'active',
+                  accent: 'blue',
+                  valueLabel: 'T1: 80 MB',
+                  detail: 'Healthy partition finishes in ~2s then blocks waiting on straggler Task 0.',
+                },
+                {
+                  row: 0,
+                  col: 2,
+                  state: 'active',
+                  accent: 'blue',
+                  valueLabel: 'T2: 80 MB',
+                  detail: 'Healthy partition finishes in ~2s; executor slot idles until stage barrier clears.',
+                },
+                {
+                  row: 0,
+                  col: 3,
+                  state: 'active',
+                  accent: 'blue',
+                  valueLabel: 'T3: 80 MB',
+                  detail: 'Healthy partition finishes in ~2s; total stage latency is still dictated by Task 0.',
+                },
+                {
+                  row: 1,
+                  col: 0,
+                  state: 'active',
+                  accent: 'blue',
+                  valueLabel: 'T4: 80 MB',
+                  detail: 'Balanced baseline partition with zero disk spill.',
+                },
+                {
+                  row: 1,
+                  col: 1,
+                  state: 'active',
+                  accent: 'blue',
+                  valueLabel: 'T5: 80 MB',
+                  detail: 'Balanced baseline partition with zero disk spill.',
+                },
+                {
+                  row: 1,
+                  col: 2,
+                  state: 'active',
+                  accent: 'blue',
+                  valueLabel: 'T6: 80 MB',
+                  detail: 'Balanced baseline partition with zero disk spill.',
+                },
+                {
+                  row: 1,
+                  col: 3,
+                  state: 'active',
+                  accent: 'blue',
+                  valueLabel: 'T7: 80 MB',
+                  detail: 'Balanced baseline partition with zero disk spill.',
+                },
+              ],
+            },
+            {
+              id: 'spark-skew-salted-8',
+              label: '8-Bucket Salted Balanced Reduce Grid',
+              rowLabels: ['Exec 0 (B0-3)', 'Exec 1 (B4-7)'],
+              colLabels: ['Bucket 0/4', 'Bucket 1/5', 'Bucket 2/6', 'Bucket 3/7'],
+              status: 'nominal',
+              statusLabel: 'Balanced 8x',
+              caption:
+                'Salting the hot fact key across 0..7 AND exploding the matching dimension rows 8x (or letting Spark 3+ AQE skewJoin split the partition) spreads the 960 MB straggler into eight 190 MB tasks inside the 128-200 MB sweet spot.',
+              cells: [
+                {
+                  row: 0,
+                  col: 0,
+                  state: 'active',
+                  accent: 'green',
+                  valueLabel: 'B0: 190 MB',
+                  detail:
+                    'Salted fact key (M-001, 0) joins exploded dimension copy 0; 190 MB stays in RAM with zero spill.',
+                },
+                {
+                  row: 0,
+                  col: 1,
+                  state: 'active',
+                  accent: 'green',
+                  valueLabel: 'B1: 190 MB',
+                  detail:
+                    'Salted fact key (M-001, 1) joins exploded dimension copy 1; finishes concurrently in ~4s.',
+                },
+                {
+                  row: 0,
+                  col: 2,
+                  state: 'active',
+                  accent: 'green',
+                  valueLabel: 'B2: 190 MB',
+                  detail:
+                    'Salted fact key (M-001, 2) joins exploded dimension copy 2; balanced memory footprint.',
+                },
+                {
+                  row: 0,
+                  col: 3,
+                  state: 'active',
+                  accent: 'green',
+                  valueLabel: 'B3: 190 MB',
+                  detail:
+                    'Salted fact key (M-001, 3) joins exploded dimension copy 3; zero straggler tail.',
+                },
+                {
+                  row: 1,
+                  col: 0,
+                  state: 'active',
+                  accent: 'green',
+                  valueLabel: 'B4: 190 MB',
+                  detail:
+                    'Salted fact key (M-001, 4) joins exploded dimension copy 4; balanced across Executor 1.',
+                },
+                {
+                  row: 1,
+                  col: 1,
+                  state: 'active',
+                  accent: 'green',
+                  valueLabel: 'B5: 190 MB',
+                  detail:
+                    'Salted fact key (M-001, 5) joins exploded dimension copy 5; inside 128-200 MB target.',
+                },
+                {
+                  row: 1,
+                  col: 2,
+                  state: 'active',
+                  accent: 'green',
+                  valueLabel: 'B6: 190 MB',
+                  detail:
+                    'Salted fact key (M-001, 6) joins exploded dimension copy 6; zero memoryOverhead spike.',
+                },
+                {
+                  row: 1,
+                  col: 3,
+                  state: 'active',
+                  accent: 'green',
+                  valueLabel: 'B7: 190 MB',
+                  detail:
+                    'Salted fact key (M-001, 7) joins exploded dimension copy 7; stage completes ~6x faster.',
+                },
+              ],
+            },
+          ],
+        },
         {
           kind: 'formula-explorer',
           id: 'vis-2-5-skew-formula',
@@ -2085,6 +2625,21 @@ spark.executor.memoryOverhead = 384m   # Too small for Tungsten + Python Arrow w
         'Consistent hashing with virtual nodes, hot-key shard skew, replica lag read-your-own-writes, W+R>N quorums & WAL PITR failover',
       estimatedMinutes: 35,
       professions: ['de', 'systems', 'gcp'],
+      intuition: {
+        analogy:
+          'Seating a new guest at a round dinner table so only the neighbors beside the open chair shift over (consistent hashing), instead of making every single guest in the restaurant swap seats (modulo hashing).',
+        plainEnglish:
+          'Exhaust vertical scaling, PgBouncer transaction pooling, and zero-downtime Expand-Contract DDL before sharding breaks cross-row ACID transactions. When you do shard, use consistent hashing with virtual nodes so adding a shard moves ~1/(S+1) of keys instead of S/(S+1), guard post-write flows against async read-replica lag, enforce W + R > N for leaderless quorums, and verify continuous WAL PITR drills against your RPO and RTO targets.',
+        keyTermIds: [
+          'sharding',
+          'consistent-hashing',
+          'read-replica',
+          'pitr',
+          'pgbouncer',
+          'lock-timeout',
+        ],
+      },
+      step1AnchorVisualId: 'struct-2-6-hash-ring',
       painFirst: {
         headline: 'Modulo Resharding Floods 88% of Keys Across the Network While Replica Lag Double-Charges Users',
         scenario:
@@ -2148,6 +2703,159 @@ spark.executor.memoryOverhead = 384m   # Too small for Tungsten + Python Arrow w
         },
       ],
       visuals: [
+        {
+          kind: 'structural-diagram',
+          variant: 'ring-quorum',
+          id: 'struct-2-6-hash-ring',
+          title: 'Consistent Hashing Ring Rebalance (1/(S+1)) vs Modulo (S/(S+1))',
+          subtitle:
+            'Compare localized single-arc key transfer when adding Shard 7 on a consistent hash ring vs cluster-wide modulo reshuffle',
+          presets: [
+            {
+              id: 'hash-ring-consistent',
+              label: 'Consistent Hashing Add Shard (~1/7 Moved)',
+              mode: 'hash-ring',
+              status: 'nominal',
+              statusLabel: '1/(S+1) Moved',
+              ringSummary: '6 -> 7 shards via 128 vnodes/node',
+              movedFractionLabel: '~1/7 (14.3%) keys',
+              highlightedArcStartDeg: 0,
+              highlightedArcEndDeg: 30,
+              caption:
+                'Adding S6 onto a consistent hash ring (with virtual nodes) only transfers keys in the immediate predecessor arc from S1 (and peer vnode slices) totaling ~1/(S+1) = ~14.3%, leaving ~85.7% of keys untouched.',
+              nodes: [
+                {
+                  id: 's0',
+                  label: 'S0',
+                  angleDeg: 0,
+                  role: 'primary',
+                  accent: 'blue',
+                  detail: 'Predecessor shard on the ring; keeps 100% of its existing keys.',
+                },
+                {
+                  id: 's6',
+                  label: 'S6 (NEW)',
+                  angleDeg: 30,
+                  role: 'added',
+                  accent: 'green',
+                  detail:
+                    'New shard claims only the highlighted predecessor arc from S1 (and balanced vnode slices totaling ~1/7 of keys).',
+                },
+                {
+                  id: 's1',
+                  label: 'S1',
+                  angleDeg: 60,
+                  role: 'primary',
+                  accent: 'orange',
+                  detail: 'Streams only the sliced arc (0..30 deg) to S6; retains the rest of its keyspace.',
+                },
+                {
+                  id: 's2',
+                  label: 'S2',
+                  angleDeg: 120,
+                  role: 'primary',
+                  accent: 'blue',
+                  detail: 'Untouched arc on the ring; cache hit rate stays warm during scale-out.',
+                },
+                {
+                  id: 's3',
+                  label: 'S3',
+                  angleDeg: 180,
+                  role: 'primary',
+                  accent: 'blue',
+                  detail: 'Untouched arc on the ring; zero needless key migration.',
+                },
+                {
+                  id: 's4',
+                  label: 'S4',
+                  angleDeg: 240,
+                  role: 'primary',
+                  accent: 'blue',
+                  detail: 'Untouched arc on the ring; zero needless key migration.',
+                },
+                {
+                  id: 's5',
+                  label: 'S5',
+                  angleDeg: 300,
+                  role: 'primary',
+                  accent: 'blue',
+                  detail: 'Untouched arc on the ring; zero needless key migration.',
+                },
+              ],
+            },
+            {
+              id: 'hash-ring-modulo',
+              label: 'Modulo Hashing Rebalance (~6/7 Moved)',
+              mode: 'hash-ring',
+              status: 'critical',
+              statusLabel: 'S/(S+1) Storm',
+              ringSummary: 'hash(k) % 6 -> hash(k) % 7',
+              movedFractionLabel: '~6/7 (85.7%) keys',
+              highlightedArcStartDeg: 0,
+              highlightedArcEndDeg: 309,
+              caption:
+                'Changing modulo divisor from % 6 to % 7 remaps ~S/(S+1) = 6/7 (~85.7%) of all keys across every shard simultaneously, saturating cluster network I/O and wrecking cache hit rates.',
+              nodes: [
+                {
+                  id: 'm0',
+                  label: 'S0',
+                  angleDeg: 0,
+                  role: 'primary',
+                  accent: 'yellow',
+                  detail: 'Only keys where hash(k) % 6 === hash(k) % 7 (~1/7) remain stationary.',
+                },
+                {
+                  id: 'm6',
+                  label: 'S6 (NEW)',
+                  angleDeg: 30,
+                  role: 'added',
+                  accent: 'orange',
+                  detail: 'Triggers global remapping across all 6 existing shards on divisor change.',
+                },
+                {
+                  id: 'm1',
+                  label: 'S1',
+                  angleDeg: 60,
+                  role: 'replica',
+                  accent: 'red',
+                  detail: 'Must evict and stream ~85.7% of keys to new modulo owners.',
+                },
+                {
+                  id: 'm2',
+                  label: 'S2',
+                  angleDeg: 120,
+                  role: 'replica',
+                  accent: 'red',
+                  detail: 'Cache thrashes as nearly every key hash lands on a different shard index.',
+                },
+                {
+                  id: 'm3',
+                  label: 'S3',
+                  angleDeg: 180,
+                  role: 'replica',
+                  accent: 'red',
+                  detail: 'Cross-shard network traffic spikes during simultaneous rebalance storm.',
+                },
+                {
+                  id: 'm4',
+                  label: 'S4',
+                  angleDeg: 240,
+                  role: 'replica',
+                  accent: 'red',
+                  detail: 'Write amplification and compaction pressure hit disk I/O across the shard.',
+                },
+                {
+                  id: 'm5',
+                  label: 'S5',
+                  angleDeg: 300,
+                  role: 'replica',
+                  accent: 'red',
+                  detail: 'Must migrate ~85.7% of rows simultaneously with S1-S4.',
+                },
+              ],
+            },
+          ],
+        },
         {
           kind: 'formula-explorer',
           id: 'vis-2-6-sharding-formula',
@@ -2547,6 +3255,20 @@ def get_order_status(order_id: str) -> str:
         'fetch + rebase, 3-way conflict polarity (--ours vs --theirs flip), stacked small PRs, atomic commits, git rerere & concurrency/data-loss review',
       estimatedMinutes: 35,
       professions: ['git', 'foundations', 'de'],
+      intuition: {
+        analogy:
+          'Replaying your handwritten margin notes onto the newly revised manuscript one page at a time -- while remembering the revised manuscript is now "ours" and your replayed note is "theirs", so clicking blind overwrite erases someone else\'s work.',
+        plainEnglish:
+          'Collaborative Git centers on keeping diffs small, linear, and reviewable: fetch before rebasing, use zdiff3 and git rerere to synthesize both sides of a rebase conflict without falling for the --ours/--theirs polarity flip, and stack small atomic PRs with --update-refs or --onto. Let linters police style so human code review focuses on concurrency races, idempotency holes, and silent data loss.',
+        keyTermIds: [
+          'git-rebase',
+          'merge-vs-rebase',
+          'stacked-branches',
+          'reflog',
+          'conventional-commits',
+          'git-revert',
+        ],
+      },
       painFirst: {
         headline: 'A Blind Rebase `--ours` Wipes Out Your Teammate Schema Guard While a 1,400-Line PR Hides Two Data-Loss Bugs',
         scenario:

@@ -20,6 +20,14 @@ export const ACT_0: ActDefinition = {
       subtitle: 'Signals, RSS vs virtual memory, cgroup OOM killer, TCP/DNS boundaries & certificate chains',
       estimatedMinutes: 30,
       professions: ['foundations', 'systems'],
+      intuition: {
+        analogy:
+          'Think of each Linux container as a metered workshop with a hard circuit breaker (cgroup MemoryMax), a polite closing bell (SIGTERM), and a sealed ID checkpoint (TLS Root CA).',
+        plainEnglish:
+          'Linux isolates processes by PID, caps physical RAM (anon heap + page cache + kernel slab) through cgroup limits, terminates runaways via the OOM killer (Exit 137), and verifies encrypted network hops against explicit Root CA trust stores.',
+        keyTermIds: ['cgroup', 'oom-killer', 'sigterm', 'tls', 'docker-dns'],
+      },
+      step1AnchorVisualId: 'struct-0-1-cgroup-memory',
       painFirst: {
         headline: 'WSL2 worker freezes for 4 minutes, Postgres dies instead, and npm/pip fails with UNABLE_TO_VERIFY_LEAF_SIGNATURE',
         scenario:
@@ -182,6 +190,134 @@ export const ACT_0: ActDefinition = {
               activeEdgeIndices: [3, 5],
               caption:
                 'Export the corporate Root CA PEM into SSL_CERT_FILE / NODE_EXTRA_CA_CERTS so TLS validates cryptographically end-to-end.',
+            },
+          ],
+        },
+        {
+          kind: 'structural-diagram',
+          variant: 'memory-budget',
+          id: 'struct-0-1-cgroup-memory',
+          title: 'Linux cgroup v2 Memory Budget: MemoryHigh vs MemoryMax (Exit 137)',
+          subtitle:
+            'Inspect how anon heap, reclaimable OS page cache, and kernel slab sum toward memory.current and trigger cgroup OOM kills.',
+          presets: [
+            {
+              id: 'healthy-bounded',
+              label: 'Healthy Bounded Container',
+              totalCapacity: 1536,
+              unit: 'MiB',
+              softThreshold: 1200,
+              hardThreshold: 1536,
+              softLabel: 'High 1200',
+              hardLabel: 'Max 1536',
+              status: 'nominal',
+              statusLabel: 'Under MemoryHigh',
+              caption:
+                'Total memory.current (1030 MiB) stays comfortably below MemoryHigh (1200 MiB) and MemoryMax (1536 MiB) with reclaimable OS page cache cushion.',
+              segments: [
+                {
+                  id: 'anon-heap',
+                  label: 'Anon Heap & Stack',
+                  value: 580,
+                  accent: 'blue',
+                  detail:
+                    'Private Python/Node worker RSS pages (`anon` in memory.stat). Cannot be dropped by reclaim without swap or process exit.',
+                },
+                {
+                  id: 'page-cache',
+                  label: 'OS Page Cache',
+                  value: 310,
+                  accent: 'green',
+                  detail:
+                    'Clean file-backed buffers (`file` in memory.stat). Reclaimable by the Linux kernel under pressure before OOM kills trigger.',
+                },
+                {
+                  id: 'kernel-slab',
+                  label: 'Kernel Slab & Sockets',
+                  value: 140,
+                  accent: 'purple',
+                  detail:
+                    'Kernel dentries, inodes, and TCP socket buffers (`kernel` in memory.stat) accounted against the cgroup ceiling.',
+                },
+              ],
+            },
+            {
+              id: 'leaking-oom-137',
+              label: 'Leaking Worker Hitting MemoryMax (Exit 137)',
+              totalCapacity: 1536,
+              unit: 'MiB',
+              softThreshold: 1200,
+              hardThreshold: 1536,
+              softLabel: 'High 1200',
+              hardLabel: 'Max 1536',
+              status: 'critical',
+              statusLabel: 'Exit 137 (SIGKILL)',
+              caption:
+                'Unbounded anon heap growth exhausts reclaimable page cache and breaches MemoryMax (1536 MiB), triggering an immediate cgroup-local OOM SIGKILL (128 + 9 = Exit 137).',
+              segments: [
+                {
+                  id: 'anon-heap-leak',
+                  label: 'Leaking Anon Heap',
+                  value: 1380,
+                  accent: 'red',
+                  detail:
+                    'Unbounded in-memory batch buffer pushes non-reclaimable anon RSS past MemoryHigh and MemoryMax; kernel cannot drop private heap pages.',
+                },
+                {
+                  id: 'page-cache-reclaimed',
+                  label: 'Residual Page Cache',
+                  value: 220,
+                  accent: 'yellow',
+                  detail:
+                    'Kernel aggressively reclaimed clean file cache past MemoryHigh, leaving only active/dirty pages before reclaim failed.',
+                },
+                {
+                  id: 'kernel-slab-oom',
+                  label: 'Kernel Slab & Sockets',
+                  value: 260,
+                  accent: 'orange',
+                  detail:
+                    'Active socket buffers and kernel slab overhead push cgroup memory.current to 1860 MiB (+324 MiB over MemoryMax), triggering OOM kill on highest OOMScoreAdjust victim.',
+                },
+              ],
+            },
+            {
+              id: 'memory-high-stall',
+              label: 'MemoryHigh Reclaim Stall (No Cap)',
+              totalCapacity: 1536,
+              unit: 'MiB',
+              softThreshold: 1200,
+              softLabel: 'High 1200',
+              status: 'watch',
+              statusLabel: 'PSI Reclaim Thrash',
+              caption:
+                'Crossing MemoryHigh (1200 MiB) without a tight MemoryMax forces heavy synchronous kswapd/PSI reclaim throttling, freezing WSL2/worker latency for minutes instead of failing fast.',
+              segments: [
+                {
+                  id: 'anon-heap-watch',
+                  label: 'Swelling Anon Heap',
+                  value: 1020,
+                  accent: 'orange',
+                  detail:
+                    'Rising private RSS pushes total usage above MemoryHigh while staying under host RAM, inducing continuous allocation stalls.',
+                },
+                {
+                  id: 'page-cache-watch',
+                  label: 'Thrashed Page Cache',
+                  value: 210,
+                  accent: 'yellow',
+                  detail:
+                    'Pages are repeatedly evicted and faulted back from disk under reclaim pressure, spiking memory PSI.',
+                },
+                {
+                  id: 'kernel-slab-watch',
+                  label: 'Kernel Slab & Sockets',
+                  value: 170,
+                  accent: 'purple',
+                  detail:
+                    'Set MemoryMax slightly above MemoryHigh and give workers positive OOMScoreAdjust so leaks fail fast before hurting Postgres.',
+                },
+              ],
             },
           ],
         },
@@ -421,6 +557,13 @@ kernel 146800640      # 140 MiB kernel slab/buffers`,
       subtitle: 'Reproducible uv lockfiles, mypy --strict, frozen Decimal contracts & Ports/Adapters isolation',
       estimatedMinutes: 35,
       professions: ['foundations', 'de', 'systems'],
+      intuition: {
+        analogy:
+          'Treat your domain core like a cleanroom assembly line: a strict customs desk (Pydantic v2 + Decimal) inspects every inbound crate and diverts damaged poison pills to quarantine before they touch pure business math.',
+        plainEnglish:
+          'Pin dependencies with uv lockfiles, enforce mypy --strict with exact Decimal money, validate payloads once at system edges into frozen Pydantic contracts, and isolate pure domain logic behind typing.Protocol ports so tests run in milliseconds without live databases.',
+        keyTermIds: ['pydantic', 'hexagonal-architecture', 'data-contract', 'dlq', 'idempotency'],
+      },
       painFirst: {
         headline: 'Silent $0.01 ledger drift + untyped dict soup turns a tiny schema tweak into a 3-hour prod outage',
         scenario:
@@ -807,6 +950,14 @@ DB_URL = os.environ["DB_URL"]`,
       subtitle: 'EXPLAIN (ANALYZE, BUFFERS), leftmost-prefix B-Trees, window analytics & ON CONFLICT traps',
       estimatedMinutes: 35,
       professions: ['foundations', 'de'],
+      intuition: {
+        analogy:
+          'A composite B-Tree is a phonebook sorted strictly by city then last name, while MVCC gives every reader a timestamped photograph of the ledger so concurrent writers never stall queries.',
+        plainEnglish:
+          'Read EXPLAIN (ANALYZE, BUFFERS) to spot Seq Scans and row-estimate drift, order composite B-Tree keys with equality before range/sort using sargable predicates, compute rankings with window functions, and keep transactions short so MVCC VACUUM reclaims dead tuples cleanly.',
+        keyTermIds: ['mvcc', 'sargable', 'covering-index', 'btree', 'window-function', 'vacuum'],
+      },
+      step1AnchorVisualId: 'struct-0-3-mvcc-snapshot',
       painFirst: {
         headline: 'Adding an index leaves queries scanning 18M rows, and ON CONFLICT DO NOTHING silently drops backfill fixes',
         scenario:
@@ -963,6 +1114,189 @@ DB_URL = os.environ["DB_URL"]`,
               activeEdgeIndices: [5],
               caption:
                 'Visible tuple versions feed window calculations or version-guarded ON CONFLICT DO UPDATE without blocking concurrent readers.',
+            },
+          ],
+        },
+        {
+          kind: 'structural-diagram',
+          variant: 'timeline-lanes',
+          id: 'struct-0-3-mvcc-snapshot',
+          title: 'PostgreSQL MVCC Snapshot Visibility (xmin / xmax)',
+          subtitle:
+            'Inspect how concurrent readers evaluate tuple xmin/xmax headers against their snapshot horizon without blocking writers.',
+          presets: [
+            {
+              id: 'snapshot-blocks-torn-reads',
+              label: 'Snapshot Blocks Torn Reads',
+              xAxisLabel: 'Transaction ID (XID) & Commit Timeline ->',
+              status: 'nominal',
+              statusLabel: 'Consistent Snapshot',
+              caption:
+                'Tx 101 captures snapshot horizon xid<=101 at BEGIN. Even after Tx 102 commits v2 (xmin=102) and stamps v1 xmax=102, Tx 101 keeps reading v1 cleanly without row locks.',
+              lanes: [
+                { id: 'lane-reader', label: 'Tx 101 (Reader)' },
+                { id: 'lane-writer', label: 'Tx 102 (Writer)' },
+                { id: 'lane-v1', label: 'Tuple v1 ($100)' },
+                { id: 'lane-v2', label: 'Tuple v2 ($150)' },
+              ],
+              events: [
+                {
+                  id: 'r-snap',
+                  laneIndex: 0,
+                  label: 'BEGIN (snap<=101)',
+                  startPct: 4,
+                  endPct: 30,
+                  accent: 'blue',
+                  detail:
+                    'Tx 101 opens a REPEATABLE READ snapshot recording active xids; only tuples committed with xmin<=101 are visible.',
+                },
+                {
+                  id: 'r-read',
+                  laneIndex: 0,
+                  label: 'SELECT -> sees v1 ($100)',
+                  startPct: 62,
+                  endPct: 96,
+                  accent: 'green',
+                  detail:
+                    'Tx 101 skips v2 because xmin=102 is newer than its snapshot, and still reads v1 because xmax=102 was not committed in its snapshot.',
+                },
+                {
+                  id: 'w-upd',
+                  laneIndex: 1,
+                  label: 'UPDATE + COMMIT (xid=102)',
+                  startPct: 24,
+                  endPct: 58,
+                  accent: 'orange',
+                  detail:
+                    'Tx 102 appends heap tuple v2 (xmin=102), stamps v1 xmax=102, flushes WAL, and commits without waiting on Tx 101.',
+                },
+                {
+                  id: 'v1-live',
+                  laneIndex: 2,
+                  label: 'xmin=90, xmax=0 (live)',
+                  startPct: 0,
+                  endPct: 58,
+                  accent: 'green',
+                  detail:
+                    'Original committed tuple written by xid=90; visible to every active snapshot.',
+                },
+                {
+                  id: 'v1-exp',
+                  laneIndex: 2,
+                  label: 'xmax=102 (pinned by 101)',
+                  startPct: 58,
+                  endPct: 96,
+                  accent: 'yellow',
+                  detail:
+                    'Expired for future snapshots by Tx 102, yet VACUUM cannot reclaim this tuple until Tx 101 finishes.',
+                },
+                {
+                  id: 'v2-new',
+                  laneIndex: 3,
+                  label: 'xmin=102, xmax=0 (future)',
+                  startPct: 34,
+                  endPct: 96,
+                  accent: 'purple',
+                  detail:
+                    'Committed replacement version visible to snapshots started after Tx 102 commits, invisible to Tx 101.',
+                },
+              ],
+              markers: [
+                { id: 'm-snap', label: 'Snap xid<=101', atPct: 16, accent: 'blue' },
+                { id: 'm-commit', label: 'Tx 102 COMMIT', atPct: 58, accent: 'orange' },
+                { id: 'm-end', label: 'Tx 101 END', atPct: 90, accent: 'green' },
+              ],
+            },
+            {
+              id: 'uncommitted-aborted-invisible',
+              label: 'Uncommitted / Aborted Tuple Invisible',
+              xAxisLabel: 'Transaction ID (XID) & Rollback Timeline ->',
+              status: 'watch',
+              statusLabel: 'Dead Tuple Bloat',
+              caption:
+                'Tx 103 writes tuple v2 (xmin=103) then hits ROLLBACK. Concurrent readers never observe dirty uncommitted data, and the aborted tuple becomes dead bloat awaiting VACUUM.',
+              lanes: [
+                { id: 'lane-reader', label: 'Tx 104 (Reader)' },
+                { id: 'lane-writer', label: 'Tx 103 (Writer)' },
+                { id: 'lane-v1', label: 'Tuple v1 ($100)' },
+                { id: 'lane-v2', label: 'Tuple v2 ($999)' },
+              ],
+              events: [
+                {
+                  id: 'r-dirty-check',
+                  laneIndex: 0,
+                  label: 'SELECT (ignores xid=103)',
+                  startPct: 30,
+                  endPct: 62,
+                  accent: 'green',
+                  detail:
+                    'While Tx 103 is in flight, pg_xact marks xid=103 in-progress, so Tx 104 ignores v2 and reads committed v1 ($100).',
+                },
+                {
+                  id: 'r-post-abort',
+                  laneIndex: 0,
+                  label: 'SELECT -> still v1',
+                  startPct: 68,
+                  endPct: 98,
+                  accent: 'blue',
+                  detail:
+                    'After ROLLBACK, tuple hint bits mark v2 aborted so subsequent readers skip v2 without checking pg_xact again.',
+                },
+                {
+                  id: 'w-in-flight',
+                  laneIndex: 1,
+                  label: 'BEGIN + UPDATE (uncommitted)',
+                  startPct: 6,
+                  endPct: 50,
+                  accent: 'orange',
+                  detail:
+                    'Tx 103 writes tentative heap version v2 (xmin=103) and marks v1 xmax=103 before encountering a failure.',
+                },
+                {
+                  id: 'w-abort',
+                  laneIndex: 1,
+                  label: 'ROLLBACK',
+                  startPct: 52,
+                  endPct: 74,
+                  accent: 'red',
+                  detail:
+                    'PostgreSQL records xid=103 as ABORTED in pg_xact; v1 xmax=103 is invalidated and v1 remains live.',
+                },
+                {
+                  id: 'v1-survives',
+                  laneIndex: 2,
+                  label: 'xmin=90 (xmax=103 aborted -> stays LIVE)',
+                  startPct: 0,
+                  endPct: 98,
+                  accent: 'green',
+                  detail:
+                    'Because xid=103 rolled back, Postgres ignores xmax=103 and keeps Tuple v1 visible to every transaction.',
+                },
+                {
+                  id: 'v2-inprog',
+                  laneIndex: 3,
+                  label: 'xmin=103 (invisible)',
+                  startPct: 16,
+                  endPct: 52,
+                  accent: 'yellow',
+                  detail:
+                    'Uncommitted heap tuple is strictly invisible to concurrent transactions, preventing dirty reads.',
+                },
+                {
+                  id: 'v2-dead',
+                  laneIndex: 3,
+                  label: 'DEAD tuple -> VACUUM reclaims',
+                  startPct: 54,
+                  endPct: 98,
+                  accent: 'red',
+                  detail:
+                    'Aborted tuple consumes heap bytes until autovacuum reclaims it; long idle-in-transaction sessions delay cleanup and drive bloat.',
+                },
+              ],
+              markers: [
+                { id: 'm-dirty', label: 'No Dirty Read', atPct: 38, accent: 'green' },
+                { id: 'm-abort', label: 'xid=103 ABORT', atPct: 62, accent: 'red' },
+              ],
             },
           ],
         },
@@ -1228,6 +1562,13 @@ Tuple header:      xmin = 104 (committed after snap start), xmax = 0`,
       subtitle: 'Blobs, trees, commits, symbolic HEAD vs detached HEAD, git add -p, Conventional Commits & reflog',
       estimatedMinutes: 30,
       professions: ['foundations', 'git'],
+      intuition: {
+        analogy:
+          'Git is not a linear tape of text diffs -- it is an immutable vault of sealed snapshot photographs linked by cryptographic hashes, with sticky-note branch labels and a 90-day local black-box recorder (reflog).',
+        plainEnglish:
+          'Every commit freezes a full directory Tree of content-addressed Blobs; branches and HEAD are tiny movable pointers, git add -p curates atomic Conventional Commits through the staging index, and git reflog rescues detached HEAD commits locally.',
+        keyTermIds: ['git-object-model', 'reflog', 'conventional-commits', 'git-revert', 'git-bisect'],
+      },
       painFirst: {
         headline: 'Detached HEAD "loses" 3 hours of work, and a 900-line "wip fixes" commit hides a regression',
         scenario:
@@ -1603,6 +1944,13 @@ feat(domain): enforce Decimal rounding scale`,
       subtitle: 'Squashing WIP noise cleanly, automated git bisect run, parallel worktrees & secret hygiene',
       estimatedMinutes: 35,
       professions: ['foundations', 'git'],
+      intuition: {
+        analogy:
+          'Interactive rebase polishes rough draft notes before publishing, git bisect plays a binary-search guessing game across commit history, and git worktree opens a second workbench sharing the same tool chest.',
+        plainEnglish:
+          'Squash noisy local feature commits with git rebase -i and update personal PR branches safely via --force-with-lease, isolate regressions in O(log2 N) steps with automated git bisect run, and use parallel worktrees plus pre-commit .gitignore hygiene instead of tangled stashes.',
+        keyTermIds: ['git-rebase', 'git-bisect', 'git-worktree', 'reflog', 'conventional-commits'],
+      },
       painFirst: {
         headline: 'A secret `.env` slips into commit #3, rebase --force wipes a teammate\'s fix, and manual regression hunting wastes an afternoon',
         scenario:
@@ -1973,6 +2321,14 @@ uv run pytest -q tests/test_money.py`,
       subtitle: 'pytest fixtures/Hypothesis/Testcontainers fidelity, HTTP timeouts/idempotency/JWT JWKS & strace/ss/lsof/tcpdump/Bash safety',
       estimatedMinutes: 35,
       professions: ['foundations', 'systems', 'de'],
+      intuition: {
+        analogy:
+          'An Idempotency-Key is a unique receipt number so retried payments never double-charge, while offline JWKS verification checks a tamper-proof passport stamp against a public registry over a verified TLS tunnel.',
+        plainEnglish:
+          'Combine fast Hexagonal pytest and Hypothesis property tests with real Postgres Testcontainers, enforce explicit HTTP timeouts and Idempotency-Key headers on retries, validate JWT signatures against cached JWKS keys with an explicit algorithm allowlist, and triage live sockets with ss, lsof, strace, and strict Bash guards.',
+        keyTermIds: ['jwt', 'tls', 'idempotency', 'hexagonal-architecture', 'exactly-once'],
+      },
+      step1AnchorVisualId: 'struct-0-6-tls-jwt-flow',
       painFirst: {
         headline: 'SQLite Mocks Hide Postgres Failures, Retries Double-Bill Without Idempotency-Key & Unquoted Bash Wipes Data',
         scenario:
@@ -2115,6 +2471,238 @@ uv run pytest -q tests/test_money.py`,
               activeEdgeIndices: [3, 4, 5],
               caption:
                 'When links stall, inspect live sockets/syscalls and wrap automation in `set -euo pipefail` so failures surface immediately.',
+            },
+          ],
+        },
+        {
+          kind: 'structural-diagram',
+          variant: 'timeline-lanes',
+          id: 'struct-0-6-tls-jwt-flow',
+          title: 'TLS 1.3 Handshake, Trust Store Verification & Offline JWKS Gate',
+          subtitle:
+            'Compare end-to-end verified TLS 1.3 + RS256 JWKS auth against missing proxy Root CA fail-closed aborts and unsafe strict-ssl=false downgrades.',
+          presets: [
+            {
+              id: 'verified-tls-jwks',
+              label: 'Verified TLS 1.3 + JWKS',
+              xAxisLabel: 'Request Handshake & Verification Sequence ->',
+              status: 'nominal',
+              statusLabel: 'End-to-End Verified',
+              caption:
+                'TLS verifies server identity against explicit Root CA PEMs before any Bearer JWT leaves the client; the API then verifies RS256 signatures offline via cached JWKS keys.',
+              lanes: [
+                { id: 'lane-client', label: 'HTTP Client' },
+                { id: 'lane-tls', label: 'TLS / CA Store' },
+                { id: 'lane-jwks', label: 'API JWKS Gate' },
+                { id: 'lane-api', label: 'Ledger Service' },
+              ],
+              events: [
+                {
+                  id: 'c-hello',
+                  laneIndex: 0,
+                  label: 'TCP + ClientHello',
+                  startPct: 2,
+                  endPct: 26,
+                  accent: 'blue',
+                  detail:
+                    'Client sets explicit connect/read timeouts and initiates TCP + TLS 1.3 ClientHello with SNI hostname.',
+                },
+                {
+                  id: 't-chain',
+                  laneIndex: 1,
+                  label: 'Verify X.509 Chain',
+                  startPct: 22,
+                  endPct: 48,
+                  accent: 'green',
+                  detail:
+                    'Validates server leaf cert and intermediates against OS/SSL_CERT_FILE Root CA bundle and SAN hostname.',
+                },
+                {
+                  id: 'c-req',
+                  laneIndex: 0,
+                  label: 'Bearer JWT + Key',
+                  startPct: 48,
+                  endPct: 72,
+                  accent: 'blue',
+                  detail:
+                    'Transmits Authorization: Bearer <JWT> and stable Idempotency-Key strictly inside the verified TLS session.',
+                },
+                {
+                  id: 'j-verify',
+                  laneIndex: 2,
+                  label: 'RS256 + Claims OK',
+                  startPct: 62,
+                  endPct: 86,
+                  accent: 'purple',
+                  detail:
+                    'Verifies JWT signature offline against cached JWKS public key with pinned algorithms=["RS256"], plus iss, aud, and exp.',
+                },
+                {
+                  id: 'a-commit',
+                  laneIndex: 3,
+                  label: 'Dedup Commit',
+                  startPct: 78,
+                  endPct: 96,
+                  accent: 'green',
+                  detail:
+                    'Commits mutation and Idempotency-Key atomically in Postgres so retries return the recorded outcome without double-charging.',
+                },
+                {
+                  id: 'c-ok',
+                  laneIndex: 0,
+                  label: '200 OK',
+                  startPct: 84,
+                  endPct: 98,
+                  accent: 'green',
+                  detail:
+                    'Receives verified idempotent response; safe to retry on 503 with the same Idempotency-Key.',
+                },
+              ],
+              markers: [
+                { id: 'm-tls-ok', label: 'TLS 1.3 Verified', atPct: 46, accent: 'green' },
+                { id: 'm-jwks-ok', label: 'Offline JWKS Pass', atPct: 78, accent: 'purple' },
+              ],
+            },
+            {
+              id: 'proxy-root-ca-missing',
+              label: 'Proxy Root CA Missing (Handshake Abort)',
+              xAxisLabel: 'Fail-Closed TLS Abort Sequence ->',
+              status: 'watch',
+              statusLabel: 'Fail-Closed Abort',
+              caption:
+                'When a corporate proxy re-signs TLS traffic with an unlisted Root CA, strict verification aborts before transmitting Bearer JWTs. Inject SSL_CERT_FILE / NODE_EXTRA_CA_CERTS instead of disabling SSL.',
+              lanes: [
+                { id: 'lane-client', label: 'HTTP Client' },
+                { id: 'lane-tls', label: 'TLS / CA Store' },
+                { id: 'lane-jwks', label: 'API JWKS Gate' },
+                { id: 'lane-api', label: 'Ledger Service' },
+              ],
+              events: [
+                {
+                  id: 'c-hello-2',
+                  laneIndex: 0,
+                  label: 'TCP + ClientHello',
+                  startPct: 2,
+                  endPct: 28,
+                  accent: 'blue',
+                  detail:
+                    'Client initiates HTTPS through a corporate TLS-inspecting proxy.',
+                },
+                {
+                  id: 't-resign',
+                  laneIndex: 1,
+                  label: 'Unknown Proxy Root CA',
+                  startPct: 24,
+                  endPct: 54,
+                  accent: 'red',
+                  detail:
+                    'Proxy re-signs the leaf certificate using an internal CA absent from certifi/Node trust store; verification fails closed.',
+                },
+                {
+                  id: 'c-abort',
+                  laneIndex: 0,
+                  label: 'ABORT: JWT Never Transmitted',
+                  startPct: 54,
+                  endPct: 94,
+                  accent: 'yellow',
+                  detail:
+                    'Client closes the socket immediately with CERTIFICATE_VERIFY_FAILED / UNABLE_TO_VERIFY_LEAF_SIGNATURE. Fix by mounting org Root CA via SSL_CERT_FILE / NODE_EXTRA_CA_CERTS.',
+                },
+                {
+                  id: 'j-idle',
+                  laneIndex: 2,
+                  label: 'No Request Reaches Gate',
+                  startPct: 54,
+                  endPct: 94,
+                  accent: 'yellow',
+                  detail:
+                    'Fail-closed TLS prevents bearer tokens and credentials from crossing an unverified channel.',
+                },
+                {
+                  id: 'a-idle',
+                  laneIndex: 3,
+                  label: 'State Untouched',
+                  startPct: 54,
+                  endPct: 94,
+                  accent: 'blue',
+                  detail:
+                    'Zero writes occur. Inspect the chain with openssl s_client -showcerts and inject the verified corporate Root CA bundle.',
+                },
+              ],
+              markers: [
+                { id: 'm-fail-closed', label: 'Fail-Closed Abort', atPct: 54, accent: 'red' },
+              ],
+            },
+            {
+              id: 'strict-ssl-downgrade',
+              label: 'strict-ssl=false Downgrade (MITM Risk)',
+              xAxisLabel: 'Downgraded TLS & Token Replay Sequence ->',
+              status: 'critical',
+              statusLabel: 'MITM + Token Theft',
+              caption:
+                'Setting strict-ssl=false or verify=False skips X.509 validation globally: an on-path attacker presents any self-signed cert, harvests valid Bearer JWTs, and replays them against the API.',
+              lanes: [
+                { id: 'lane-client', label: 'HTTP Client' },
+                { id: 'lane-tls', label: 'TLS / CA Store' },
+                { id: 'lane-jwks', label: 'API JWKS Gate' },
+                { id: 'lane-api', label: 'Ledger Service' },
+              ],
+              events: [
+                {
+                  id: 'c-unsafe',
+                  laneIndex: 0,
+                  label: 'verify=False / no SSL',
+                  startPct: 2,
+                  endPct: 30,
+                  accent: 'red',
+                  detail:
+                    'Disabling TLS checks (`strict-ssl=false`, `NODE_TLS_REJECT_UNAUTHORIZED=0`) accepts any forged or self-signed certificate.',
+                },
+                {
+                  id: 't-bypass',
+                  laneIndex: 1,
+                  label: 'MITM Self-Signed OK',
+                  startPct: 24,
+                  endPct: 52,
+                  accent: 'red',
+                  detail:
+                    'Certificate chain and hostname verification are skipped; an active on-path attacker terminates TLS silently.',
+                },
+                {
+                  id: 'c-leak',
+                  laneIndex: 0,
+                  label: 'Leaks Bearer JWT!',
+                  startPct: 48,
+                  endPct: 76,
+                  accent: 'red',
+                  detail:
+                    'Client transmits live Authorization Bearer JWT straight into the attacker-controlled TLS tunnel.',
+                },
+                {
+                  id: 'j-replay',
+                  laneIndex: 2,
+                  label: 'Stolen JWT Replayed',
+                  startPct: 68,
+                  endPct: 98,
+                  accent: 'orange',
+                  detail:
+                    'Even a strict RS256 JWKS verifier cannot distinguish a stolen bearer token replayed before exp expires.',
+                },
+                {
+                  id: 'a-breach',
+                  laneIndex: 3,
+                  label: 'Rogue Mutation',
+                  startPct: 74,
+                  endPct: 98,
+                  accent: 'red',
+                  detail:
+                    'Attacker replays the stolen token to invoke privileged API calls or injects tampered dependencies.',
+                },
+              ],
+              markers: [
+                { id: 'm-mitm', label: 'Cert Check Skipped', atPct: 38, accent: 'red' },
+                { id: 'm-stolen', label: 'Token Exfiltrated', atPct: 72, accent: 'orange' },
+              ],
             },
           ],
         },

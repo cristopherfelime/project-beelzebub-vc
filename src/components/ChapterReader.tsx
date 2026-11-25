@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { AiStudioTip } from './AiStudioTip';
+import { ColabGpuTip } from './ColabGpuTip';
+import { GlossaryProvider, useGlossary } from './GlossaryContext';
 import { InlineText } from './InlineText';
+import { MathExpression } from './MathExpression';
+import { StructuralDiagramRenderer } from './StructuralDiagrams';
 import {
   AlertTriangleIcon,
   ArrowLeftIcon,
@@ -9,8 +13,10 @@ import {
   ChevronDownIcon,
   XMarkIcon,
 } from './UiIcons';
-import type { ChapterDefinition, EmbeddedSimId } from '../curriculum/types';
+import type { ChapterDefinition, EmbeddedSimId, VisualSpec } from '../curriculum/types';
+import { getColabLabsForChapter } from '../curriculum/colabLabsIndex';
 import { deterministicShuffleOptions } from '../engines/assessmentEngine';
+import { detectChapterGlossaryIds, getGlossaryEntry } from '../engines/glossaryEngine';
 import { getQuizPassThreshold } from '../state/progressStore';
 import type { GcpBudgetMode, ProgressSnapshot, TrackId } from '../types/sandbox';
 import { VisualSpecRenderer } from './VisualDiagrams';
@@ -76,6 +82,51 @@ function extractIncidentId(incidentPath: string): string {
   return parts[parts.length - 1] || cleaned;
 }
 
+function getVisualKindLabel(kind: VisualSpec['kind']): string {
+  switch (kind) {
+    case 'formula-explorer':
+      return 'Interactive Formula';
+    case 'animated-flow':
+      return 'Animated System Flow';
+    case 'embedded-sim':
+      return 'Interactive Sandbox';
+    case 'structural-diagram':
+      return 'Structural Diagram';
+  }
+}
+
+function ChapterKeyTermsStrip({ termIds }: { termIds: readonly string[] }) {
+  const glossary = useGlossary();
+  const entries = termIds
+    .map((id) => getGlossaryEntry(id))
+    .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry));
+
+  if (entries.length === 0) {
+    return null;
+  }
+
+  return (
+    <div className="key-terms-strip" role="group" aria-label="Key terms in this chapter">
+      <span className="field-label">Key Terms:</span>
+      {entries.map((entry) => {
+        const isActive = glossary?.activeTermId === entry.id;
+        return (
+          <button
+            key={entry.id}
+            type="button"
+            data-glossary-trigger="true"
+            className={`key-term-chip ${isActive ? 'active' : ''}`}
+            aria-expanded={isActive}
+            onClick={(e) => glossary?.openTerm(entry.id, e.currentTarget)}
+          >
+            {entry.term}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export function ChapterReader({
   act,
   chapter,
@@ -111,6 +162,7 @@ export function ChapterReader({
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const stepTabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const copyTimerRef = useRef<number | null>(null);
+  const anchorScrollTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     setSelectedAnswers({});
@@ -127,6 +179,9 @@ export function ChapterReader({
     return () => {
       if (copyTimerRef.current !== null && typeof window !== 'undefined') {
         window.clearTimeout(copyTimerRef.current);
+      }
+      if (anchorScrollTimerRef.current !== null && typeof window !== 'undefined') {
+        window.clearTimeout(anchorScrollTimerRef.current);
       }
     };
   }, []);
@@ -154,6 +209,22 @@ export function ChapterReader({
     setActiveStep(step);
     if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
       window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+  };
+
+  const handleJumpToAnchorVisual = (visualId: string) => {
+    if (!showAllSections) {
+      setActiveStep(2);
+    }
+    if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+      if (anchorScrollTimerRef.current !== null) {
+        window.clearTimeout(anchorScrollTimerRef.current);
+      }
+      anchorScrollTimerRef.current = window.setTimeout(() => {
+        document
+          .getElementById(`visual-${visualId}`)
+          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 40);
     }
   };
 
@@ -225,6 +296,7 @@ export function ChapterReader({
 
   const relatedIncidents = chapter.relatedIncidentPaths ?? [];
   const relatedDsaKatas = chapter.relatedDsaKatas ?? [];
+  const colabLabs = useMemo(() => getColabLabsForChapter(chapter.id), [chapter.id]);
 
   const hasBridge = Boolean(
     chapter.relatedLabTrack ||
@@ -238,8 +310,34 @@ export function ChapterReader({
     chapter.internalsCallouts.length > 0 ||
     Boolean(chapter.gcpNotes);
 
+  const keyTermIds = useMemo(() => {
+    if (chapter.intuition?.keyTermIds) {
+      return Array.from(
+        new Set(chapter.intuition.keyTermIds.filter((id) => Boolean(getGlossaryEntry(id)))),
+      );
+    }
+    return detectChapterGlossaryIds(
+      [
+        chapter.subtitle,
+        chapter.painFirst.headline,
+        chapter.painFirst.scenario,
+        ...chapter.sections.flatMap((s) => s.paragraphs),
+      ],
+      6,
+    );
+  }, [chapter]);
+
+  const anchorVisual = useMemo(
+    () =>
+      chapter.visuals.find((v) => v.id === chapter.step1AnchorVisualId) ??
+      chapter.visuals.find((v) => v.kind === 'structural-diagram') ??
+      chapter.visuals[0],
+    [chapter.step1AnchorVisualId, chapter.visuals],
+  );
+
   return (
-    <div className="chapter-shell">
+    <GlossaryProvider currentChapterId={chapter.id} onOpenChapter={onSelectChapter}>
+      <div className="chapter-shell">
       {/* Unboxed Editorial Chapter Header & Sibling Strip */}
       <header className="chapter-header">
         <div className="chapter-header-top">
@@ -368,6 +466,19 @@ export function ChapterReader({
           aria-labelledby={!showAllSections ? 'chapter-step-tab-1' : undefined}
           className="chapter-step-pane"
         >
+          <section className="intuition-card" aria-label="Intuition First">
+            <div className="intuition-badge">Intuition First</div>
+            <p className="intuition-analogy">
+              {chapter.intuition ? chapter.intuition.analogy : chapter.subtitle}
+            </p>
+            {chapter.intuition && (
+              <p className="intuition-plain">
+                <InlineText text={chapter.intuition.plainEnglish} />
+              </p>
+            )}
+            {keyTermIds.length > 0 && <ChapterKeyTermsStrip termIds={keyTermIds} />}
+          </section>
+
           <section className="pain-first-card" aria-label="Production Failure Scenario">
             <div className="pain-first-badge">
               <AlertTriangleIcon size={13} />
@@ -383,6 +494,50 @@ export function ChapterReader({
               <strong>Failure Cost:</strong> <InlineText text={chapter.painFirst.failureCost} />
             </div>
           </section>
+
+          {anchorVisual && (
+            <section className="step1-anchor-card" aria-label="Visual Mental Model Anchor">
+              {anchorVisual.kind === 'structural-diagram' ? (
+                <>
+                  <StructuralDiagramRenderer spec={anchorVisual} compact />
+                  <div className="row-wrap" style={{ justifyContent: 'flex-end' }}>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => handleJumpToAnchorVisual(anchorVisual.id)}
+                    >
+                      <span>Open Full Visuals &amp; Labs (Step 2)</span>
+                      <ArrowRightIcon />
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <div className="step1-anchor-banner">
+                  <div className="stack" style={{ gap: 4, flex: '1 1 280px' }}>
+                    <div className="row-wrap">
+                      <span className="badge badge-accent">
+                        {getVisualKindLabel(anchorVisual.kind)}
+                      </span>
+                    </div>
+                    <strong style={{ fontSize: 14.5, color: 'var(--text-primary)' }}>
+                      {anchorVisual.title}
+                    </strong>
+                    <p className="panel-subtitle" style={{ margin: 0 }}>
+                      <InlineText text={anchorVisual.subtitle} />
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => handleJumpToAnchorVisual(anchorVisual.id)}
+                  >
+                    <span>Explore Interactive Visual (Step 2)</span>
+                    <ArrowRightIcon />
+                  </button>
+                </div>
+              )}
+            </section>
+          )}
 
           {chapter.sections.map((section, idx) => (
             <section key={`${section.heading}-${idx}`} className="lesson-section">
@@ -431,15 +586,16 @@ export function ChapterReader({
           {chapter.visuals.length > 0 ? (
             <section className="stack" aria-label="Interactive Visualizations">
               {chapter.visuals.map((spec) => (
-                <VisualSpecRenderer
-                  key={spec.id}
-                  spec={spec}
-                  completedActivities={progress.completedActivities}
-                  onCompleteActivity={onCompleteActivity}
-                  onJumpToTrack={onJumpToTrack}
-                  gcpBudgetMode={gcpBudgetMode}
-                  onBudgetModeChange={onBudgetModeChange}
-                />
+                <div key={spec.id} id={`visual-${spec.id}`}>
+                  <VisualSpecRenderer
+                    spec={spec}
+                    completedActivities={progress.completedActivities}
+                    onCompleteActivity={onCompleteActivity}
+                    onJumpToTrack={onJumpToTrack}
+                    gcpBudgetMode={gcpBudgetMode}
+                    onBudgetModeChange={onBudgetModeChange}
+                  />
+                </div>
               ))}
             </section>
           ) : (
@@ -612,6 +768,24 @@ export function ChapterReader({
               />
             </section>
           )}
+
+          {colabLabs.length > 0 && (
+            <ColabGpuTip
+              key={`colab-chapter-${chapter.id}`}
+              title={`${colabLabs[0].title} (${chapter.number})`}
+              gpuBadge={colabLabs[0].gpuBadge}
+              why={colabLabs[0].why}
+              guardrail={colabLabs[0].guardrail}
+              offlineNote="Every chapter lesson, interactive visual, local WSL2 kata, and quiz stays 100% offline and GPU-free."
+              notebookPath={colabLabs[0].notebookPath}
+              secondaryNotebookPaths={
+                colabLabs.length > 1
+                  ? colabLabs.slice(1).map((lab) => lab.notebookPath)
+                  : undefined
+              }
+              snippet={colabLabs[0].quickLaunchSnippet}
+            />
+          )}
         </div>
       )}
 
@@ -684,7 +858,11 @@ export function ChapterReader({
                     <p style={{ margin: '10px 0 0', color: 'var(--text-secondary)' }}>
                       <InlineText text={callout.summary} />
                     </p>
-                    {callout.formula && <pre className="internals-formula">{callout.formula}</pre>}
+                    {callout.formula && (
+                      <div className="internals-formula-math">
+                        <MathExpression expression={callout.formula} />
+                      </div>
+                    )}
                     <ul className="lesson-bullets">
                       {callout.deepDive.map((line, lIdx) => (
                         <li key={lIdx}>
@@ -903,7 +1081,7 @@ export function ChapterReader({
                                 >
                                   <span className="quiz-option-key">{displayLetter}</span>
                                   <span>
-                                    <InlineText text={opt.label} />
+                                    <InlineText text={opt.label} disableGlossary />
                                   </span>
                                 </button>
                                 {showExplanation && (
@@ -1027,6 +1205,7 @@ export function ChapterReader({
           </footer>
         </div>
       )}
-    </div>
+      </div>
+    </GlossaryProvider>
   );
 }

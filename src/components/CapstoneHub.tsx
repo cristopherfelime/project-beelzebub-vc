@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangleIcon, ArrowLeftIcon, CheckIcon } from './UiIcons';
 import { AiStudioTip } from './AiStudioTip';
+import { ColabGpuTip } from './ColabGpuTip';
 import { InlineText } from './InlineText';
 import type { CapstoneDefinition } from '../curriculum/types';
+import { getColabLabsForCapstone } from '../curriculum/colabLabsIndex';
 import { validateCapstoneGradeJson, validateCloudAuditJson } from '../state/progressStore';
 import type {
   CapstoneGradeRecord,
@@ -119,6 +121,10 @@ export function CapstoneHub({
 
   const activeGrade = activeCapstone ? progress.capstoneGrades[activeCapstone.id] : undefined;
   const activeCloudLab = activeCapstone?.cloudLabMode;
+  const colabCompanionLabs = useMemo(
+    () => (activeCapstone ? getColabLabsForCapstone(activeCapstone.id) : []),
+    [activeCapstone],
+  );
   const activeCloudAudit = activeCloudLab
     ? progress.cloudLabAudits?.[activeCloudLab.labId] ?? localCloudAudits[activeCloudLab.labId]
     : undefined;
@@ -745,6 +751,24 @@ export function CapstoneHub({
                 </div>
               </div>
             ) : null}
+
+            {colabCompanionLabs.length > 0 && (
+              <ColabGpuTip
+                key={`colab-capstone-${activeCapstone.id}`}
+                title={`Tier-2B Colab GPU Burst Companion (${activeCapstone.id.toUpperCase()} — ${colabCompanionLabs[0].title})`}
+                gpuBadge={colabCompanionLabs[0].gpuBadge}
+                why={colabCompanionLabs[0].why}
+                guardrail={colabCompanionLabs[0].guardrail}
+                offlineNote="Core offline capstone verification (verify_capstone.py, git_audit.py, and rubric grading) remains 100% GPU-free and offline."
+                notebookPath={colabCompanionLabs[0].notebookPath}
+                secondaryNotebookPaths={
+                  colabCompanionLabs.length > 1
+                    ? colabCompanionLabs.slice(1).map((lab) => lab.notebookPath)
+                    : undefined
+                }
+                snippet={colabCompanionLabs[0].quickLaunchSnippet}
+              />
+            )}
 
             <AiStudioTip
               title={`Free Solo Grader & Pre-Merge PR Review (${activeCapstone.id.toUpperCase()})`}

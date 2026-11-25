@@ -26,6 +26,13 @@ export const ACT_4: ActDefinition = {
         'Tabular MLE scope, why random train_test_split cheats on event streams, pre-split imputation bugs, mixed-type ColumnTransformer Pipelines, and delayed-label embargoes',
       estimatedMinutes: 25,
       professions: ['mlops', 'de'],
+      intuition: {
+        analogy:
+          'Grading a weather forecaster by shuffling next Friday\'s storm report into Monday\'s study notes -- random splits turn forward prediction into open-book interpolation.',
+        plainEnglish:
+          'Time-ordered transaction and churn logs drift monotonically, so always slice chronologically by `decision_timestamp` with a delayed-label embargo gap rather than random `train_test_split`. Fit both numeric and categorical transformers (`StandardScaler`, `SimpleImputer`, out-of-fold target encoding) inside one `ColumnTransformer` + `Pipeline` strictly on `X_train` to block preprocessing and Point-in-Time leakage, verify zero label leaks via shuffled-label permutation tests, and gate PR-AUC on future holdouts.',
+        keyTermIds: ['pit-leakage', 'target-encoding', 'pr-auc', 'data-contract', 'parquet'],
+      },
       painFirst: {
         headline: '0.98 Validation AUC Collapses to 0.53 in Production Week 1',
         scenario:
@@ -449,6 +456,13 @@ pipe.fit(train_df[NUM_COLS + CAT_COLS], train_df["is_fraud"])`,
         'Level-wise vs leaf-wise vs oblivious growth, native categoricals, temporal early stopping, seeds, and ONNX parity',
       estimatedMinutes: 25,
       professions: ['mlops', 'de'],
+      intuition: {
+        analogy:
+          'Baking the same sourdough recipe with a weighed gram scale and locked oven timer instead of scooping flour by eye -- every rerun and serving container must produce identical scores.',
+        plainEnglish:
+          'Match GBDT tree growth to data regime -- bounding LightGBM leaf-wise `num_leaves < 2^max_depth` alongside `min_child_samples`, pinning `deterministic=True` and `force_col_wise=True` against multi-thread float32 drift, and freezing explicit category vocabularies rather than re-inferring Pandas codes. Drive early stopping strictly on a temporal validation slice, export standalone ONNX graphs with `zipmap=False`, and assert `np.allclose(..., atol=1e-5)` parity in CI.',
+        keyTermIds: ['gbdt', 'early-stopping', 'onnx', 'target-encoding', 'finops'],
+      },
       painFirst: {
         headline: 'Same Dataset, Same Hyperparams — Yet Re-Training Shifts Production Scores & Breaks ONNX Export',
         scenario:
@@ -865,6 +879,14 @@ probs = sess.run(None, {"features": X_val.astype(np.float32)})[1][:, 1]`,
         'Why 98% accuracy fails on 1-2% fraud, PR-AUC vs ROC-AUC, Macro-F1 Manglish traps, and calibrated Bayes thresholds',
       estimatedMinutes: 30,
       professions: ['mlops', 'genai'],
+      intuition: {
+        analogy:
+          'An airport metal detector set to never beep achieves 99% accuracy on peaceful flyers while letting every weapon walk aboard -- rare-class decisions must weigh false-alarm cost against missed-disaster cost.',
+        plainEnglish:
+          'Under 1-2% fraud or rare Manglish scam skew, Accuracy and Weighted F1 mask missed positives, so gate models on PR-AUC, Macro-F1, and critical-slice Recall. Because `scale_pos_weight` inflates raw log-odds by `+ln(w)`, apply post-hoc calibration on an unseen `X_cal` slice (`sigmoid` under 1,000 positives, `isotonic` above) via `FrozenEstimator`, then set the Bayes-optimal decision threshold `p* = C_FP / (C_FP + C_FN)` instead of naive `0.50`.',
+        keyTermIds: ['pr-auc', 'calibration', 'gbdt', 'psi', 'golden-dataset'],
+      },
+      step1AnchorVisualId: 'struct-4-3-cost-threshold-curve',
       painFirst: {
         headline: '98.5% Accuracy Model Approved by CI Misses 87% of Fraud & Manglish Scam Tickets',
         scenario:
@@ -907,6 +929,78 @@ probs = sess.run(None, {"features": X_val.astype(np.float32)})[1][:, 1]`,
         },
       ],
       visuals: [
+        {
+          kind: 'structural-diagram',
+          variant: 'response-curve',
+          id: 'struct-4-3-cost-threshold-curve',
+          title: 'Cost-Weighted Classification Threshold & Expected Loss Curve',
+          subtitle:
+            'Compare expected loss ($ per 1,000 txns at 1.5% fraud, C_FP=$2 review vs C_FN=$150 missed fraud) at Bayes-optimal p* vs naive 0.50.',
+          presets: [
+            {
+              id: 'cost-optimal-p-star',
+              label: 'Asymmetric Cost-Optimal Threshold (p*)',
+              xLabel: 'Calibrated Decision Threshold (t)',
+              yLabel: 'Loss ($/1k)',
+              xMin: 0,
+              xMax: 0.8,
+              yMin: 0,
+              yMax: 2500,
+              dangerStartX: 0.25,
+              dangerLabel: 'High-FN Zone (Missed Fraud)',
+              focusX: 0.013,
+              focusY: 490,
+              focusLabel: 'p* = 0.013 ($490/1k)',
+              status: 'nominal',
+              statusLabel: 'Min Loss $490 / 1k txns',
+              caption:
+                'With calibrated probabilities and C_FP = $2 vs C_FN = $150, flagging whenever p >= C_FP / (C_FP + C_FN) = 0.0132 hits the expected-loss valley ($490 per 1,000 txns), catching ~88% of fraud while keeping manual review volume controlled.',
+              points: [
+                { x: 0.0, y: 1970 },
+                { x: 0.013, y: 490 },
+                { x: 0.05, y: 640 },
+                { x: 0.1, y: 860 },
+                { x: 0.2, y: 1210 },
+                { x: 0.3, y: 1520 },
+                { x: 0.4, y: 1780 },
+                { x: 0.5, y: 1990 },
+                { x: 0.65, y: 2150 },
+                { x: 0.8, y: 2230 },
+              ],
+            },
+            {
+              id: 'naive-half-accuracy-trap',
+              label: 'Naive 0.50 Accuracy-Trap Threshold',
+              xLabel: 'Calibrated Decision Threshold (t)',
+              yLabel: 'Loss ($/1k)',
+              xMin: 0,
+              xMax: 0.8,
+              yMin: 0,
+              yMax: 2500,
+              dangerStartX: 0.25,
+              dangerLabel: 'High-FN Zone (Missed Fraud)',
+              focusX: 0.5,
+              focusY: 1990,
+              focusLabel: 't = 0.50 ($1,990/1k)',
+              status: 'critical',
+              statusLabel: '98.5% Acc | $1,990 Loss',
+              caption:
+                'Defaulting to t = 0.50 assumes false alarms cost as much as missed fraud. Overall Accuracy looks 98.5% healthy while ~87% of $150 fraud cases slip past unflagged, quadrupling expected loss to $1,990 per 1,000 txns.',
+              points: [
+                { x: 0.0, y: 1970 },
+                { x: 0.013, y: 490 },
+                { x: 0.05, y: 640 },
+                { x: 0.1, y: 860 },
+                { x: 0.2, y: 1210 },
+                { x: 0.3, y: 1520 },
+                { x: 0.4, y: 1780 },
+                { x: 0.5, y: 1990 },
+                { x: 0.65, y: 2150 },
+                { x: 0.8, y: 2230 },
+              ],
+            },
+          ],
+        },
         {
           kind: 'formula-explorer',
           id: 'vis-4-3-pr-matrix',
@@ -1179,6 +1273,14 @@ flagged = raw_p >= (5.0 / 205.0)  # BUG: raw_p is shifted by +ln(10)!`,
         'ASOF JOIN temporal semantics, eliminating offline/online training-serving skew, and local Feast vs Vertex AI Feature Store',
       estimatedMinutes: 25,
       professions: ['mlops', 'de', 'gcp'],
+      intuition: {
+        analogy:
+          'Reading the exact bank balance printed on a receipt five minutes before checkout rather than peeking at next week\'s frozen account statement -- while ensuring both cashier and auditor use the same UTC clock.',
+        plainEnglish:
+          'Feature stores prevent Point-in-Time leakage and offline/online training-serving skew by materializing one shared UTC `FeatureView` to both DuckDB/Parquet or BigQuery offline tables and low-latency online KV stores. Build historical training frames with `ASOF LEFT JOIN` (`feature_ts <= event_ts`) and put TTL expiration inside `SELECT CASE WHEN ... ELSE 0 END` -- never inside `WHERE`, which silently drops cold-start and inactive users.',
+        keyTermIds: ['pit-leakage', 'duckdb', 'parquet', 'bigquery-partitioning', 'backfill'],
+      },
+      step1AnchorVisualId: 'struct-4-4-pit-asof-lanes',
       painFirst: {
         headline: 'Python Training Script Uses Pandas Merge; Java/Go API Computes Different Rolling Windows Live',
         scenario:
@@ -1221,6 +1323,178 @@ flagged = raw_p >= (5.0 / 205.0)  # BUG: raw_p is shifted by +ln(10)!`,
         },
       ],
       visuals: [
+        {
+          kind: 'structural-diagram',
+          variant: 'timeline-lanes',
+          id: 'struct-4-4-pit-asof-lanes',
+          title: 'Point-in-Time ASOF Feature Join & TTL Boundary',
+          subtitle:
+            'Trace backward-only `feature.ts <= event.ts` matching, SELECT-level 24h TTL fallback for stale/cold users, and post-event leakage rejection.',
+          presets: [
+            {
+              id: 'pit-asof-strict-ttl',
+              label: 'Strict feature.ts <= event.ts + TTL Window',
+              xAxisLabel: 'UTC Event Timeline -> (24h TTL Lookback Window, Checkout at 10:00Z)',
+              status: 'nominal',
+              statusLabel: 'Zero Leakage + TTL Safe',
+              caption:
+                'ASOF LEFT JOIN selects f1 (08:00Z, failed_tx=1) strictly <= 10:00Z inside the 24h TTL window, ignores post-chargeback f2 (10:05Z), and uses SELECT CASE WHEN to default >24h stale (f0) or cold-start users to 0 without dropping label rows.',
+              lanes: [
+                { id: 'lane-feat', label: 'Feature Log (f.ts)' },
+                { id: 'lane-lbl', label: 'Label (event.ts)' },
+                { id: 'lane-ttl', label: '24h TTL / Stale' },
+                { id: 'lane-out', label: 'Training Row Out' },
+              ],
+              events: [
+                {
+                  id: 'f-stale',
+                  laneIndex: 0,
+                  label: 'f0: 73h old',
+                  startPct: 2,
+                  endPct: 24,
+                  accent: 'yellow',
+                  detail:
+                    'Returning user-404 feature snapshot is 73h old (beyond 24h TTL); SELECT CASE WHEN emits default 0 instead of dropping the row in WHERE.',
+                },
+                {
+                  id: 'f-valid',
+                  laneIndex: 0,
+                  label: 'f1: 08:00Z (tx=1)',
+                  startPct: 36,
+                  endPct: 64,
+                  accent: 'green',
+                  detail:
+                    'Latest user-881 feature strictly <= 10:00Z and inside 24h TTL; matched deterministically in O(N log N) by DuckDB ASOF LEFT JOIN.',
+                },
+                {
+                  id: 'f-future',
+                  laneIndex: 0,
+                  label: 'f2: 10:05Z (SKIP)',
+                  startPct: 72,
+                  endPct: 98,
+                  accent: 'red',
+                  detail:
+                    'Post-chargeback freeze (failed_tx=9) arrived 5 min AFTER checkout; excluded by l.event_ts >= f.feature_ts.',
+                },
+                {
+                  id: 'lbl-checkout',
+                  laneIndex: 1,
+                  label: 'Label: 10:00Z',
+                  startPct: 54,
+                  endPct: 82,
+                  accent: 'blue',
+                  detail:
+                    'Checkout decision event at 10:00Z defines the strict upper causal timestamp boundary for feature lookup.',
+                },
+                {
+                  id: 'ttl-win',
+                  laneIndex: 2,
+                  label: 'Valid 24h TTL Lookback',
+                  startPct: 28,
+                  endPct: 68,
+                  accent: 'purple',
+                  detail:
+                    'Mirrors online Redis EX 86400 eviction: expired or cold-start entities receive deterministic 0 defaults while keeping row cardinality intact.',
+                },
+                {
+                  id: 'row-clean',
+                  laneIndex: 3,
+                  label: 'Join f1 (tx=1) | Stale/Cold -> 0',
+                  startPct: 36,
+                  endPct: 92,
+                  accent: 'green',
+                  detail:
+                    'Asserts len(pit_df) == len(labels_df) and valid_feature_ts <= event_ts with zero offline/online skew.',
+                },
+              ],
+              markers: [
+                { id: 'm-ttl', label: 'TTL Cutoff (D-1 10:00Z)', atPct: 28, accent: 'yellow' },
+                { id: 'm-evt', label: 'event.ts (10:00Z)', atPct: 68, accent: 'orange' },
+              ],
+            },
+            {
+              id: 'pit-future-leakage',
+              label: 'Future Feature Leakage Contaminates Training',
+              xAxisLabel: 'UTC Event Timeline -> (Plain Merge on user_id + WHERE TTL Filter Bug)',
+              status: 'critical',
+              statusLabel: 'Target Leakage + Row Drop',
+              caption:
+                'Merging the latest row per user_id joins post-chargeback f2 (10:05Z, failed_tx=9) backward onto the 10:00Z checkout label while a WHERE-clause TTL filter silently drops 73h-stale and cold-start rows -- inflating offline AUC to 0.98 before crashing live.',
+              lanes: [
+                { id: 'lane-feat', label: 'Feature Log (f.ts)' },
+                { id: 'lane-lbl', label: 'Label (event.ts)' },
+                { id: 'lane-ttl', label: '24h TTL / Stale' },
+                { id: 'lane-out', label: 'Training Row Out' },
+              ],
+              events: [
+                {
+                  id: 'f-stale-bad',
+                  laneIndex: 0,
+                  label: 'f0: 73h old',
+                  startPct: 2,
+                  endPct: 24,
+                  accent: 'yellow',
+                  detail:
+                    'Putting event_ts - feature_ts <= 24h in WHERE turns ASOF LEFT JOIN into an inner filter, dropping 30-40% of inactive users.',
+                },
+                {
+                  id: 'f-valid-bad',
+                  laneIndex: 0,
+                  label: 'f1: 08:00Z (lost)',
+                  startPct: 27,
+                  endPct: 53,
+                  accent: 'blue',
+                  detail:
+                    'drop_duplicates("user_id", keep="last") discards valid pre-event snapshot f1 in favor of post-event row f2.',
+                },
+                {
+                  id: 'f-future-bad',
+                  laneIndex: 0,
+                  label: 'f2: 10:05Z (LEAK)',
+                  startPct: 68,
+                  endPct: 98,
+                  accent: 'red',
+                  detail:
+                    'Post-chargeback account freeze (failed_tx=9) leaks future outcome directly into the 10:00Z training row.',
+                },
+                {
+                  id: 'lbl-bad',
+                  laneIndex: 1,
+                  label: 'Label: 10:00Z',
+                  startPct: 40,
+                  endPct: 66,
+                  accent: 'blue',
+                  detail:
+                    'Historical label receives a feature vector that did not exist until 5 minutes after transaction approval.',
+                },
+                {
+                  id: 'ttl-bad',
+                  laneIndex: 2,
+                  label: 'WHERE TTL Drops Stale',
+                  startPct: 2,
+                  endPct: 46,
+                  accent: 'red',
+                  detail:
+                    'Silently drops cold-start user-992 and >24h stale user-404 from training even though live serving must score them.',
+                },
+                {
+                  id: 'row-leak',
+                  laneIndex: 3,
+                  label: 'Corrupt: f2.ts > event.ts',
+                  startPct: 50,
+                  endPct: 98,
+                  accent: 'red',
+                  detail:
+                    'Offline validation celebrates 0.98 AUC from future freeze flags, then collapses on Day 1 live traffic where f2 has not happened yet.',
+                },
+              ],
+              markers: [
+                { id: 'm-evt-bad', label: 'event.ts (10:00Z)', atPct: 52, accent: 'orange' },
+                { id: 'm-leak-bad', label: 'Future f2 (10:05Z)', atPct: 84, accent: 'red' },
+              ],
+            },
+          ],
+        },
         {
           kind: 'animated-flow',
           id: 'vis-4-4-feature-store',
@@ -1601,6 +1875,13 @@ WHERE f.feature_ts IS NULL
         'Immutable git-SHA + dataset-hash lineage, model signatures, alias promotion, and KFP v2 caching discipline',
       estimatedMinutes: 25,
       professions: ['mlops', 'gcp', 'git'],
+      intuition: {
+        analogy:
+          'Stamping every medication bottle with its batch number, recipe revision, and lab certificate so any defective lot can be recalled and reproduced in seconds instead of guessing which unlabeled jar went to pharmacies.',
+        plainEnglish:
+          'Record a 4-tuple lineage coordinate (`git_sha` from a clean tree, `dataset_sha256`, deterministic hyperparams/seeds, and lockfile hash) in MLflow alongside an explicit `ModelSignature` matching ONNX outputs. Mint immutable registry versions via `mlflow.register_model(model_info.model_uri, ...)` and swap `@champion` / `@challenger` aliases atomically for instant rollback, while passing immutable snapshot URIs or `dataset_sha256` into cached KFP v2 CPU pipeline steps.',
+        keyTermIds: ['mlflow', 'kfp', 'onnx', 'git-object-model', 'finops'],
+      },
       painFirst: {
         headline: 'Friday’s Production Model Regresses — Nobody Knows Which CSV Snapshot or Commit Built It',
         scenario:
@@ -2009,6 +2290,14 @@ def pipe(dataset_uri: str = "gs://ml-bucket/train_latest.parquet"):
         'Statistical power & MDE sizing, Sample Ratio Mismatch chi-square checks, peeking inflation, CUPED variance reduction, TreeSHAP attribution, and model governance',
       estimatedMinutes: 30,
       professions: ['mlops', 'de', 'gcp'],
+      intuition: {
+        analogy:
+          'Weighing two racing kayaks only after confirming the starting line was not tilted (SRM), subtracting each paddler\'s pre-race handicap (CUPED) to spot small speed gains faster, and checking who actually pulled the oar (SHAP).',
+        plainEnglish:
+          'Size A/B experiments upfront from Minimum Detectable Effect and avoid daily fixed-horizon peeking, gating every readout first on a Sample Ratio Mismatch chi-square check (`p < 0.001` halts analysis). Reduce estimator variance by `1 - rho^2` with CUPED using strictly pre-assignment covariates (`ts < assign_ts`), and pair exact TreeSHAP additive explanations with proxy-bias audits and living Model Cards before promotion.',
+        keyTermIds: ['cuped', 'srm', 'shap', 'p99-latency', 'data-contract'],
+      },
+      step1AnchorVisualId: 'struct-4-6-cuped-variance-curve',
       painFirst: {
         headline: 'Day-2 Early Peek Ships a Challenger With 53/47 Sample Ratio Mismatch & Proxy Bias',
         scenario:
@@ -2059,6 +2348,72 @@ def pipe(dataset_uri: str = "gs://ml-bucket/train_latest.parquet"):
         },
       ],
       visuals: [
+        {
+          kind: 'structural-diagram',
+          variant: 'response-curve',
+          id: 'struct-4-6-cuped-variance-curve',
+          title: 'CUPED Variance Reduction Curve (1 - rho^2) vs Pre-Experiment Correlation',
+          subtitle:
+            'Remaining estimator variance Var(Y_cuped) / Var(Y) = 1 - rho^2 as correlation between outcome Y and strictly pre-assignment covariate X_pre rises.',
+          presets: [
+            {
+              id: 'cuped-strong-covariate',
+              label: 'Strong Pre-Covariate (rho = 0.70, 49% Variance Cut)',
+              xLabel: 'Pre-Experiment Correlation |rho(Y, X_pre)|',
+              yLabel: 'Rem. Var %',
+              xMin: 0,
+              xMax: 1,
+              yMin: 0,
+              yMax: 115,
+              focusX: 0.7,
+              focusY: 51,
+              focusLabel: 'rho=0.70: 51% Var (-49%)',
+              status: 'nominal',
+              statusLabel: '49% Sample Size Saved',
+              caption:
+                'When pre-experiment user spend correlates rho = 0.70 with experiment-window spend (measured strictly before assignment ts < assign_ts), CUPED cuts variance to 1 - 0.70^2 = 51%, nearly halving required sample size and experiment duration without biasing ATE.',
+              points: [
+                { x: 0.0, y: 100.0 },
+                { x: 0.15, y: 97.8 },
+                { x: 0.3, y: 91.0 },
+                { x: 0.45, y: 79.8 },
+                { x: 0.6, y: 64.0 },
+                { x: 0.7, y: 51.0 },
+                { x: 0.8, y: 36.0 },
+                { x: 0.9, y: 19.0 },
+                { x: 0.95, y: 9.8 },
+              ],
+            },
+            {
+              id: 'cuped-weak-covariate',
+              label: 'Weak Covariate (rho = 0.15)',
+              xLabel: 'Pre-Experiment Correlation |rho(Y, X_pre)|',
+              yLabel: 'Rem. Var %',
+              xMin: 0,
+              xMax: 1,
+              yMin: 0,
+              yMax: 115,
+              focusX: 0.15,
+              focusY: 97.8,
+              focusLabel: 'rho=0.15: 97.8% Var (-2.2%)',
+              status: 'watch',
+              statusLabel: '2.2% Cut (Minimal Gain)',
+              caption:
+                'With a noisy or cold-start covariate (rho = 0.15), 1 - 0.15^2 = 97.8% of variance remains -- yielding only a 2.2% sample-size reduction. Never substitute an in-experiment covariate to chase higher rho; post-assignment X biases treatment lift.',
+              points: [
+                { x: 0.0, y: 100.0 },
+                { x: 0.15, y: 97.8 },
+                { x: 0.3, y: 91.0 },
+                { x: 0.45, y: 79.8 },
+                { x: 0.6, y: 64.0 },
+                { x: 0.7, y: 51.0 },
+                { x: 0.8, y: 36.0 },
+                { x: 0.9, y: 19.0 },
+                { x: 0.95, y: 9.8 },
+              ],
+            },
+          ],
+        },
         {
           kind: 'animated-flow',
           id: 'vis-4-6-ab-governance',
@@ -2429,6 +2784,14 @@ phi = explainer.shap_values(X_sample)`,
         'nn.Module lifecycle, DataLoader num_workers/pin_memory bottlenecks, torch.amp BF16 vs FP16 GradScaler, model.eval()/inference_mode, and DDP vs FSDP/ZeRO sharding',
       estimatedMinutes: 35,
       professions: ['mlops', 'genai', 'systems', 'gcp'],
+      intuition: {
+        analogy:
+          'Running a kitchen where eight chefs each own one section of a 112-page cookbook (FSDP / ZeRO-3) instead of squeezing the entire 112-page binder onto every tiny cutting board (DDP OOM), while locking the oven settings before serving customers (`eval()` + `inference_mode()`).',
+        plainEnglish:
+          'Eliminate GPU starvation with multi-worker `pin_memory=True` DataLoaders and dynamic padding, run BF16 mixed precision on Ampere/Ada/L4 GPUs without `GradScaler`, and shard the `16 bytes/param` mixed-precision AdamW footprint (`112 GB` for 7B) across `N` devices via FSDP `FULL_SHARD` / ZeRO-3 (`16P/N = 14 GB/GPU` on 8 GPUs). In production serving, always pair `model.eval()`, `torch.inference_mode()`, and `safetensors` weights so Dropout, BatchNorm, and retained autograd graphs never corrupt latency or VRAM.',
+        keyTermIds: ['zero-offload', 'qlora', 'oom-killer', 'kv-cache', 'finops'],
+      },
+      step1AnchorVisualId: 'struct-4-7-zero-sharding-budget',
       painFirst: {
         headline: 'PyTorch API Returns Random Dropout Scores, Leaks VRAM & Starves GPU at 18% Utilization',
         scenario:
@@ -2479,6 +2842,110 @@ phi = explainer.shap_values(X_sample)`,
         },
       ],
       visuals: [
+        {
+          kind: 'structural-diagram',
+          variant: 'memory-budget',
+          id: 'struct-4-7-zero-sharding-budget',
+          title: 'Distributed Training GPU Memory per Device for 7B Model',
+          subtitle:
+            'Compare 16 bytes/param mixed-precision AdamW (112 GB static) sharded via FSDP / ZeRO-3 across 8 GPUs vs replicated DDP against a 24 GB L4 GPU ceiling.',
+          presets: [
+            {
+              id: 'fsdp-zero3-8gpus-l4',
+              label: 'FSDP / ZeRO-3 Across 8 GPUs (Inside 24 GB L4)',
+              totalCapacity: 24,
+              unit: 'GB',
+              softThreshold: 20,
+              hardThreshold: 24,
+              softLabel: '20 GB Safe',
+              hardLabel: '24 GB',
+              status: 'nominal',
+              statusLabel: '18.5 / 24 GB per GPU',
+              caption:
+                'FSDP FULL_SHARD (ZeRO-3) divides all 16 bytes/param across N = 8 ranks (112 GB / 8 = 14.0 GB/GPU static state) plus 4.5 GB checkpointed activations and all-gather buffers = 18.5 GB/GPU (77.1%), fitting cleanly inside 24 GB L4 VRAM.',
+              segments: [
+                {
+                  id: 'zero3-params-grads',
+                  label: 'BF16 Params + Grads (4P/8)',
+                  value: 3.5,
+                  accent: 'green',
+                  detail:
+                    'Sharded 2P BF16 weights (1.75 GB) + 2P BF16 gradients (1.75 GB) per rank; layers are all-gathered just-in-time and freed immediately after forward/backward.',
+                },
+                {
+                  id: 'zero3-master',
+                  label: 'FP32 Master Shard (4P/8)',
+                  value: 3.5,
+                  accent: 'blue',
+                  detail:
+                    '1/8th of the 28 GB FP32 master weights (3.5 GB/GPU) preserved in full precision for stable AdamW parameter updates.',
+                },
+                {
+                  id: 'zero3-adam',
+                  label: 'AdamW m+v Shard (8P/8)',
+                  value: 7.0,
+                  accent: 'purple',
+                  detail:
+                    '1/8th of the 56 GB first/second AdamW moment buffers (7.0 GB/GPU) updated strictly on owned parameter shards.',
+                },
+                {
+                  id: 'zero3-acts',
+                  label: 'Checkpt Acts + All-Gather',
+                  value: 4.5,
+                  accent: 'orange',
+                  detail:
+                    'Activation checkpointing, micro-batching, and transient FSDP layer all-gather + CUDA runtime buffers stay bounded within 4.5 GB/GPU.',
+                },
+              ],
+            },
+            {
+              id: 'ddp-16p-oom-breach',
+              label: 'Single-Device / DDP 16P Replication (OOM Breach)',
+              totalCapacity: 24,
+              unit: 'GB',
+              hardThreshold: 24,
+              hardLabel: '24 GB L4 OOM',
+              status: 'critical',
+              statusLabel: 'CUDA OOM (116.5 GB Needed)',
+              caption:
+                'DDP replicates all 16 bytes/param (2P weights + 2P grads + 4P FP32 master + 8P AdamW m/v = 112.0 GB) plus 4.5 GB activations/CUDA = 116.5 GB on EVERY GPU -- overflowing a 24 GB L4 by +92.5 GB (and even crashing an 80 GB A100/H100).',
+              segments: [
+                {
+                  id: 'ddp-params-grads',
+                  label: 'BF16 Params + Grads (4P)',
+                  value: 28.0,
+                  accent: 'orange',
+                  detail:
+                    'Full replicated 7B BF16 weights (14.0 GB) + full BF16 gradients (14.0 GB) already exceed a 24 GB L4 before optimizer states even allocate.',
+                },
+                {
+                  id: 'ddp-master',
+                  label: 'FP32 Master Weights (4P)',
+                  value: 28.0,
+                  accent: 'purple',
+                  detail:
+                    'Full replicated 28.0 GB FP32 master copy stored identically on every DDP rank.',
+                },
+                {
+                  id: 'ddp-adam',
+                  label: 'AdamW m+v States (8P)',
+                  value: 56.0,
+                  accent: 'red',
+                  detail:
+                    'Full replicated 56.0 GB FP32 AdamW momentum + variance buffers (8 bytes/param) dominate static VRAM and trigger instant CUDA OOM.',
+                },
+                {
+                  id: 'ddp-acts',
+                  label: 'Checkpt Acts + CUDA',
+                  value: 4.5,
+                  accent: 'yellow',
+                  detail:
+                    'Activations and CUDA runtime workspace add another 4.5 GB on top of 112.0 GB static state (116.5 GB total per rank).',
+                },
+              ],
+            },
+          ],
+        },
         {
           kind: 'animated-flow',
           id: 'vis-4-7-pytorch-dist',
@@ -2705,7 +3172,7 @@ fsdp_model = FSDP(
         pattern:
           'Develop and unit-test `nn.Module`, `DataLoader`, BF16 AMP, and QLoRA/FSDP loops locally on your RTX 4070 (`8 GB` VRAM) using gradient accumulation, then burst strictly bounded Spot training jobs on Vertex AI saving `.safetensors` checkpoints directly to GCS.',
         creditGuardrail:
-          'Protect both your $10/mo GDP recurring credits (`us-central1`) and $300 Trial: run PyTorch development and small fine-tunes on your local RTX 4070 (`$0`) or short-lived Spot GPU jobs that auto-terminate on completion -- NEVER deploy 24/7 Vertex AI GPU Online Endpoints (`~$540-$680/mo`) for experiments.',
+          'Protect both your `$10/mo GDP` recurring credits (`us-central1`) and `$300 Trial`: run PyTorch development and small fine-tunes on your local RTX 4070 (`$0`), use optional Tier-2B `colab-labs/colab-02-pytorch-amp-profiler/lab.ipynb` (`200 CUs/mo` included in Google AI Pro, L4 `22.5 GB` VRAM at `~1.6 CU/hr` with `runtime.unassign()`) as a `$0`-extra-GCP GPU training/profiling burst alongside local RTX 4070 development, or run short-lived Spot GPU jobs that auto-terminate on completion -- NEVER deploy 24/7 Vertex AI GPU Online Endpoints (`~$540-$680/mo`) for experiments.',
         cloudCrosswalk: {
           aws: 'Amazon SageMaker Training (SMDDP / FSDP) / EC2 g5/p4d Spot instances',
           azure: 'Azure ML Distributed PyTorch / DeepSpeed ZeRO jobs on NC/ND Spot VMs',

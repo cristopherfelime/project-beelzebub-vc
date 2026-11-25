@@ -25,6 +25,13 @@ export const ACT_5: ActDefinition = {
         'Multi-stage uv BuildKit builds, non-root USER 10001, .dockerignore, multi-arch & Trivy CVE scanning, systemd cgroup v2 guards, and Artifact Registry / Cloud Run',
       estimatedMinutes: 25,
       professions: ['mlops', 'gcp', 'systems'],
+      intuition: {
+        analogy:
+          'Shipping a production ML API in a single-stage root image is like moving into a spotless kitchen while still dragging the entire construction lumber yard, power saws, and house keys inside -- and leaving no circuit breaker on the stove.',
+        plainEnglish:
+          'Multi-stage BuildKit builds copy only the frozen runtime into a digest-pinned non-root container (`USER 10001`) so `SIGTERM` drains PID 1 cleanly, `.dockerignore` and Trivy block leaked secrets and CVEs, systemd cgroup v2 limits (`MemoryHigh`, `MemoryMax`, `OOMScoreAdjust`) isolate OOM killer blasts before databases die, and Cloud Run scale-to-zero eliminates idle compute cost.',
+        keyTermIds: ['distroless', 'cgroup', 'oom-killer', 'sigterm', 'cloud-run'],
+      },
       painFirst: {
         headline: '2.8 GB Root Docker Image Leaks `.env`, Fails CVE Scan & OOM-Kills Postgres on 1 GB Host',
         scenario:
@@ -440,6 +447,14 @@ CMD uvicorn app.main:app --host 0.0.0.0 --port 8000`,
         'Sync vs async queues, micro-batching trade-offs, Little\'s Law (L = lambda * W) instability at rho >= 0.8, and GPU endpoint billing traps',
       estimatedMinutes: 30,
       professions: ['mlops', 'gcp', 'systems'],
+      intuition: {
+        analogy:
+          'A checkout counter at 60% busy clears lines smoothly, but once shoppers arrive at 94% of cashier speed every minor sneeze turns into a 20-minute queue -- and leaving a dedicated GPU endpoint idling overnight is like paying a 24-hour valet for an empty parking lot.',
+        plainEnglish:
+          "Little's Law (`L = lambda * W`) and M/M/1 queueing show that latency bends sharply past 80% utilization (`rho >= 0.8`), so inference APIs offload blocking ONNX work off the event loop, enforce bounded admission control, use vLLM continuous batching for GPU throughput, and default to Cloud Run scale-to-zero or Vertex Batch Prediction to protect FinOps budgets and p99 SLOs.",
+        keyTermIds: ['littles-law', 'p99-latency', 'onnx', 'triton-vllm', 'cloud-run', 'finops'],
+      },
+      step1AnchorVisualId: 'struct-5-2-erlang-knee-curve',
       painFirst: {
         headline: 'API Hits 90% CPU and P99 Latency Jumps 15x While Idle Vertex L4 Endpoint Burns $500+',
         scenario:
@@ -478,6 +493,80 @@ CMD uvicorn app.main:app --host 0.0.0.0 --port 8000`,
         },
       ],
       visuals: [
+        {
+          kind: 'structural-diagram',
+          variant: 'response-curve',
+          id: 'struct-5-2-erlang-knee-curve',
+          title: 'Erlang-C / M/M/1 Latency Knee vs Server Utilization (rho -> 1)',
+          subtitle:
+            'Inspect how E[W_total] = E[S] / (1 - rho) with E[S] = 10ms stays flat below rho = 0.70 and shoots vertical past the rho >= 0.80 saturation knee.',
+          presets: [
+            {
+              id: 'healthy-headroom-rho-60',
+              label: 'Healthy Headroom (rho = 0.60)',
+              xLabel: 'Server Utilization rho = lambda / mu',
+              yLabel: 'E[W] ms',
+              xMin: 0,
+              xMax: 1,
+              yMin: 0,
+              yMax: 250,
+              dangerStartX: 0.8,
+              dangerLabel: 'Knee >= 0.80',
+              focusX: 0.6,
+              focusY: 25,
+              focusLabel: 'rho=0.60 (25ms)',
+              status: 'nominal',
+              statusLabel: '2.5x E[S] | Flat Queue',
+              caption:
+                'At E[S] = 10ms and utilization rho = 0.60, M/M/1 total latency is 10 / (1 - 0.60) = 25ms (15ms queue wait). Triggering HPA scale-up at 60-70% utilization leaves headroom to absorb traffic bursts before reaching the rho >= 0.80 cliff.',
+              points: [
+                { x: 0.1, y: 11.1 },
+                { x: 0.25, y: 13.3 },
+                { x: 0.4, y: 16.7 },
+                { x: 0.5, y: 20.0 },
+                { x: 0.6, y: 25.0 },
+                { x: 0.7, y: 33.3 },
+                { x: 0.8, y: 50.0 },
+                { x: 0.85, y: 66.7 },
+                { x: 0.9, y: 100.0 },
+                { x: 0.94, y: 166.7 },
+                { x: 0.96, y: 250.0 },
+              ],
+            },
+            {
+              id: 'saturation-knee-rho-94',
+              label: 'Saturation Knee Breach (rho = 0.94)',
+              xLabel: 'Server Utilization rho = lambda / mu',
+              yLabel: 'E[W] ms',
+              xMin: 0,
+              xMax: 1,
+              yMin: 0,
+              yMax: 250,
+              dangerStartX: 0.8,
+              dangerLabel: 'Knee >= 0.80',
+              focusX: 0.94,
+              focusY: 166.7,
+              focusLabel: '0.94 (167ms)',
+              status: 'critical',
+              statusLabel: '16.7x E[S] | Queue Cliff',
+              caption:
+                'Crossing past rho = 0.80 pushes the curve vertical: at rho = 0.94, total latency leaps to 10 / (1 - 0.94) = 166.7ms (15.7x wait overhead) while queue depth L = lambda * W explodes into upstream timeouts and retry storms unless bounded admission sheds overflow with HTTP 503.',
+              points: [
+                { x: 0.1, y: 11.1 },
+                { x: 0.25, y: 13.3 },
+                { x: 0.4, y: 16.7 },
+                { x: 0.5, y: 20.0 },
+                { x: 0.6, y: 25.0 },
+                { x: 0.7, y: 33.3 },
+                { x: 0.8, y: 50.0 },
+                { x: 0.85, y: 66.7 },
+                { x: 0.9, y: 100.0 },
+                { x: 0.94, y: 166.7 },
+                { x: 0.96, y: 250.0 },
+              ],
+            },
+          ],
+        },
         {
           kind: 'formula-explorer',
           id: 'vis-5-2-littles-law',
@@ -663,7 +752,7 @@ async def predict(req: PredictRequest):
         pattern:
           'Serve lightweight ONNX models on Cloud Run CPU (`min-instances=0`), schedule bulk jobs on Vertex Batch Prediction, and reserve Vertex Online Endpoints or Cloud Run GPU exclusively for genuine real-time deep-learning SLAs.',
         creditGuardrail:
-          'CRITICAL $10/mo GDP & $300 TRIAL WARNING: One idle `24/7` `g2-standard-4` + NVIDIA L4 Vertex AI Endpoint (`min_replica_count=1`) costs ~$0.75-$0.95/hr (~$540-$680/mo), nuking `$10/mo` in ~12 hours and `$300` in ~14 days! Serve ONNX on Cloud Run CPU (`us-central1`, `min-instances=0`, `INGRESS_TRAFFIC_ALL` + IAM invoker, $0 idle), use Vertex Batch Prediction for offline jobs, and always run `endpoint.undeploy_all()`.',
+          'CRITICAL $10/mo GDP & $300 TRIAL WARNING: One idle `24/7` `g2-standard-4` + NVIDIA L4 Vertex AI Endpoint (`min_replica_count=1`) costs ~$0.75-$0.95/hr (~$540-$680/mo), nuking `$10/mo` in ~12 hours and `$300` in ~14 days! Serve ONNX on Cloud Run CPU (`us-central1`, `min-instances=0`, `INGRESS_TRAFFIC_ALL` + IAM invoker, $0 idle), use Vertex Batch Prediction for offline jobs, run optional Tier-2B `colab-labs/colab-03-vllm-kvcache-bench/lab.ipynb` (`200 CUs/mo` included in Google AI Pro, `$0` extra GCP spend with `runtime.unassign()`) for L4 vLLM / KV-cache benchmarking, and always run `endpoint.undeploy_all()`.',
         cloudCrosswalk: {
           aws: 'SageMaker Serverless Inference / Async Inference / Batch Transform',
           azure: 'Azure ML Managed Online Endpoints / Batch Endpoints + Container Apps GPU',
@@ -860,6 +949,14 @@ async def predict(req: PredictRequest):
         'Control plane vs kubelet, QoS eviction rules, Linux cgroup Exit 137, CFS CPU throttling, probes, HPA math, GPU taints, and GKE Autopilot vs Standard',
       estimatedMinutes: 35,
       professions: ['k8s', 'mlops', 'gcp', 'systems'],
+      intuition: {
+        analogy:
+          'Kubernetes scheduling is like assigning airplane seats by luggage reservation (`requests`), locking an overhead bin latch (`limits.memory`) that snaps shut with Exit 137 if overstuffed, and waiting 5 seconds at the boarding gate (`preStop`) so passengers stop walking down the jetbridge before the door closes.',
+        plainEnglish:
+          'The scheduler places Pods strictly by resource requests while kubelet enforces cgroup limits, QoS eviction tiers (`Guaranteed` vs `Burstable` vs `BestEffort`), and health probes (`startupProbe`, `readinessProbe`, `livenessProbe`). Pairing headroom above peak RSS against the OOM killer, a `preStop` drain sleep against rollout 502s, and request-backed HPA targets keeps ML deployments stable.',
+        keyTermIds: ['k8s-qos', 'oom-killer', 'probes', 'prestop', 'hpa', 'cgroup'],
+      },
+      step1AnchorVisualId: 'struct-5-3-k8s-qos-oom',
       painFirst: {
         headline: 'Canary Deployment Drops 502s, Restarts Every 20s, Then Dies with OOMKilled Exit 137',
         scenario:
@@ -907,6 +1004,96 @@ async def predict(req: PredictRequest):
         },
       ],
       visuals: [
+        {
+          kind: 'structural-diagram',
+          variant: 'memory-budget',
+          id: 'struct-5-3-k8s-qos-oom',
+          title: 'Kubernetes Pod Memory Request / Limit: Guaranteed QoS vs Exit 137 OOMKilled',
+          subtitle:
+            'Compare a Guaranteed QoS ONNX pod (`requests == limits == 1024Mi`) against a tight Burstable 512Mi ceiling breached by a 128Mi burst spike.',
+          presets: [
+            {
+              id: 'guaranteed-qos-onnx-headroom',
+              label: 'Guaranteed QoS with Safe ONNX Headroom',
+              totalCapacity: 1024,
+              unit: 'MiB',
+              softThreshold: 768,
+              hardThreshold: 1024,
+              softLabel: '75% Target',
+              hardLabel: 'Req=Lim',
+              status: 'nominal',
+              statusLabel: 'Guaranteed QoS (Safe)',
+              caption:
+                'Setting requests.memory == limits.memory == 1024 MiB (with equal CPU request/limit) assigns Guaranteed QoS (evicted last under node pressure). Steady ONNX serving uses 720 MiB (70.3%), preserving 304 MiB headroom for burst tensors and OS page cache.',
+              segments: [
+                {
+                  id: 'python-uvicorn',
+                  label: 'Python + Uvicorn Base',
+                  value: 180,
+                  accent: 'blue',
+                  detail:
+                    'Python interpreter, FastAPI ASGI runtime, and single-threaded worker buffers accounted inside cgroup memory.current.',
+                },
+                {
+                  id: 'onnx-weights',
+                  label: 'ONNX Runtime + Weights',
+                  value: 340,
+                  accent: 'green',
+                  detail:
+                    'Pre-loaded ONNX inference graph and operator arenas warmed before startupProbe and readinessProbe pass.',
+                },
+                {
+                  id: 'req-buffers-cache',
+                  label: 'Request Arena + Cache',
+                  value: 200,
+                  accent: 'purple',
+                  detail:
+                    'Concurrent tensor batches plus reclaimable OS page cache stay below the 768 MiB target and well clear of the 1024 MiB Guaranteed ceiling.',
+                },
+              ],
+            },
+            {
+              id: 'spike-128mi-exit-137',
+              label: '128Mi Spike Breaching Limit (Exit 137)',
+              totalCapacity: 512,
+              unit: 'MiB',
+              softThreshold: 256,
+              hardThreshold: 512,
+              softLabel: 'Req 256Mi',
+              hardLabel: 'Lim 512Mi',
+              status: 'critical',
+              statusLabel: 'OOMKilled (Exit 137)',
+              caption:
+                'A Burstable pod (`requests: 256Mi`, `limits: 512Mi`) idling at 460 MiB RSS receives a 128 MiB concurrent inference spike (total 588 MiB > 512 MiB memory.max), triggering an instant Linux kernel SIGKILL (`128 + 9 = Exit 137 OOMKilled`) and CrashLoopBackOff.',
+              segments: [
+                {
+                  id: 'base-runtime-oom',
+                  label: 'Python + Uvicorn',
+                  value: 140,
+                  accent: 'blue',
+                  detail:
+                    'Baseline container RSS before ONNX model weights and request tensors allocate.',
+                },
+                {
+                  id: 'onnx-graph-oom',
+                  label: 'ONNX Graph + Buffers',
+                  value: 320,
+                  accent: 'orange',
+                  detail:
+                    'Loaded ONNX model weights plus steady request buffers push RSS to 460 MiB -- already well over the 256 MiB Burstable request and only 52 MiB shy of memory.max.',
+                },
+                {
+                  id: 'spike-128mi',
+                  label: '128Mi Burst Spike',
+                  value: 128,
+                  accent: 'red',
+                  detail:
+                    'A 128 MiB burst batch drives memory.current to 588 MiB (+76 MiB over the 512 MiB limit), causing cgroup v2 to terminate the container with Exit 137.',
+                },
+              ],
+            },
+          ],
+        },
         {
           kind: 'formula-explorer',
           id: 'vis-5-3-k8s-sizing',
@@ -1351,6 +1538,14 @@ spec:
         'Training vs serving feature skew, PSI and KS tests, shadow vs 90/10 canary rollouts, OpenTelemetry/Prometheus, and GCP billing budgets',
       estimatedMinutes: 25,
       professions: ['mlops', 'gcp', 'k8s'],
+      intuition: {
+        analogy:
+          'Checking only HTTP 200 uptime on a fraud model is like verifying a smoke detector has battery power while its sensor is taped over -- you need histogram drift alarms (PSI), bounded telemetry labels, and a fuel-burn gauge (SLO burn rate) that pages only when your monthly reliability tank is emptying fast right now.',
+        plainEnglish:
+          'Production ML observability pairs Population Stability Index (PSI) and score-bucket monitoring for silent feature skew with bounded-label Prometheus histograms (`sum by (le)` before `histogram_quantile`) to prevent cardinality explosion, OTel tail sampling to keep 100% of slow p99 and error traces, and multi-window SLO burn rate alerts (`14.4x` across `1h` and `5m`) to filter transient blips.',
+        keyTermIds: ['psi', 'burn-rate', 'prometheus', 'cardinality', 'p99-latency'],
+      },
+      step1AnchorVisualId: 'struct-5-4-slo-burn-curve',
       painFirst: {
         headline: 'API Returns 200 OK in <15ms While Model Drift Quietly Halves Fraud Catch Rate',
         scenario:
@@ -1401,6 +1596,74 @@ spec:
         },
       ],
       visuals: [
+        {
+          kind: 'structural-diagram',
+          variant: 'response-curve',
+          id: 'struct-5-4-slo-burn-curve',
+          title: 'Multi-Window SLO Error-Budget Burn Rate Curve (99.9% / 30d = 720h)',
+          subtitle:
+            'Compare slow 2x drift (ticket-worthy) against 14.4x fast burn consuming 2% of a 30-day budget per hour across both 1h and 5m windows.',
+          presets: [
+            {
+              id: 'slo-2x-gradual-ticket',
+              label: 'Gradual 2x Drift (Ticket Alert)',
+              xLabel: 'Burn Rate Multiplier (x of 0.1% SLO)',
+              yLabel: '1h Burn %',
+              xMin: 0,
+              xMax: 20,
+              yMin: 0,
+              yMax: 3,
+              dangerStartX: 14.4,
+              dangerLabel: 'Page >= 14.4x',
+              focusX: 2,
+              focusY: 0.28,
+              focusLabel: '2x (0.28%/h)',
+              status: 'watch',
+              statusLabel: 'Ticket Only (15d Exhaust)',
+              caption:
+                'At 2x burn on a 99.9% 30-day SLO (0.2% error rate vs 0.1% allowed), the service consumes 0.28% of its monthly error budget per hour (exhausting in 15 days). Route gradual drift to a business-hours ticket rather than waking on-call.',
+              points: [
+                { x: 0, y: 0 },
+                { x: 1, y: 0.14 },
+                { x: 2, y: 0.28 },
+                { x: 6, y: 0.83 },
+                { x: 10, y: 1.39 },
+                { x: 14.4, y: 2.0 },
+                { x: 18, y: 2.5 },
+                { x: 20, y: 2.78 },
+              ],
+            },
+            {
+              id: 'slo-14-4x-fast-page',
+              label: '14.4x Fast Burn Over 1h & 5m (Page Alert)',
+              xLabel: 'Burn Rate Multiplier (x of 0.1% SLO)',
+              yLabel: '1h Burn %',
+              xMin: 0,
+              xMax: 20,
+              yMin: 0,
+              yMax: 3,
+              dangerStartX: 14.4,
+              dangerLabel: 'Page >= 14.4x',
+              focusX: 14.4,
+              focusY: 2.0,
+              focusLabel: '14.4x (2%/h)',
+              status: 'critical',
+              statusLabel: 'Page Now (50h Exhaust)',
+              caption:
+                'At 14.4x burn (1.44% error rate), 2.0% of the entire 30-day error budget vanishes in 1 hour (50h to full exhaustion). Gating the page on BOTH 1h >= 14.4x AND 5m >= 14.4x confirms the incident is actively burning right now rather than already recovering.',
+              points: [
+                { x: 0, y: 0 },
+                { x: 1, y: 0.14 },
+                { x: 2, y: 0.28 },
+                { x: 6, y: 0.83 },
+                { x: 10, y: 1.39 },
+                { x: 14.4, y: 2.0 },
+                { x: 18, y: 2.5 },
+                { x: 20, y: 2.78 },
+              ],
+            },
+          ],
+        },
         {
           kind: 'animated-flow',
           id: 'vis-5-4-canary-drift',
@@ -1832,6 +2095,20 @@ def predict(request: Request, payload: dict):
         'Why force-reset breaks teams, reverting merge commits with -m 1, the revert-the-revert trap, SemVer annotated tags, and blameless postmortems',
       estimatedMinutes: 30,
       professions: ['git', 'k8s', 'mlops'],
+      intuition: {
+        analogy:
+          "Shared `main` is a public accounting ledger: you never rip out yesterday's page with `git reset --hard` because every teammate's copy references those page numbers -- instead you post a forward reversal entry (`git revert -m 1`) and cut a tagged hotfix.",
+        plainEnglish:
+          'Once commits land on protected `main`, roll back broken `--no-ff` merges forward with `git revert -m 1` (and revert the revert before re-merging the same branch), keep reviews small with stacked branches and `git rebase --onto`, backport urgent patches via `git cherry-pick` and Conventional Commits, and seal releases with annotated SemVer tags plus blameless postmortems.',
+        keyTermIds: [
+          'git-revert',
+          'stacked-branches',
+          'cherry-pick',
+          'merge-vs-rebase',
+          'conventional-commits',
+          'git-rebase',
+        ],
+      },
       painFirst: {
         headline: 'Bad Canary Merge Breaks Staging — Teammate Force-Resets main & Re-Merge Silently Drops Code',
         scenario:
@@ -2219,6 +2496,13 @@ git push origin v1.0.1`,
         'HCL modules, remote state locking & drift, plan/apply gates, K8s Services/Gateway API/NetworkPolicies/RBAC/Secrets/PDBs, Helm/ArgoCD GitOps, and BuildKit+Trivy+Cosign CI/CD',
       estimatedMinutes: 35,
       professions: ['k8s', 'gcp', 'git', 'mlops'],
+      intuition: {
+        analogy:
+          'Managing cloud infrastructure with laptop state files and `:latest` tags is like two builders editing separate blueprints in pencil while trucks drop uninspected crates onto the site -- locked remote state, GitOps reconciliation, signed `@sha256` digests, and PodDisruptionBudgets turn every change into an auditable contract.',
+        plainEnglish:
+          'Codify infrastructure in modular HCL backed by locked remote Terraform state and PR-reviewed plans, harden Kubernetes clusters with Gateway API, CoreDNS-aware default-deny NetworkPolicies, least-privilege RBAC, and PodDisruptionBudgets, and deliver Trivy-scanned, WIF/OIDC Cosign-signed `@sha256` image digests through pull-based ArgoCD GitOps.',
+        keyTermIds: ['terraform-state', 'pod-disruption-budget', 'iam-least-privilege', 'wif', 'docker-dns'],
+      },
       painFirst: {
         headline: 'Unlocked Local `terraform.tfstate` Clobbers Prod VPC While Node Upgrade Drains All Pods',
         scenario:
@@ -2660,6 +2944,13 @@ spec:
         'VPC subnet CIDR design, Private Service Connect vs Cloud NAT egress traps, split-horizon DNS, L4/L7 TLS/mTLS & cert-manager, and KMS/CMEK envelope encryption & secret rotation',
       estimatedMinutes: 35,
       professions: ['gcp', 'k8s', 'systems', 'mlops'],
+      intuition: {
+        analogy:
+          'VPC Peering is a direct bridge between two islands -- crossing a middle island does not connect the outer two -- while KMS envelope encryption puts heavy cargo in a fast local safe (DEK) and locks only the tiny safe key inside the cloud vault (CMEK).',
+        plainEnglish:
+          'Plan non-overlapping VPC CIDR ranges (`2^(32-prefix) - 4` usable GCP IPs), bridge multi-VPC services via Private Service Connect instead of assuming transitive peering, lower pod `ndots:2` and automate TLS/mTLS with `cert-manager`, wrap local AES DEKs with Cloud KMS CMEK under its 64 KiB cap, and protect FinOps budgets by serving Cloud Run via IAM without idle `$18+/mo` load balancers or NAT gateways.',
+        keyTermIds: ['vpc-cidr', 'private-service-connect', 'cmek', 'tls', 'finops', 'cloud-run'],
+      },
       painFirst: {
         headline: 'Hub-Spoke VPC Peering Drops DB Packets While Unused NAT & Load Balancer Burn $54/mo',
         scenario:

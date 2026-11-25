@@ -20,6 +20,14 @@ export const ACT_1: ActDefinition = {
       subtitle: 'Row vs columnar layout, Dictionary/RLE compression, min/max zonemaps, zero-copy Arrow & LSM compaction',
       estimatedMinutes: 35,
       professions: ['de', 'systems'],
+      intuition: {
+        analogy:
+          'Reading a wide CSV for one revenue column is like pulling every folder out of a warehouse just to check one line on each invoice; Parquet stores each column in its own labeled drawer with min/max stickers on the front so you open only what matches.',
+        plainEnglish:
+          'Match storage layout to workload physics: row-oriented B-Trees serve fast OLTP point updates, LSM-Trees absorb sequential write bursts via MemTable + WAL + compaction, and columnar Parquet + zero-copy Apache Arrow let analytical engines skip unread columns and non-matching row groups.',
+        keyTermIds: ['parquet', 'apache-arrow', 'btree', 'lsm-tree', 'wal'],
+      },
+      step1AnchorVisualId: 'struct-1-1-parquet-zonemap',
       painFirst: {
         headline: 'A 12 GB CSV analytics script OOMs at 42 GB RAM while Spark spends 45s just booting JVM executors',
         scenario:
@@ -71,6 +79,80 @@ export const ACT_1: ActDefinition = {
         },
       ],
       visuals: [
+        {
+          kind: 'structural-diagram',
+          variant: 'matrix-grid',
+          id: 'struct-1-1-parquet-zonemap',
+          title: 'Parquet Row-Group Zonemap & Column Projection Pruning',
+          subtitle:
+            'Query: `SELECT event_ts, amount FROM orders WHERE event_ts >= 2026-10-22` across 4 Row Groups x 5 Columns.',
+          presets: [
+            {
+              id: 'csv-full-scan',
+              label: 'CSV Full Scan (All Columns & Rows)',
+              rowLabels: ['RG0 (Oct 01-07)', 'RG1 (Oct 08-14)', 'RG2 (Oct 15-21)', 'RG3 (Oct 22-31)'],
+              colLabels: ['order_id', 'event_ts', 'amount', 'email', 'payload_json'],
+              status: 'critical',
+              statusLabel: '20/20 Chunks Read (100% I/O)',
+              caption:
+                'Row-oriented CSV has no column boundaries or footer zonemaps: the engine must read and parse all 5 columns across every date slice even though 90% of bytes are discarded.',
+              cells: [
+                { row: 0, col: 0, state: 'active', accent: 'red', valueLabel: 'FULL SCAN', detail: 'Unused column order_id in out-of-range Oct 01-07 slice still parsed into RAM.' },
+                { row: 0, col: 1, state: 'active', accent: 'red', valueLabel: 'FULL SCAN', detail: 'Row-oriented CSV cannot skip Oct 01-07 without parsing every line.' },
+                { row: 0, col: 2, state: 'active', accent: 'red', valueLabel: 'FULL SCAN', detail: 'Amount values from Oct 01-07 decoded and immediately filtered out.' },
+                { row: 0, col: 3, state: 'active', accent: 'red', valueLabel: 'FULL SCAN', detail: 'Unused string column email inflates Python/Pandas heap memory.' },
+                { row: 0, col: 4, state: 'active', accent: 'red', valueLabel: 'FULL SCAN', detail: 'Wide payload_json blob dominates disk I/O even though never selected.' },
+                { row: 1, col: 0, state: 'active', accent: 'red', valueLabel: 'FULL SCAN', detail: 'Unused column order_id in Oct 08-14 slice read needlessly.' },
+                { row: 1, col: 1, state: 'active', accent: 'red', valueLabel: 'FULL SCAN', detail: 'CSV lacks min/max statistics to skip Oct 08-14 dates.' },
+                { row: 1, col: 2, state: 'active', accent: 'red', valueLabel: 'FULL SCAN', detail: 'Out-of-range Oct 08-14 amounts scanned and discarded.' },
+                { row: 1, col: 3, state: 'active', accent: 'red', valueLabel: 'FULL SCAN', detail: 'Unused string column email scanned in Oct 08-14.' },
+                { row: 1, col: 4, state: 'active', accent: 'red', valueLabel: 'FULL SCAN', detail: 'Unused wide JSON column scanned in Oct 08-14.' },
+                { row: 2, col: 0, state: 'active', accent: 'red', valueLabel: 'FULL SCAN', detail: 'Unused column order_id scanned in Oct 15-21.' },
+                { row: 2, col: 1, state: 'active', accent: 'red', valueLabel: 'FULL SCAN', detail: 'CSV parses every Oct 15-21 timestamp string before discarding.' },
+                { row: 2, col: 2, state: 'active', accent: 'red', valueLabel: 'FULL SCAN', detail: 'Out-of-range Oct 15-21 amounts read and thrown away.' },
+                { row: 2, col: 3, state: 'active', accent: 'red', valueLabel: 'FULL SCAN', detail: 'Unused email column parsed in Oct 15-21.' },
+                { row: 2, col: 4, state: 'active', accent: 'red', valueLabel: 'FULL SCAN', detail: 'Unused payload_json parsed in Oct 15-21.' },
+                { row: 3, col: 0, state: 'active', accent: 'red', valueLabel: 'FULL SCAN', detail: 'Row matches date filter, yet unused order_id still gets parsed in CSV.' },
+                { row: 3, col: 1, state: 'active', accent: 'orange', valueLabel: 'READ (Used)', detail: 'Matching Oct 22-31 event_ts values required by WHERE and SELECT.' },
+                { row: 3, col: 2, state: 'active', accent: 'orange', valueLabel: 'READ (Used)', detail: 'Matching Oct 22-31 amount values required by aggregation.' },
+                { row: 3, col: 3, state: 'active', accent: 'red', valueLabel: 'FULL SCAN', detail: 'Unused email strings allocated in memory despite not being selected.' },
+                { row: 3, col: 4, state: 'active', accent: 'red', valueLabel: 'FULL SCAN', detail: 'Wide payload_json parsed line-by-line even inside matching date range.' },
+              ],
+            },
+            {
+              id: 'parquet-pruned',
+              label: 'Parquet Column + Zonemap Pruning',
+              rowLabels: ['RG0 (Oct 01-07)', 'RG1 (Oct 08-14)', 'RG2 (Oct 15-21)', 'RG3 (Oct 22-31)'],
+              colLabels: ['order_id', 'event_ts', 'amount', 'email', 'payload_json'],
+              status: 'nominal',
+              statusLabel: '2/20 Chunks Read (90% Pruned)',
+              caption:
+                'Parquet footer zonemaps skip Row Groups RG0-RG2 (`max(event_ts) < 2026-10-22`), and column projection skips `order_id`, `email`, and `payload_json` inside RG3 -- reading just 2/20 column chunks zero-copy into Arrow.',
+              cells: [
+                { row: 0, col: 0, state: 'pruned', accent: 'green', valueLabel: 'RG+COL SKIP', detail: 'Skipped by both column projection and RG0 footer zonemap (max=Oct 07 < Oct 22).' },
+                { row: 0, col: 1, state: 'pruned', accent: 'green', valueLabel: 'ZONEMAP SKIP', detail: 'Parquet footer reports max(event_ts)=2026-10-07 < 2026-10-22; entire Row Group 0 skipped without reading data pages.' },
+                { row: 0, col: 2, state: 'pruned', accent: 'green', valueLabel: 'ZONEMAP SKIP', detail: 'Entire Row Group 0 pruned via event_ts footer zonemap.' },
+                { row: 0, col: 3, state: 'pruned', accent: 'green', valueLabel: 'RG+COL SKIP', detail: 'Skipped by both column projection and RG0 zonemap.' },
+                { row: 0, col: 4, state: 'pruned', accent: 'green', valueLabel: 'RG+COL SKIP', detail: 'Wide payload_json untouched; skipped by projection and RG0 zonemap.' },
+                { row: 1, col: 0, state: 'pruned', accent: 'green', valueLabel: 'RG+COL SKIP', detail: 'Skipped by both column projection and RG1 footer zonemap (max=Oct 14 < Oct 22).' },
+                { row: 1, col: 1, state: 'pruned', accent: 'green', valueLabel: 'ZONEMAP SKIP', detail: 'Parquet footer reports max(event_ts)=2026-10-14 < 2026-10-22; RG1 skipped.' },
+                { row: 1, col: 2, state: 'pruned', accent: 'green', valueLabel: 'ZONEMAP SKIP', detail: 'RG1 amount chunk never fetched from disk or GCS.' },
+                { row: 1, col: 3, state: 'pruned', accent: 'green', valueLabel: 'RG+COL SKIP', detail: 'Skipped by both column projection and RG1 zonemap.' },
+                { row: 1, col: 4, state: 'pruned', accent: 'green', valueLabel: 'RG+COL SKIP', detail: 'Wide payload_json untouched in RG1.' },
+                { row: 2, col: 0, state: 'pruned', accent: 'green', valueLabel: 'RG+COL SKIP', detail: 'Skipped by both column projection and RG2 footer zonemap (max=Oct 21 < Oct 22).' },
+                { row: 2, col: 1, state: 'pruned', accent: 'green', valueLabel: 'ZONEMAP SKIP', detail: 'Parquet footer reports max(event_ts)=2026-10-21 < 2026-10-22; RG2 skipped.' },
+                { row: 2, col: 2, state: 'pruned', accent: 'green', valueLabel: 'ZONEMAP SKIP', detail: 'RG2 amount chunk pruned before decompression.' },
+                { row: 2, col: 3, state: 'pruned', accent: 'green', valueLabel: 'RG+COL SKIP', detail: 'Skipped by both column projection and RG2 zonemap.' },
+                { row: 2, col: 4, state: 'pruned', accent: 'green', valueLabel: 'RG+COL SKIP', detail: 'Wide payload_json untouched in RG2.' },
+                { row: 3, col: 0, state: 'pruned', accent: 'green', valueLabel: 'COL PRUNED', detail: 'RG3 matches the date predicate, but order_id is not in SELECT so its column byte range is skipped.' },
+                { row: 3, col: 1, state: 'active', accent: 'blue', valueLabel: 'READ 12 MB', detail: 'Projected & zonemap-matched column chunk decoded directly into zero-copy Apache Arrow timestamp vector.' },
+                { row: 3, col: 2, state: 'active', accent: 'blue', valueLabel: 'READ 8 MB', detail: 'Projected Dictionary/RLE-compressed amount chunk streamed straight into SIMD aggregation.' },
+                { row: 3, col: 3, state: 'pruned', accent: 'green', valueLabel: 'COL PRUNED', detail: 'Column projection pushdown skips email bytes inside RG3 completely.' },
+                { row: 3, col: 4, state: 'pruned', accent: 'green', valueLabel: 'COL PRUNED', detail: 'Column projection pushdown skips heavy payload_json blobs inside RG3.' },
+              ],
+            },
+          ],
+        },
         {
           kind: 'formula-explorer',
           id: 'formula-ch-1-1-storage-io',
@@ -414,6 +496,14 @@ out = (
       subtitle: 'Fact grain, Star Schema, Bronze/Silver/Gold isolation, uuid5 contracts & SCD-2 time accuracy',
       estimatedMinutes: 35,
       professions: ['de'],
+      intuition: {
+        analogy:
+          'Overwriting a merchant tier in place is like crossing out an old price tag with permanent marker and losing last quarter receipts; SCD Type 2 files a dated amendment card so historical invoices still join to the exact tier active on the day they occurred.',
+        plainEnglish:
+          'Isolate immutable raw files in Bronze, enforce deterministic `uuid5` keys and Quarantine gates in Silver, and model Star Schema facts against half-open `[valid_from, valid_to)` SCD Type 2 dimension ranges so replays and historical audits stay exact.',
+        keyTermIds: ['scd-type-2', 'medallion', 'idempotency', 'pydantic', 'data-contract'],
+      },
+      step1AnchorVisualId: 'struct-1-2-scd2-ranges',
       painFirst: {
         headline: 'Updating a merchant\'s fee tier in place rewrites last year\'s historical revenue audit',
         scenario:
@@ -465,6 +555,127 @@ out = (
         },
       ],
       visuals: [
+        {
+          kind: 'structural-diagram',
+          variant: 'timeline-lanes',
+          id: 'struct-1-2-scd2-ranges',
+          title: 'SCD Type 2 Version Ranges [valid_from, valid_to) & Historical ASOF Fact Join',
+          subtitle:
+            'Compare immutable SCD Type 2 version windows against destructive SCD Type 1 in-place updates when `m_100` upgrades on Nov 15.',
+          presets: [
+            {
+              id: 'scd2-pit-join',
+              label: 'Accurate Point-in-Time History Join',
+              xAxisLabel: 'Effective Time [valid_from, valid_to) -- Q3 to Q4 2026',
+              status: 'nominal',
+              statusLabel: '100% Audit Accuracy',
+              caption:
+                'Half-open `[valid_from, valid_to)` ranges with deterministic `uuid5` surrogate keys keep the Oct 02 order pinned to Standard (250 bps) while Nov 20 joins Enterprise (150 bps) without rewriting history.',
+              lanes: [
+                { id: 'dim-v1', label: 'dim_merchant v1' },
+                { id: 'dim-v2', label: 'dim_merchant v2' },
+                { id: 'fact-orders', label: 'fact_orders Join' },
+              ],
+              events: [
+                {
+                  id: 'ev-v1',
+                  laneIndex: 0,
+                  label: 'Standard [Jul 1, Nov 15)',
+                  startPct: 2,
+                  endPct: 55,
+                  accent: 'blue',
+                  detail:
+                    'Closed dimension version (is_current=false, valid_to=2026-11-15T00:00Z). Preserves Standard tier (250 bps) for every historical order prior to upgrade.',
+                },
+                {
+                  id: 'ev-v2',
+                  laneIndex: 1,
+                  label: 'Enterprise [Nov 15, NULL)',
+                  startPct: 55,
+                  endPct: 98,
+                  accent: 'green',
+                  detail:
+                    'Active version (is_current=true, valid_to=NULL to avoid 9999-12-31 timestamp[ns] overflow). Opened atomically inside BEGIN..COMMIT on row_hash change with a new uuid5 surrogate key.',
+                },
+                {
+                  id: 'ev-ord-oct',
+                  laneIndex: 2,
+                  label: 'Oct 02 -> v1 (Std)',
+                  startPct: 10,
+                  endPct: 42,
+                  accent: 'blue',
+                  detail:
+                    'Historical order (order_ts=2026-10-02) satisfies order_ts >= valid_from AND order_ts < valid_to on v1, preserving Standard 250 bps margin.',
+                },
+                {
+                  id: 'ev-ord-nov',
+                  laneIndex: 2,
+                  label: 'Nov 20 -> v2 (Ent)',
+                  startPct: 64,
+                  endPct: 94,
+                  accent: 'green',
+                  detail:
+                    'Post-upgrade order (order_ts=2026-11-20) matches open v2 row (valid_to IS NULL), attributing Q4 revenue cleanly to Enterprise 150 bps.',
+                },
+              ],
+              markers: [
+                { id: 'mk-oct', label: 'Oct 02 Fact', atPct: 26, accent: 'blue' },
+                { id: 'mk-upgrade', label: 'Nov 15 Upgrade', atPct: 55, accent: 'orange' },
+                { id: 'mk-nov', label: 'Nov 20 Fact', atPct: 79, accent: 'green' },
+              ],
+            },
+            {
+              id: 'scd1-overwrite-corruption',
+              label: 'Type 1 Overwrite Losing Historical Tier',
+              xAxisLabel: 'Single In-Place Row Update -- Historical Audit Rewritten',
+              status: 'critical',
+              statusLabel: 'Q3 Audit Corrupted',
+              caption:
+                'SCD Type 1 mutates `dim_merchant` in place on Nov 15, erasing the historical Standard tier so every Q3/Oct fact silently re-attributes to Enterprise during Finance audits.',
+              lanes: [
+                { id: 'dim-t1', label: 'dim_merchant (T1)' },
+                { id: 'fact-orders-t1', label: 'fact_orders Join' },
+              ],
+              events: [
+                {
+                  id: 'ev-t1-overwritten',
+                  laneIndex: 0,
+                  label: 'OVERWRITTEN: Enterprise 150bps (No History)',
+                  startPct: 2,
+                  endPct: 98,
+                  accent: 'red',
+                  detail:
+                    'In-place UPDATE replaces tier=Standard, fee_bps=250 with Enterprise, 150 bps across the lone merchant row, destroying all pre-Nov-15 historical state.',
+                },
+                {
+                  id: 'ev-t1-oct',
+                  laneIndex: 1,
+                  label: 'Oct 02 -> WRONG (Ent)',
+                  startPct: 8,
+                  endPct: 44,
+                  accent: 'red',
+                  detail:
+                    'Joining Oct 02 facts on merchant_id now returns Enterprise (150 bps) instead of Standard (250 bps), corrupting Q3 margin and compliance audits.',
+                },
+                {
+                  id: 'ev-t1-nov',
+                  laneIndex: 1,
+                  label: 'Nov 20 -> Enterprise',
+                  startPct: 62,
+                  endPct: 95,
+                  accent: 'yellow',
+                  detail:
+                    'Only post-upgrade orders remain accurate; every historical report run after Nov 15 silently drifts.',
+                },
+              ],
+              markers: [
+                { id: 'mk-t1-oct', label: 'Oct 02 Rewritten', atPct: 26, accent: 'red' },
+                { id: 'mk-t1-up', label: 'Nov 15 UPDATE', atPct: 55, accent: 'red' },
+                { id: 'mk-t1-nov', label: 'Nov 20 Fact', atPct: 79, accent: 'yellow' },
+              ],
+            },
+          ],
+        },
         {
           kind: 'animated-flow',
           id: 'flow-ch-1-2-medallion-scd2',
@@ -830,6 +1041,13 @@ FROM silver_merchant_updates AS src; -- raw batch has 2 updates for merchant 'm_
       subtitle: '10-50x faster vectorized single-node analytics, lazy pushdown vs eager .collect() OOM & dbt MERGE',
       estimatedMinutes: 35,
       professions: ['de', 'gcp'],
+      intuition: {
+        analogy:
+          'Spinning up a distributed Spark cluster for 18 GB of Parquet is like chartering a freight train to deliver one backpack; calling collect before filter is emptying the entire warehouse onto your desk before searching for three files.',
+        plainEnglish:
+          'Keep queries lazy in Polars (`scan_parquet`) and DuckDB so predicate and column pushdown happen at disk read time, stream out-of-core within memory limits, and organize SQL transformations into tested, partition-idempotent dbt DAGs.',
+        keyTermIds: ['polars', 'duckdb', 'parquet', 'apache-arrow', 'dbt', 'oom-killer'],
+      },
       painFirst: {
         headline: 'Calling .collect() before .filter() OOMs a 16 GB laptop, while a Spark cluster wastes 4 minutes on 18 GB',
         scenario:
@@ -1227,6 +1445,13 @@ con.execute("SET temp_directory='/tmp/duck_spill';")`,
       subtitle: 'DAG idempotency (data_interval_start), poke deadlock vs reschedule/deferrable & Cloud Composer $300 trap',
       estimatedMinutes: 30,
       professions: ['de', 'gcp'],
+      intuition: {
+        analogy:
+          'Running sensors in poke mode is like 16 waiters standing idle at the kitchen pass holding every tray in the restaurant so cooks cannot plate orders; using current wall-clock time in a backfill is stamping yesterday invoice with today date.',
+        plainEnglish:
+          'Parameterize every batch task strictly by `data_interval_start` and `data_interval_end` for deterministic backfills, free worker slots with `reschedule` or `deferrable=True` sensors, and favor scale-to-zero Cloud Run Jobs over always-on Cloud Composer for lightweight schedules.',
+        keyTermIds: ['airflow', 'sql-sensor', 'backfill', 'idempotency', 'cloud-run', 'finops'],
+      },
       painFirst: {
         headline: '16 Airflow sensors deadlock every worker slot, AND an idle Cloud Composer cluster burns your $300 GCP trial in 3 weeks',
         scenario:
@@ -1625,6 +1850,14 @@ def extract_day():
       subtitle: 'Atomic snapshots, time travel, manifest compaction, BigQuery PARTITION/CLUSTER pruning & $6.25/TB guards',
       estimatedMinutes: 35,
       professions: ['de', 'gcp'],
+      intuition: {
+        analogy:
+          'Overwriting bare Parquet files while readers query is like swapping book pages mid-sentence; Apache Iceberg publishes atomic new editions via one bookmark pointer, while BigQuery partitioning acts as tabbed chapters so you pay only for the pages you open.',
+        plainEnglish:
+          'Layer Apache Iceberg manifests over GCS Parquet for ACID snapshot isolation and time travel, and guard BigQuery on-demand billing ($6.25/TiB past 1 TiB free) with `PARTITION BY`, `CLUSTER BY`, `require_partition_filter = true`, `--dry_run`, and `maximum_bytes_billed`.',
+        keyTermIds: ['apache-iceberg', 'bigquery-partitioning', 'parquet', 'sargable', 'finops'],
+      },
+      step1AnchorVisualId: 'struct-1-5-bq-scan-budget',
       painFirst: {
         headline: 'Raw Parquet overwrites leak half-written files AND a single `SELECT *` loop drains $300 BigQuery credits',
         scenario:
@@ -1675,6 +1908,94 @@ def extract_day():
         },
       ],
       visuals: [
+        {
+          kind: 'structural-diagram',
+          variant: 'memory-budget',
+          id: 'struct-1-5-bq-scan-budget',
+          title: 'BigQuery Monthly Scan Quota vs 1 TiB Always-Free Tier',
+          subtitle:
+            'Compare partitioned + column-pruned scans inside the 1,024 GiB (1 TiB) free tier against unfiltered `SELECT *` sweeps billed at $6.25/TiB.',
+          presets: [
+            {
+              id: 'bq-pruned-free',
+              label: 'Partitioned + Column-Pruned (Inside 1 TiB Free)',
+              totalCapacity: 1024,
+              unit: 'GiB',
+              softThreshold: 768,
+              hardThreshold: 1024,
+              softLabel: '75% Alert',
+              hardLabel: '1 TiB',
+              status: 'nominal',
+              statusLabel: '$0.00/mo (Free Tier)',
+              caption:
+                'Combining `PARTITION BY DATE(event_ts)`, `CLUSTER BY tenant_id`, explicit column projection, and `bq --dry_run` + `maximum_bytes_billed` keeps monthly usage at 320 GiB -- 68.7% headroom inside the 1 TiB Always-Free tier.',
+              segments: [
+                {
+                  id: 'seg-daily-etl',
+                  label: 'Daily Partitioned ETL (3 cols)',
+                  value: 140,
+                  accent: 'green',
+                  detail:
+                    '30 daily runs scanning strictly yesterday partition and 3 selected columns (~4.7 GiB/day) via sargable DATE(event_ts) filters.',
+                },
+                {
+                  id: 'seg-bi-dash',
+                  label: 'Clustered BI Dashboards',
+                  value: 110,
+                  accent: 'blue',
+                  detail:
+                    'Dashboard queries gated by require_partition_filter = true prune sorted CLUSTER BY tenant_id blocks (~3.7 GiB/day).',
+                },
+                {
+                  id: 'seg-adhoc',
+                  label: 'Dry-Run Gated Ad-Hoc SQL',
+                  value: 70,
+                  accent: 'purple',
+                  detail:
+                    'Analysts check exact byte counts at $0 with bq --dry_run and enforce maximum_bytes_billed = 500 MB per query.',
+                },
+              ],
+            },
+            {
+              id: 'bq-unfiltered-overage',
+              label: 'Unfiltered SELECT * Sweep (Overage Burn)',
+              totalCapacity: 1024,
+              unit: 'GiB',
+              hardThreshold: 1024,
+              hardLabel: '1 TiB Free Limit',
+              status: 'critical',
+              statusLabel: '+2 TiB Overage ($12.50+)',
+              caption:
+                'Wrapping `event_ts` in `FORMAT_DATE(...)` breaks partition pruning while `SELECT *` bills all 45 columns; scanning 3,072 GiB bursts +2,048 GiB past Always Free ($12.50+ at $6.25/TiB), and looping dashboards rapidly drain $300 credits.',
+              segments: [
+                {
+                  id: 'seg-select-star',
+                  label: 'Unpruned SELECT * + FORMAT_DATE()',
+                  value: 1800,
+                  accent: 'red',
+                  detail:
+                    'Non-sargable FORMAT_DATE() disables partition pruning and SELECT * scans all 45 columns across historical partitions (~1.76 TiB burned).',
+                },
+                {
+                  id: 'seg-bi-loop',
+                  label: 'Uncapped BI Refresh Loop',
+                  value: 960,
+                  accent: 'orange',
+                  detail:
+                    'Recurring dashboard refreshes without require_partition_filter or maximum_bytes_billed repeatedly sweep full tables (~0.94 TiB burned).',
+                },
+                {
+                  id: 'seg-adhoc-nocap',
+                  label: 'Unchecked Ad-Hoc SELECT * LIMIT 10',
+                  value: 312,
+                  accent: 'yellow',
+                  detail:
+                    'BigQuery bills full column scan bytes before applying LIMIT 10; without --dry_run or byte caps, exploratory clicks burn hundreds of GiB.',
+                },
+              ],
+            },
+          ],
+        },
         {
           kind: 'formula-explorer',
           id: 'formula-ch-1-5-bq-cost',
@@ -2023,6 +2344,13 @@ LIMIT 10;`,
       subtitle: 'First-principles workload analysis: OLTP ACID vs sub-ms Redis stampede locks vs Cassandra wide-column LSM vs Lakehouse analytics',
       estimatedMinutes: 40,
       professions: ['de', 'gcp', 'systems'],
+      intuition: {
+        analogy:
+          'Forcing one database to serve sub-millisecond sessions, ACID payments, IoT firehoses, and 2-year analytics is like using a delivery van as a race car, bank vault, and cargo ship at once; each storage engine optimizes a different physical bottleneck.',
+        plainEnglish:
+          'Choose datastores from access patterns, latency SLOs, and quorum consistency: PostgreSQL with PgBouncer and `lock_timeout` Expand-Contract migrations for ACID truth, Redis with TTL jitter and single-flight locks for hot reads, Cassandra LSM partitions for high-write feeds, and DuckDB/BigQuery for analytics.',
+        keyTermIds: ['pgbouncer', 'lock-timeout', 'mvcc', 'lsm-tree', 'quorum', 'consistent-hashing'],
+      },
       painFirst: {
         headline: 'Using one database for everything: Postgres chokes on session spikes, Redis stampedes DB, and Cassandra OOMs on `ALLOW FILTERING`',
         scenario:
@@ -2526,6 +2854,13 @@ SELECT * FROM user_events WHERE user_id = ? AND bucket_ym = '2026-11' LIMIT 50;`
       subtitle: 'is_incremental() merge/delete+insert, dbt snapshot SCD-2, Slim CI, pgoutput WAL exhaustion, Outbox, Avro/Protobuf & OpenLineage',
       estimatedMinutes: 40,
       professions: ['de', 'gcp'],
+      intuition: {
+        analogy:
+          'Leaving an idle logical replication slot on Postgres is like telling a post office never to discard daily mailbags while the pickup truck is broken -- the building fills up until service halts.',
+        plainEnglish:
+          'Stream database mutations cleanly via Transactional Outbox + Debezium `pgoutput` guarded by `max_slot_wal_keep_size` and heartbeats, block breaking Avro/Protobuf changes in Schema Registry (`BACKWARD`/`FULL`), and ship idempotent `dbt` `merge`/`delete+insert` incremental models with RLS and OpenLineage.',
+        keyTermIds: ['dbt', 'cdc', 'outbox-pattern', 'wal', 'schema-registry', 'idempotency'],
+      },
       painFirst: {
         headline: 'Abandoned pgoutput Slot Fills Postgres Disk Overnight, Incremental dbt Duplicates Late Rows & Unchecked Avro Rename Breaks Consumers',
         scenario:
@@ -2956,6 +3291,13 @@ FROM {{ ref('stg_orders') }}
         'Great Expectations, Soda & Elementary DQ gates, YAML Data Contracts, OpenLineage, MetricFlow/Cube Semantic Layer & Airflow vs Dagster/Prefect',
       estimatedMinutes: 40,
       professions: ['de', 'mlops', 'gcp'],
+      intuition: {
+        analogy:
+          'Letting dashboards copy custom revenue SQL while upstream services rename columns silently is like every branch office keeping its own recipe for net profit while suppliers swap ingredient labels without notice.',
+        plainEnglish:
+          'Shift breaking schema detection into producer-owned YAML Data Contracts in CI, pair blocking Data Quality gates (Great Expectations, Soda, Elementary) with OpenLineage impact tracing, centralize KPI SQL in a Semantic Layer (MetricFlow/Cube), and match Airflow, Dagster, or Prefect to task vs asset governance needs.',
+        keyTermIds: ['data-contract', 'semantic-layer', 'schema-registry', 'airflow', 'dbt'],
+      },
       painFirst: {
         headline:
           'An upstream column rename passes Airflow green, poisons 18 dashboards, and splits revenue math across BI tools',

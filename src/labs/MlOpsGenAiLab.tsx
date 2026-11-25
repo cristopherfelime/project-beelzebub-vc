@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AiStudioTip } from '../components/AiStudioTip';
+import { ColabGpuTip } from '../components/ColabGpuTip';
 import { AlertTriangleIcon, CheckIcon, XMarkIcon } from '../components/UiIcons';
+import { COLAB_LABS, getColabLabsForMlOpsTab } from '../curriculum/colabLabsIndex';
 import {
   IMBALANCED_EVAL_SAMPLES,
   analyzeManglishFertility,
@@ -8,6 +10,7 @@ import {
   computePrAuc,
   detectPointInTimeLeakage,
   embedFintechQuery,
+  estimateColabCuBudget,
   evaluateAbExperiment,
   evaluateDriftAndBurnRate,
   evaluateRagPipelineSandbox,
@@ -15,12 +18,29 @@ import {
   evaluateVectorStoreChoice,
   runHybridRagSearch,
   truncateAndNormalizeMrl,
+  type ColabGpuTier,
   type QuantPrecision,
 } from '../engines/mlopsEngine';
 
 export type MlOpsTab = 'vram' | 'rag' | 'eval-pit' | 'ab-cuped' | 'drift-slo' | 'rag-eval';
 
 const PRECISIONS: QuantPrecision[] = ['FP16', 'BF16', 'INT8', 'Q4_K_M', 'QLoRA-4bit'];
+
+const COLAB_GPU_TIERS: { id: ColabGpuTier; label: string }[] = [
+  { id: 'l4', label: 'L4 (22.5 GB)' },
+  { id: 'a100-40', label: 'A100 (40 GB)' },
+  { id: 'a100-80', label: 'A100 (80 GB)' },
+  { id: 't4', label: 'T4 (15 GB)' },
+  { id: 'tpu-v5e', label: 'TPU v5e-1 (16 GB)' },
+  { id: 'tpu-v6e', label: 'TPU v6e-1 (32 GB)' },
+];
+
+function getColabTargetCuCue(targetName: string): string | null {
+  if (targetName.startsWith('Colab L4')) return '~1.6 CU/hr';
+  if (targetName.startsWith('Colab A100 (40')) return '~5.3 CU/hr';
+  if (targetName.startsWith('Colab A100 (80')) return '~7.5 CU/hr';
+  return null;
+}
 
 const DEFAULT_MARKDOWN_DOC = `# Settlement Incident Runbook
 
@@ -76,6 +96,8 @@ export function MlOpsGenAiLab({
   const [precision, setPrecision] = useState<QuantPrecision>('Q4_K_M');
   const [contextLength, setContextLength] = useState<number>(4096);
   const [batchSize, setBatchSize] = useState<number>(1);
+  const [colabTier, setColabTier] = useState<ColabGpuTier>('l4');
+  const [colabHours, setColabHours] = useState<number>(1.5);
 
   // Tab 2: Hybrid RAG + MRL + pgvector
   const [ragQuery, setRagQuery] = useState<string>(
@@ -130,6 +152,15 @@ export function MlOpsGenAiLab({
     () => calculateVramBudget({ paramsBillions, precision, contextLength, batchSize }),
     [paramsBillions, precision, contextLength, batchSize],
   );
+  const colabBudget = useMemo(
+    () => estimateColabCuBudget(colabTier, colabHours, 200),
+    [colabTier, colabHours],
+  );
+  const tabColabLabs = useMemo(() => {
+    const matched = getColabLabsForMlOpsTab(tab);
+    return matched.length > 0 ? matched : [COLAB_LABS[0]];
+  }, [tab]);
+  const primaryColabLab = tabColabLabs[0] ?? COLAB_LABS[0];
   const ragHits = useMemo(() => runHybridRagSearch(ragQuery, rrfK), [ragQuery, rrfK]);
   const mrlResult = useMemo(() => {
     const baseVec = embedFintechQuery(ragQuery, 12);
@@ -295,24 +326,25 @@ export function MlOpsGenAiLab({
           id="mlops-panel-vram"
           role="tabpanel"
           aria-labelledby="mlops-tab-vram"
-          className="panel"
+          className="stack"
         >
-          <div className="panel-header">
-            <div>
-              <h2 className="panel-title">LLM VRAM &amp; Quantization Budgeter (1B-70B)</h2>
-              <p className="panel-subtitle">
-                Size weights, KV cache, and QLoRA training states against RTX 4070 (8 GB), 32 GB
-                RAM, and Vertex AI L4 (24 GB).
-              </p>
+          <div className="panel">
+            <div className="panel-header">
+              <div>
+                <h2 className="panel-title">LLM VRAM &amp; Quantization Budgeter (1B-70B)</h2>
+                <p className="panel-subtitle">
+                  Size weights, KV cache, and QLoRA training states against RTX 4070 (8 GB), 32 GB
+                  RAM, Vertex AI L4 (24 GB), Colab L4 (22.5 GB), and Colab A100 (40/80 GB).
+                </p>
+              </div>
+              <button
+                type="button"
+                className={`btn btn-sm ${isDone('mlops-vram-budget') ? 'btn-secondary' : 'btn-primary'}`}
+                onClick={() => onCompleteActivity('mlops-vram-budget')}
+              >
+                {isDone('mlops-vram-budget') ? 'Completed: VRAM Budgeter' : 'Mark VRAM Lab Complete'}
+              </button>
             </div>
-            <button
-              type="button"
-              className={`btn btn-sm ${isDone('mlops-vram-budget') ? 'btn-secondary' : 'btn-primary'}`}
-              onClick={() => onCompleteActivity('mlops-vram-budget')}
-            >
-              {isDone('mlops-vram-budget') ? 'Completed: VRAM Budgeter' : 'Mark VRAM Lab Complete'}
-            </button>
-          </div>
 
           <div className="row-wrap" role="group" aria-label="Model Weight Precision">
             <span className="field-label">Precision:</span>
@@ -399,39 +431,108 @@ export function MlOpsGenAiLab({
           </div>
 
           <div className="grid-3">
-            {vram.targets.map((target) => (
-              <div
-                key={target.name}
-                className={`callout ${
-                  target.status === 'fits'
-                    ? 'callout-ok'
-                    : target.status === 'tight'
-                      ? 'callout-warn'
-                      : 'callout-err'
-                }`}
-              >
-                <div className="row-wrap">
-                  <strong>{target.name}</strong>
-                  <span
-                    className={`badge ${
-                      target.status === 'fits'
-                        ? 'badge-ok'
-                        : target.status === 'tight'
-                          ? 'badge-warn'
-                          : 'badge-err'
-                    }`}
-                  >
-                    {target.status.toUpperCase()} ({target.utilizationPct}%)
-                  </span>
+            {vram.targets.map((target) => {
+              const cuCue = getColabTargetCuCue(target.name);
+              return (
+                <div
+                  key={target.name}
+                  className={`callout ${
+                    target.status === 'fits'
+                      ? 'callout-ok'
+                      : target.status === 'tight'
+                        ? 'callout-warn'
+                        : 'callout-err'
+                  }`}
+                >
+                  <div className="row-wrap">
+                    <strong>{target.name}</strong>
+                    <span
+                      className={`badge ${
+                        target.status === 'fits'
+                          ? 'badge-ok'
+                          : target.status === 'tight'
+                            ? 'badge-warn'
+                            : 'badge-err'
+                      }`}
+                    >
+                      {target.status.toUpperCase()} ({target.utilizationPct}%)
+                    </span>
+                    {cuCue && <span className="badge colab-badge">{cuCue}</span>}
+                  </div>
+                  <div className="progress-bar" style={{ marginTop: 10 }}>
+                    <div
+                      className="progress-fill"
+                      style={{ width: `${Math.min(100, target.utilizationPct)}%` }}
+                    />
+                  </div>
                 </div>
-                <div className="progress-bar" style={{ marginTop: 10 }}>
-                  <div
-                    className="progress-fill"
-                    style={{ width: `${Math.min(100, target.utilizationPct)}%` }}
-                  />
-                </div>
+              );
+            })}
+          </div>
+          </div>
+
+          <div className="panel">
+            <div className="panel-header">
+              <div>
+                <h3 className="panel-title">Colab 200 CU/mo Session Estimator</h3>
+                <p className="panel-subtitle">
+                  {colabBudget.label} -- {colabBudget.recommendedRole}
+                </p>
               </div>
-            ))}
+              <span className="badge colab-badge">
+                ~{colabBudget.approxCuPerHour} CU/hr | {colabBudget.vramGb} GB
+              </span>
+            </div>
+
+            <div className="row-wrap" role="group" aria-label="Colab Runtime Tier">
+              <span className="field-label">Runtime Tier:</span>
+              {COLAB_GPU_TIERS.map((tier) => (
+                <button
+                  key={tier.id}
+                  type="button"
+                  aria-pressed={colabTier === tier.id}
+                  className={`pill ${colabTier === tier.id ? 'active' : ''}`}
+                  onClick={() => setColabTier(tier.id)}
+                >
+                  {tier.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="field">
+              <label className="field-label" htmlFor="colab-session-hours">
+                Session Duration: {colabHours.toFixed(1)} hrs
+              </label>
+              <input
+                id="colab-session-hours"
+                className="slider"
+                type="range"
+                min={0.5}
+                max={6}
+                step={0.5}
+                value={colabHours}
+                onChange={(e) => setColabHours(Number(e.target.value))}
+              />
+            </div>
+
+            <div className="metric-grid">
+              <div className="metric-card">
+                <span className="metric-value">~{colabBudget.estimatedCuBurn} CU</span>
+                <span className="metric-label">~est. CU Burn</span>
+              </div>
+              <div className="metric-card">
+                <span className="metric-value">{colabBudget.pctOfMonthlyBudget}%</span>
+                <span className="metric-label">% of 200 CU/mo Pool</span>
+              </div>
+              <div className="metric-card">
+                <span className="metric-value">{colabBudget.maxHoursPerMonthlyBudget} hrs</span>
+                <span className="metric-label">Max hrs / 200 CUs</span>
+              </div>
+            </div>
+
+            <p className="panel-subtitle" style={{ margin: 0 }}>
+              {colabBudget.rateDisclaimer}
+            </p>
           </div>
         </div>
       )}
@@ -1923,6 +2024,17 @@ export function MlOpsGenAiLab({
         why="Use Google AI Studio for step-by-step derivations (GQA KV-cache, RRF, CUPED variance reduction, PSI/KS drift, multi-window SLO burn rates, MRL L2 re-normalization) and Socratic debugging of exercises/genai and exercises/data-platform without burning Antigravity quota."
         guardrail="Tell AI Studio never to reveal exercises/genai/solutions/ or exercises/data-platform/solutions/ unless you say UNLOCK SOLUTION. Always execute kata.py tests locally in WSL2."
         prompt={`Act as a Staff MLOps & GenAI Architect coaching me on Beelzebub's "${tab}" lab tab (src/engines/mlopsEngine.ts).\nWalk through a subtle production failure or numerical trap for this tab, review my reasoning or draft kata code without leaking solutions/ files, and grill me with 2 interview follow-ups.`}
+      />
+
+      <ColabGpuTip
+        title={`${primaryColabLab.title} (${tab.toUpperCase()} Tab)`}
+        gpuBadge={primaryColabLab.gpuBadge}
+        why={primaryColabLab.why}
+        guardrail={primaryColabLab.guardrail}
+        notebookPath={primaryColabLab.notebookPath}
+        secondaryNotebookPaths={tabColabLabs.slice(1).map((l) => l.notebookPath)}
+        snippet={primaryColabLab.quickLaunchSnippet}
+        offlineNote="All 6 interactive MLOps/GenAI tabs above run 100% offline in your browser. Launch this optional Colab notebook only when you want live GPU burst telemetry."
       />
     </div>
   );

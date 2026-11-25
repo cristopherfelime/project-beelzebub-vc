@@ -102,7 +102,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "headline": "WSL2 worker freezes for 4 minutes, Postgres dies instead, and npm/pip fails with UNABLE_TO_VERIFY_LEAF_SIGNATURE"
         },
         "sectionsCount": 3,
-        "visualsCount": 1,
+        "visualsCount": 2,
         "quizCount": 5,
         "unlocksFlashcardIds": [
           "fc-de-01",
@@ -182,7 +182,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "headline": "Adding an index leaves queries scanning 18M rows, and ON CONFLICT DO NOTHING silently drops backfill fixes"
         },
         "sectionsCount": 3,
-        "visualsCount": 1,
+        "visualsCount": 2,
         "quizCount": 5,
         "unlocksFlashcardIds": [
           "fc-de-03",
@@ -293,7 +293,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "headline": "SQLite Mocks Hide Postgres Failures, Retries Double-Bill Without Idempotency-Key & Unquoted Bash Wipes Data"
         },
         "sectionsCount": 3,
-        "visualsCount": 1,
+        "visualsCount": 2,
         "quizCount": 5,
         "unlocksFlashcardIds": [
           "fc-de-04",
@@ -357,7 +357,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "headline": "A 12 GB CSV analytics script OOMs at 42 GB RAM while Spark spends 45s just booting JVM executors"
         },
         "sectionsCount": 3,
-        "visualsCount": 2,
+        "visualsCount": 3,
         "quizCount": 5,
         "unlocksFlashcardIds": [
           "fc-de-09",
@@ -391,7 +391,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "headline": "Updating a merchant's fee tier in place rewrites last year's historical revenue audit"
         },
         "sectionsCount": 3,
-        "visualsCount": 1,
+        "visualsCount": 2,
         "quizCount": 5,
         "unlocksFlashcardIds": [
           "fc-de-02",
@@ -507,7 +507,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "headline": "Raw Parquet overwrites leak half-written files AND a single `SELECT *` loop drains $300 BigQuery credits"
         },
         "sectionsCount": 3,
-        "visualsCount": 3,
+        "visualsCount": 4,
         "quizCount": 5,
         "unlocksFlashcardIds": [
           "fc-de-08",
@@ -694,7 +694,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "headline": "Silent Split-Brain Double Billing After a 12-Second Cross-AZ Network Blip"
         },
         "sectionsCount": 4,
-        "visualsCount": 2,
+        "visualsCount": 3,
         "quizCount": 5,
         "unlocksFlashcardIds": [
           "fc-theory-04",
@@ -777,7 +777,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "headline": "Mobile App Offline Events Corrupt Yesterday Hourly Revenue & OOM RocksDB"
         },
         "sectionsCount": 3,
-        "visualsCount": 2,
+        "visualsCount": 3,
         "quizCount": 5,
         "unlocksFlashcardIds": [
           "fc-scala-07",
@@ -850,7 +850,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "headline": "Executor 199/200 Spills 38 GB & OOMs on Skewed Join While Wrong Executor Sizing Wastes Cluster Cores"
         },
         "sectionsCount": 3,
-        "visualsCount": 3,
+        "visualsCount": 4,
         "quizCount": 5,
         "unlocksFlashcardIds": [
           "fc-scala-03",
@@ -889,7 +889,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "headline": "Modulo Resharding Floods 88% of Keys Across the Network While Replica Lag Double-Charges Users"
         },
         "sectionsCount": 4,
-        "visualsCount": 2,
+        "visualsCount": 3,
         "quizCount": 5,
         "unlocksFlashcardIds": [
           "fc-de-26",
@@ -992,7 +992,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "headline": "Pure-Python Log & Token Pipeline Saturates 1 Core at 100% CPU While 15 Cores Sit Idle"
         },
         "sectionsCount": 3,
-        "visualsCount": 1,
+        "visualsCount": 2,
         "quizCount": 5,
         "unlocksFlashcardIds": [
           "fc-go-10",
@@ -1059,7 +1059,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "headline": "All Goroutines Are Asleep Deadlock at Startup -- Followed by 14,000 Leaked Workers in Prod"
         },
         "sectionsCount": 3,
-        "visualsCount": 2,
+        "visualsCount": 3,
         "quizCount": 5,
         "unlocksFlashcardIds": [
           "fc-go-01",
@@ -1139,7 +1139,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "headline": "Holding `MutexGuard` Across `.await` Deadlocks Tokio, `select!` Drops Partial Lines & PyO3 Freezes FastAPI"
         },
         "sectionsCount": 3,
-        "visualsCount": 1,
+        "visualsCount": 2,
         "quizCount": 5,
         "unlocksFlashcardIds": [
           "fc-rust-04",
@@ -1266,7 +1266,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "headline": "98.5% Accuracy Model Approved by CI Misses 87% of Fraud & Manglish Scam Tickets"
         },
         "sectionsCount": 3,
-        "visualsCount": 2,
+        "visualsCount": 3,
         "quizCount": 5,
         "unlocksFlashcardIds": [
           "fc-mlops-02",
@@ -1301,7 +1301,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "headline": "Python Training Script Uses Pandas Merge; Java/Go API Computes Different Rolling Windows Live"
         },
         "sectionsCount": 3,
-        "visualsCount": 1,
+        "visualsCount": 2,
         "quizCount": 5,
         "unlocksFlashcardIds": [
           "fc-mlops-01",
@@ -1374,7 +1374,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "headline": "Day-2 Early Peek Ships a Challenger With 53/47 Sample Ratio Mismatch & Proxy Bias"
         },
         "sectionsCount": 4,
-        "visualsCount": 2,
+        "visualsCount": 3,
         "quizCount": 5,
         "unlocksFlashcardIds": [
           "fc-mlops-04",
@@ -1416,7 +1416,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "headline": "PyTorch API Returns Random Dropout Scores, Leaks VRAM & Starves GPU at 18% Utilization"
         },
         "sectionsCount": 4,
-        "visualsCount": 1,
+        "visualsCount": 2,
         "quizCount": 5,
         "unlocksFlashcardIds": [
           "fc-mlops-17"
@@ -1506,7 +1506,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "headline": "API Hits 90% CPU and P99 Latency Jumps 15x While Idle Vertex L4 Endpoint Burns $500+"
         },
         "sectionsCount": 3,
-        "visualsCount": 2,
+        "visualsCount": 3,
         "quizCount": 5,
         "unlocksFlashcardIds": [
           "fc-gcp-11"
@@ -1546,7 +1546,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "headline": "Canary Deployment Drops 502s, Restarts Every 20s, Then Dies with OOMKilled Exit 137"
         },
         "sectionsCount": 4,
-        "visualsCount": 2,
+        "visualsCount": 3,
         "quizCount": 5,
         "unlocksFlashcardIds": [
           "fc-k8s-01",
@@ -1591,7 +1591,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "headline": "API Returns 200 OK in <15ms While Model Drift Quietly Halves Fraud Catch Rate"
         },
         "sectionsCount": 4,
-        "visualsCount": 2,
+        "visualsCount": 3,
         "quizCount": 5,
         "unlocksFlashcardIds": [
           "fc-mlops-04",
@@ -1777,7 +1777,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "headline": "8B 4-Bit Model Loads at 5.2 GB VRAM, Then Crashes Under 4 Concurrent Requests"
         },
         "sectionsCount": 4,
-        "visualsCount": 2,
+        "visualsCount": 3,
         "quizCount": 5,
         "unlocksFlashcardIds": [
           "fc-genai-01",
@@ -1814,7 +1814,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "headline": "Full Fine-Tuning a 7B Model Needs ~112 GB VRAM -- And Naive QLoRA Still OOMs an 8 GB Laptop"
         },
         "sectionsCount": 3,
-        "visualsCount": 2,
+        "visualsCount": 3,
         "quizCount": 5,
         "unlocksFlashcardIds": [
           "fc-genai-07",
@@ -1850,7 +1850,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "headline": "PG Migration Crashes Above 2,000 Dims, Naive MRL Slice Tanks Recall, and Dense Search Misses \"FPX-504\""
         },
         "sectionsCount": 5,
-        "visualsCount": 3,
+        "visualsCount": 4,
         "quizCount": 5,
         "unlocksFlashcardIds": [
           "fc-genai-02",
@@ -2053,7 +2053,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "headline": "System Designed Without Capacity Math Collapses at 10x Spike While Billing 6x Over-Provisioned VMs"
         },
         "sectionsCount": 3,
-        "visualsCount": 3,
+        "visualsCount": 4,
         "quizCount": 5,
         "unlocksFlashcardIds": [
           "fc-gcp-12",
@@ -2095,7 +2095,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "headline": "An Unbounded Retry Storm + Idle Staging GPUs Burns Monthly Runway in 11 Days"
         },
         "sectionsCount": 3,
-        "visualsCount": 2,
+        "visualsCount": 3,
         "quizCount": 5,
         "unlocksFlashcardIds": [
           "fc-gcp-13",
@@ -2144,7 +2144,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "headline": "An Exported `roles/owner` JSON Key Leaks in CI Logs While Raw MyKad Numbers Land Inside Vector Embeddings"
         },
         "sectionsCount": 3,
-        "visualsCount": 1,
+        "visualsCount": 2,
         "quizCount": 5,
         "unlocksFlashcardIds": [
           "fc-gcp-14",

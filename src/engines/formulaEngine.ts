@@ -1,4 +1,103 @@
 import type { FormulaId } from '../curriculum/types';
+import type { MathEquationSpec } from './mathAstEngine';
+
+export const FORMULA_EQUATION_SPECS: Record<FormulaId, MathEquationSpec> = {
+  'bigquery-scan-cost': {
+    expression:
+      'Billable_TB = max(0, (Table_TB * (Sel_Cols / Total_Cols) * (Part_Days / 365) * Queries) - 1)',
+    variables: {
+      Table_TB: { symbol: 'Table', label: 'Table size', unit: 'TB' },
+      Sel_Cols: { symbol: 'C_sel', label: 'Selected columns', unit: 'cols' },
+      Total_Cols: { symbol: 'C_tot', label: 'Total columns', unit: 'cols' },
+      Part_Days: { symbol: 'D_part', label: 'Partition days queried', unit: 'd' },
+      Queries: { symbol: 'Q', label: 'Monthly queries', unit: 'queries' },
+    },
+  },
+  'kv-cache-memory': {
+    expression:
+      'KV_GB = (2 * Layers * KV_Heads * Head_Dim * Context_Len * Batch * Bytes_Per_Elem) / 1e9',
+    variables: {
+      Layers: { symbol: 'L', label: 'Transformer layers', unit: 'layers' },
+      KV_Heads: { symbol: 'n_kv', label: 'KV attention heads', unit: 'heads' },
+      Head_Dim: { symbol: 'd_head', label: 'Head dimension', unit: 'dim' },
+      Context_Len: { symbol: 'T', label: 'Context sequence length', unit: 'tok' },
+      Batch: { symbol: 'B', label: 'Concurrent batch size', unit: 'reqs' },
+      Bytes_Per_Elem: { symbol: 'b_elem', label: 'KV element precision', unit: 'B' },
+    },
+  },
+  'littles-law-queue': {
+    expression:
+      'rho = lambda / (Workers * Worker_Rate)  |  L = lambda * W',
+    variables: {
+      lambda: { symbol: 'λ', label: 'Arrival rate', unit: 'req/s' },
+      Workers: { symbol: 'N_w', label: 'Consumer workers', unit: 'workers' },
+      Worker_Rate: { symbol: 'μ', label: 'Per-worker service rate', unit: 'req/s' },
+      W: { symbol: 'W_tot', label: 'End-to-end wait time', unit: 's' },
+    },
+  },
+  'pr-threshold-matrix': {
+    expression:
+      'F1 = (2 * P * R) / (P + R)  |  Cost = FP * Cost_FP + FN * Cost_FN',
+    variables: {
+      P: { symbol: 'P', label: 'Precision at threshold', unit: '' },
+      R: { symbol: 'R', label: 'Recall at threshold', unit: '' },
+      FP: { symbol: 'FP', label: 'False positives', unit: 'alerts' },
+      Cost_FP: { symbol: 'C_FP', label: 'False positive unit cost', unit: 'USD' },
+      FN: { symbol: 'FN', label: 'False negatives', unit: 'misses' },
+      Cost_FN: { symbol: 'C_FN', label: 'False negative unit cost', unit: 'USD' },
+    },
+  },
+  'spark-shuffle-skew': {
+    expression:
+      'D_hot = Shuffle_GB * (Skew / (Partitions - 1 + Skew))  |  Salted_Max = D_hot / Salt',
+    variables: {
+      Shuffle_GB: { symbol: 'D_shuf', label: 'Shuffle volume', unit: 'GB' },
+      Skew: { symbol: 'κ', label: 'Hot-key skew multiplier', unit: 'x' },
+      Partitions: { symbol: 'P', label: 'Shuffle partitions', unit: 'parts' },
+      Salt: { symbol: 's', label: 'Salt fan-out factor', unit: 'buckets' },
+    },
+  },
+  'rrf-hybrid-fusion': {
+    expression:
+      'RRF = w_dense / (k + Rank_dense) + w_lex / (k + Rank_lex)',
+    variables: {
+      w_dense: { symbol: 'w_dense', label: 'Dense vector weight', unit: '' },
+      w_lex: { symbol: 'w_lex', label: 'Lexical BM25 weight', unit: '' },
+      k: { symbol: 'k', label: 'RRF smoothing constant', unit: '' },
+      Rank_dense: { symbol: 'r_dense', label: 'Top-hit dense rank', unit: '' },
+      Rank_lex: { symbol: 'r_lex', label: 'Top-hit lexical rank', unit: '' },
+    },
+  },
+  'storage-io-scan': {
+    expression:
+      'Bytes_Read = Raw_GB * Compression * (Cols_Sel / 40) * Row_Selectivity',
+    variables: {
+      Raw_GB: { symbol: 'D_raw', label: 'Raw dataset size', unit: 'GB' },
+      Compression: { symbol: 'c_fmt', label: 'Format compression ratio', unit: 'x' },
+      Cols_Sel: { symbol: 'C_sel', label: 'Projected columns', unit: 'cols' },
+      Row_Selectivity: { symbol: 'σ_row', label: 'Row-group predicate ratio', unit: '' },
+    },
+  },
+  'k8s-pod-sizing': {
+    expression:
+      'HPA_Replicas = ceil(2 * (CPU_Pct / 70))  |  Headroom = Mem_Limit - Peak_RAM',
+    variables: {
+      CPU_Pct: { symbol: 'u_cpu', label: 'Current CPU utilization', unit: '%' },
+      Mem_Limit: { symbol: 'M_lim', label: 'Container memory limit', unit: 'MiB' },
+      Peak_RAM: { symbol: 'M_peak', label: 'Peak app RSS memory', unit: 'MiB' },
+    },
+  },
+  'sharding-replication-sizing': {
+    expression:
+      'Consistent_Move = 1 / (S + 1)  |  Quorum_Sum = W + R > N',
+    variables: {
+      S: { symbol: 'S', label: 'Shard count', unit: 'shards' },
+      W: { symbol: 'W', label: 'Write quorum acks', unit: 'acks' },
+      R: { symbol: 'R', label: 'Read quorum replies', unit: 'acks' },
+      N: { symbol: 'N', label: 'Replication factor', unit: 'nodes' },
+    },
+  },
+};
 
 export const FORMULA_METADATA: Record<
   FormulaId,

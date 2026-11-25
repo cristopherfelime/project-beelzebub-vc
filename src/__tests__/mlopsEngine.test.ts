@@ -1,10 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import {
   IMBALANCED_EVAL_SAMPLES,
+  type ColabGpuTier,
   analyzeManglishFertility,
   calculateVramBudget,
   computePrAuc,
   detectPointInTimeLeakage,
+  estimateColabCuBudget,
   evaluateAbExperiment,
   evaluateDriftAndBurnRate,
   evaluateRagPipelineSandbox,
@@ -43,6 +45,88 @@ describe('mlopsEngine calculators & simulators', () => {
       batchSize: 2,
     });
     expect(huge.targets.every((t) => t.status === 'oom')).toBe(true);
+  });
+
+  it('appends Colab L4 and A100 VRAM targets cleanly after Vertex AI L4', () => {
+    const mediumFp16 = calculateVramBudget({
+      paramsBillions: 14,
+      precision: 'FP16',
+      contextLength: 4096,
+      batchSize: 1,
+    });
+    expect(mediumFp16.targets).toHaveLength(6);
+    expect(mediumFp16.targets[0].name).toContain('RTX 4070');
+    expect(mediumFp16.targets[1].name).toContain('32 GB System RAM');
+    expect(mediumFp16.targets[2].name).toContain('Vertex AI L4');
+
+    expect(mediumFp16.targets[3].name).toContain('Colab L4');
+    expect(mediumFp16.targets[3].capacityGb).toBe(22.5);
+    expect(mediumFp16.targets[3].status).toBe('oom');
+
+    expect(mediumFp16.targets[4].name).toContain('Colab A100 (40 GB');
+    expect(mediumFp16.targets[4].capacityGb).toBe(40);
+    expect(mediumFp16.targets[4].status).toBe('fits');
+
+    expect(mediumFp16.targets[5].name).toContain('Colab A100 (80 GB');
+    expect(mediumFp16.targets[5].capacityGb).toBe(80);
+    expect(mediumFp16.targets[5].status).toBe('fits');
+  });
+
+  it('estimates dynamic Colab Compute Unit burn and clamps bounds across all 6 tiers', () => {
+    const expectedTiers: Array<{
+      gpu: ColabGpuTier;
+      vramGb: number;
+      approxCuPerHour: number;
+    }> = [
+      { gpu: 't4', vramGb: 15, approxCuPerHour: 1.5 },
+      { gpu: 'l4', vramGb: 22.5, approxCuPerHour: 1.6 },
+      { gpu: 'a100-40', vramGb: 40, approxCuPerHour: 5.3 },
+      { gpu: 'a100-80', vramGb: 80, approxCuPerHour: 7.5 },
+      { gpu: 'tpu-v5e', vramGb: 16, approxCuPerHour: 1.5 },
+      { gpu: 'tpu-v6e', vramGb: 32, approxCuPerHour: 2.5 },
+    ];
+
+    for (const tier of expectedTiers) {
+      const est = estimateColabCuBudget(tier.gpu, 2);
+      expect(est.gpu).toBe(tier.gpu);
+      expect(est.vramGb).toBe(tier.vramGb);
+      expect(est.approxCuPerHour).toBe(tier.approxCuPerHour);
+      expect(est.monthlyBudgetCu).toBe(200);
+      expect(est.hours).toBe(2);
+      expect(est.estimatedCuBurn).toBe(Math.round(2 * tier.approxCuPerHour * 100) / 100);
+      expect(est.pctOfMonthlyBudget).toBe(
+        Math.round(((est.estimatedCuBurn / 200) * 100) * 100) / 100,
+      );
+      expect(est.maxHoursPerMonthlyBudget).toBe(
+        Math.round((200 / tier.approxCuPerHour) * 100) / 100,
+      );
+      expect(est.recommendedRole.length).toBeGreaterThan(10);
+      expect(est.rateDisclaimer).toMatch(/dynamic/i);
+      expect(est.rateDisclaimer).toMatch(/approx/i);
+      expect(est.rateDisclaimer).toMatch(/runtime\.unassign\(\)/);
+      expect(est.rateDisclaimer).toMatch(/90-day FIFO/i);
+    }
+
+    const negativeHours = estimateColabCuBudget('l4', -5);
+    expect(negativeHours.hours).toBe(0);
+    expect(negativeHours.estimatedCuBurn).toBe(0);
+    expect(negativeHours.pctOfMonthlyBudget).toBe(0);
+
+    const zeroHours = estimateColabCuBudget('a100-40', 0);
+    expect(zeroHours.hours).toBe(0);
+    expect(zeroHours.estimatedCuBurn).toBe(0);
+
+    const nanHours = estimateColabCuBudget('l4', Number.NaN, 0);
+    expect(nanHours.hours).toBe(0);
+    expect(nanHours.monthlyBudgetCu).toBe(1);
+    expect(nanHours.estimatedCuBurn).toBe(0);
+
+    const highHours = estimateColabCuBudget('l4', 500, 100);
+    expect(highHours.hours).toBe(200);
+    expect(highHours.monthlyBudgetCu).toBe(100);
+    expect(highHours.estimatedCuBurn).toBe(320);
+    expect(highHours.pctOfMonthlyBudget).toBe(320);
+    expect(highHours.maxHoursPerMonthlyBudget).toBe(62.5);
   });
 
   it('computes Reciprocal Rank Fusion and retrieves Malaysian fintech hybrid matches', () => {

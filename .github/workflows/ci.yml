@@ -79,7 +79,7 @@ jobs:
         working-directory: exercises/python
         run: uv sync --frozen
 
-      - name: Run offline Python, SQL-DE, DSA, GenAI, Data-Platform, IaC, Capstone, Incident, and Cloud-Lab suites
+      - name: Run offline Python, SQL-DE, DSA, GenAI, Data-Platform, IaC, Capstone, Incident, Cloud-Lab, and Colab-Lab suites
         run: |
           exercises/python/.venv/bin/pytest -q \
             exercises/python \
@@ -90,7 +90,8 @@ jobs:
             exercises/iac \
             capstones/tools/test_capstone_tools.py \
             incidents/test_incidents.py \
-            cloud-labs/tools/test_cloud_audit.py
+            cloud-labs/tools/test_cloud_audit.py \
+            colab-labs/tools/test_colab_labs.py
 
   verify-go-rust:
     runs-on: ubuntu-latest

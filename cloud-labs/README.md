@@ -61,7 +61,7 @@ Leaving any of the resources below running will wipe out a `$10/mo` credit in **
 | Resource / Pattern | Typical Minimum Cost | Why It Nukes `$10/mo` | `$0`-Idle Alternative in This Track |
 | --- | --- | --- | --- |
 | **Cloud Composer (Airflow)** | `$300 - $450/mo` | Always-on GKE control plane + Cloud SQL + Redis | Local `docker-compose`, Cloud Scheduler + Cloud Run Jobs |
-| **24/7 Vertex AI GPU / L4 Endpoint** | `$450 - $700+/mo` | Dedicated `g2-standard-4` + NVIDIA L4 VM billed 24/7 | Pay-per-token `gemini-2.5-flash` (`lab-04`) or CPU ONNX Cloud Run (`lab-03`) |
+| **24/7 Vertex AI GPU / L4 Endpoint** | `$450 - $700+/mo` | Dedicated `g2-standard-4` + NVIDIA L4 VM billed 24/7 | Pay-per-token `gemini-2.5-flash` (`lab-04`) or CPU ONNX Cloud Run (`lab-03`); optional Tier-2B [`colab-labs/`](../colab-labs/README.md) (Google Colab 200 CUs/mo via Google AI Pro at `$0` extra GCP billing) |
 | **AlloyDB for PostgreSQL** | `$250+/mo` | Minimum primary + storage compute instance 24/7 | Local Postgres/DuckDB in `exercises/` or Ephemeral `<2h` test |
 | **Vertex Vector Search / Feature Store Online Nodes** | `$100 - $350/mo` | Dedicated minimum serving replica nodes billed hourly | DuckDB / SQLite local vector & PIT feature drills (`exercises/sql-de`) |
 | **Cloud SQL / Memorystore Redis Left Overnight** | `$10 - $65/mo` | Hourly instance uptime ticks even at 0 QPS | Tear down in same session (`tools/teardown_lab.sh`) |

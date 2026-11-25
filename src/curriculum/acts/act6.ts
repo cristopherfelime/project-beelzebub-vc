@@ -25,6 +25,14 @@ export const ACT_6: ActDefinition = {
         'Subword BPE tokenization traps, compute-bound prefill vs bandwidth-bound decode, GQA, PagedAttention, vLLM vs llama.cpp GGUF, and exact KV-cache byte budgeting',
       estimatedMinutes: 30,
       professions: ['genai', 'mlops', 'systems'],
+      intuition: {
+        analogy:
+          'Reading a book once and jotting margin notes (prefill) lets you answer follow-up questions quickly without re-reading every chapter -- but if 32 readers each keep a separate notebook instead of sharing 8, your desk overflows immediately.',
+        plainEnglish:
+          'LLM inference splits into compute-bound prefill (TTFT) and memory-bandwidth-bound autoregressive decode (TPOT). Every active token stores Key and Value tensors across layers and KV heads in the KV-Cache, so pairing GQA, PagedAttention, and bounded vLLM concurrency prevents CUDA OOM on 8 GB GPUs.',
+        keyTermIds: ['kv-cache', 'gqa', 'paged-attention', 'streaming-llm', 'triton-vllm'],
+      },
+      step1AnchorVisualId: 'struct-6-1-kv-tensor-grid',
       painFirst: {
         headline: '8B 4-Bit Model Loads at 5.2 GB VRAM, Then Crashes Under 4 Concurrent Requests',
         scenario:
@@ -91,6 +99,104 @@ export const ACT_6: ActDefinition = {
         },
       ],
       visuals: [
+        {
+          kind: 'structural-diagram',
+          variant: 'matrix-grid',
+          id: 'struct-6-1-kv-tensor-grid',
+          title: 'Transformer KV-Cache Tensor Footprint: Layers x KV Heads (MHA vs GQA)',
+          subtitle:
+            'Compare 32-layer Llama-3-8B KV memory (2 * L * n_kv * 128 * 2 B in FP16) across 4 layer bands and 2 four-head query groups (G0, G1).',
+          presets: [
+            {
+              id: 'mha-32-kv',
+              label: 'MHA 32 KV Heads (Heavy Cache Footprint)',
+              rowLabels: ['Layers 0-7', 'Layers 8-15', 'Layers 16-23', 'Layers 24-31'],
+              colLabels: ['G0-Q0', 'G0-Q1', 'G0-Q2', 'G0-Q3', 'G1-Q0', 'G1-Q1', 'G1-Q2', 'G1-Q3'],
+              status: 'critical',
+              statusLabel: '512 KiB/tok (4.0 GiB @ 8k)',
+              caption:
+                'Multi-Head Attention allocates a dedicated Key+Value tensor for every query head (32 KV heads across 32 layers = 512 KiB/tok in FP16, or 4.0 GiB per 8,192-token request) -- exhausting 8 GB VRAM under mild concurrency.',
+              cells: [
+                { row: 0, col: 0, state: 'active', accent: 'orange', valueLabel: 'KV 4K', detail: 'Layers 0-7, G0-Q0: dedicated 4 KiB/tok FP16 K+V slot (across all 32 layers x 32 heads = 512 KiB/tok).' },
+                { row: 0, col: 1, state: 'active', accent: 'orange', valueLabel: 'KV 4K', detail: 'Layers 0-7, G0-Q1: dedicated 4 KiB/tok FP16 K+V slot (across all 32 layers x 32 heads = 512 KiB/tok).' },
+                { row: 0, col: 2, state: 'active', accent: 'orange', valueLabel: 'KV 4K', detail: 'Layers 0-7, G0-Q2: dedicated 4 KiB/tok FP16 K+V slot (across all 32 layers x 32 heads = 512 KiB/tok).' },
+                { row: 0, col: 3, state: 'active', accent: 'orange', valueLabel: 'KV 4K', detail: 'Layers 0-7, G0-Q3: dedicated 4 KiB/tok FP16 K+V slot (across all 32 layers x 32 heads = 512 KiB/tok).' },
+                { row: 0, col: 4, state: 'active', accent: 'orange', valueLabel: 'KV 4K', detail: 'Layers 0-7, G1-Q0: dedicated 4 KiB/tok FP16 K+V slot (across all 32 layers x 32 heads = 512 KiB/tok).' },
+                { row: 0, col: 5, state: 'active', accent: 'orange', valueLabel: 'KV 4K', detail: 'Layers 0-7, G1-Q1: dedicated 4 KiB/tok FP16 K+V slot (across all 32 layers x 32 heads = 512 KiB/tok).' },
+                { row: 0, col: 6, state: 'active', accent: 'orange', valueLabel: 'KV 4K', detail: 'Layers 0-7, G1-Q2: dedicated 4 KiB/tok FP16 K+V slot (across all 32 layers x 32 heads = 512 KiB/tok).' },
+                { row: 0, col: 7, state: 'active', accent: 'orange', valueLabel: 'KV 4K', detail: 'Layers 0-7, G1-Q3: dedicated 4 KiB/tok FP16 K+V slot (across all 32 layers x 32 heads = 512 KiB/tok).' },
+                { row: 1, col: 0, state: 'active', accent: 'orange', valueLabel: 'KV 4K', detail: 'Layers 8-15, G0-Q0: dedicated 4 KiB/tok FP16 K+V slot (across all 32 layers x 32 heads = 512 KiB/tok).' },
+                { row: 1, col: 1, state: 'active', accent: 'orange', valueLabel: 'KV 4K', detail: 'Layers 8-15, G0-Q1: dedicated 4 KiB/tok FP16 K+V slot (across all 32 layers x 32 heads = 512 KiB/tok).' },
+                { row: 1, col: 2, state: 'active', accent: 'orange', valueLabel: 'KV 4K', detail: 'Layers 8-15, G0-Q2: dedicated 4 KiB/tok FP16 K+V slot (across all 32 layers x 32 heads = 512 KiB/tok).' },
+                { row: 1, col: 3, state: 'active', accent: 'orange', valueLabel: 'KV 4K', detail: 'Layers 8-15, G0-Q3: dedicated 4 KiB/tok FP16 K+V slot (across all 32 layers x 32 heads = 512 KiB/tok).' },
+                { row: 1, col: 4, state: 'active', accent: 'orange', valueLabel: 'KV 4K', detail: 'Layers 8-15, G1-Q0: dedicated 4 KiB/tok FP16 K+V slot (across all 32 layers x 32 heads = 512 KiB/tok).' },
+                { row: 1, col: 5, state: 'active', accent: 'orange', valueLabel: 'KV 4K', detail: 'Layers 8-15, G1-Q1: dedicated 4 KiB/tok FP16 K+V slot (across all 32 layers x 32 heads = 512 KiB/tok).' },
+                { row: 1, col: 6, state: 'active', accent: 'orange', valueLabel: 'KV 4K', detail: 'Layers 8-15, G1-Q2: dedicated 4 KiB/tok FP16 K+V slot (across all 32 layers x 32 heads = 512 KiB/tok).' },
+                { row: 1, col: 7, state: 'active', accent: 'orange', valueLabel: 'KV 4K', detail: 'Layers 8-15, G1-Q3: dedicated 4 KiB/tok FP16 K+V slot (across all 32 layers x 32 heads = 512 KiB/tok).' },
+                { row: 2, col: 0, state: 'active', accent: 'orange', valueLabel: 'KV 4K', detail: 'Layers 16-23, G0-Q0: dedicated 4 KiB/tok FP16 K+V slot (across all 32 layers x 32 heads = 512 KiB/tok).' },
+                { row: 2, col: 1, state: 'active', accent: 'orange', valueLabel: 'KV 4K', detail: 'Layers 16-23, G0-Q1: dedicated 4 KiB/tok FP16 K+V slot (across all 32 layers x 32 heads = 512 KiB/tok).' },
+                { row: 2, col: 2, state: 'active', accent: 'orange', valueLabel: 'KV 4K', detail: 'Layers 16-23, G0-Q2: dedicated 4 KiB/tok FP16 K+V slot (across all 32 layers x 32 heads = 512 KiB/tok).' },
+                { row: 2, col: 3, state: 'active', accent: 'orange', valueLabel: 'KV 4K', detail: 'Layers 16-23, G0-Q3: dedicated 4 KiB/tok FP16 K+V slot (across all 32 layers x 32 heads = 512 KiB/tok).' },
+                { row: 2, col: 4, state: 'active', accent: 'orange', valueLabel: 'KV 4K', detail: 'Layers 16-23, G1-Q0: dedicated 4 KiB/tok FP16 K+V slot (across all 32 layers x 32 heads = 512 KiB/tok).' },
+                { row: 2, col: 5, state: 'active', accent: 'orange', valueLabel: 'KV 4K', detail: 'Layers 16-23, G1-Q1: dedicated 4 KiB/tok FP16 K+V slot (across all 32 layers x 32 heads = 512 KiB/tok).' },
+                { row: 2, col: 6, state: 'active', accent: 'orange', valueLabel: 'KV 4K', detail: 'Layers 16-23, G1-Q2: dedicated 4 KiB/tok FP16 K+V slot (across all 32 layers x 32 heads = 512 KiB/tok).' },
+                { row: 2, col: 7, state: 'active', accent: 'orange', valueLabel: 'KV 4K', detail: 'Layers 16-23, G1-Q3: dedicated 4 KiB/tok FP16 K+V slot (across all 32 layers x 32 heads = 512 KiB/tok).' },
+                { row: 3, col: 0, state: 'active', accent: 'orange', valueLabel: 'KV 4K', detail: 'Layers 24-31, G0-Q0: dedicated 4 KiB/tok FP16 K+V slot (across all 32 layers x 32 heads = 512 KiB/tok).' },
+                { row: 3, col: 1, state: 'active', accent: 'orange', valueLabel: 'KV 4K', detail: 'Layers 24-31, G0-Q1: dedicated 4 KiB/tok FP16 K+V slot (across all 32 layers x 32 heads = 512 KiB/tok).' },
+                { row: 3, col: 2, state: 'active', accent: 'orange', valueLabel: 'KV 4K', detail: 'Layers 24-31, G0-Q2: dedicated 4 KiB/tok FP16 K+V slot (across all 32 layers x 32 heads = 512 KiB/tok).' },
+                { row: 3, col: 3, state: 'active', accent: 'orange', valueLabel: 'KV 4K', detail: 'Layers 24-31, G0-Q3: dedicated 4 KiB/tok FP16 K+V slot (across all 32 layers x 32 heads = 512 KiB/tok).' },
+                { row: 3, col: 4, state: 'active', accent: 'orange', valueLabel: 'KV 4K', detail: 'Layers 24-31, G1-Q0: dedicated 4 KiB/tok FP16 K+V slot (across all 32 layers x 32 heads = 512 KiB/tok).' },
+                { row: 3, col: 5, state: 'active', accent: 'orange', valueLabel: 'KV 4K', detail: 'Layers 24-31, G1-Q1: dedicated 4 KiB/tok FP16 K+V slot (across all 32 layers x 32 heads = 512 KiB/tok).' },
+                { row: 3, col: 6, state: 'active', accent: 'orange', valueLabel: 'KV 4K', detail: 'Layers 24-31, G1-Q2: dedicated 4 KiB/tok FP16 K+V slot (across all 32 layers x 32 heads = 512 KiB/tok).' },
+                { row: 3, col: 7, state: 'active', accent: 'orange', valueLabel: 'KV 4K', detail: 'Layers 24-31, G1-Q3: dedicated 4 KiB/tok FP16 K+V slot (across all 32 layers x 32 heads = 512 KiB/tok).' },
+              ],
+            },
+            {
+              id: 'gqa-8-kv',
+              label: 'GQA 8 KV Heads (4x Cache Reduction)',
+              rowLabels: ['Layers 0-7', 'Layers 8-15', 'Layers 16-23', 'Layers 24-31'],
+              colLabels: ['G0-Q0', 'G0-Q1', 'G0-Q2', 'G0-Q3', 'G1-Q0', 'G1-Q1', 'G1-Q2', 'G1-Q3'],
+              status: 'nominal',
+              statusLabel: '128 KiB/tok (1.0 GiB @ 8k)',
+              caption:
+                'Grouped-Query Attention shares 1 KV head per 4 query heads (8 active KV heads vs 24 pruned/shared slots across each layer band), cutting KV-Cache VRAM and decode HBM bandwidth by 4x (128 KiB/tok FP16 = 1.0 GiB @ 8k, or 0.5 GiB in FP8).',
+              cells: [
+                { row: 0, col: 0, state: 'active', accent: 'green', valueLabel: 'KV 4K', detail: 'Layers 0-7, G0 shared KV head: active 4 KiB/tok FP16 tensor shared across Q0..Q3 (across all 32 layers x 8 KV heads = 128 KiB/tok).' },
+                { row: 0, col: 1, state: 'pruned', accent: 'blue', valueLabel: '-> G0', detail: 'Layers 0-7, G0-Q1: pruned KV copy -- reuses G0-Q0 shared KV tensor with zero extra HBM footprint.' },
+                { row: 0, col: 2, state: 'pruned', accent: 'blue', valueLabel: '-> G0', detail: 'Layers 0-7, G0-Q2: pruned KV copy -- reuses G0-Q0 shared KV tensor with zero extra HBM footprint.' },
+                { row: 0, col: 3, state: 'pruned', accent: 'blue', valueLabel: '-> G0', detail: 'Layers 0-7, G0-Q3: pruned KV copy -- reuses G0-Q0 shared KV tensor with zero extra HBM footprint.' },
+                { row: 0, col: 4, state: 'active', accent: 'green', valueLabel: 'KV 4K', detail: 'Layers 0-7, G1 shared KV head: active 4 KiB/tok FP16 tensor shared across Q0..Q3 (across all 32 layers x 8 KV heads = 128 KiB/tok).' },
+                { row: 0, col: 5, state: 'pruned', accent: 'blue', valueLabel: '-> G1', detail: 'Layers 0-7, G1-Q1: pruned KV copy -- reuses G1-Q0 shared KV tensor with zero extra HBM footprint.' },
+                { row: 0, col: 6, state: 'pruned', accent: 'blue', valueLabel: '-> G1', detail: 'Layers 0-7, G1-Q2: pruned KV copy -- reuses G1-Q0 shared KV tensor with zero extra HBM footprint.' },
+                { row: 0, col: 7, state: 'pruned', accent: 'blue', valueLabel: '-> G1', detail: 'Layers 0-7, G1-Q3: pruned KV copy -- reuses G1-Q0 shared KV tensor with zero extra HBM footprint.' },
+                { row: 1, col: 0, state: 'active', accent: 'green', valueLabel: 'KV 4K', detail: 'Layers 8-15, G0 shared KV head: active 4 KiB/tok FP16 tensor shared across Q0..Q3 (across all 32 layers x 8 KV heads = 128 KiB/tok).' },
+                { row: 1, col: 1, state: 'pruned', accent: 'blue', valueLabel: '-> G0', detail: 'Layers 8-15, G0-Q1: pruned KV copy -- reuses G0-Q0 shared KV tensor with zero extra HBM footprint.' },
+                { row: 1, col: 2, state: 'pruned', accent: 'blue', valueLabel: '-> G0', detail: 'Layers 8-15, G0-Q2: pruned KV copy -- reuses G0-Q0 shared KV tensor with zero extra HBM footprint.' },
+                { row: 1, col: 3, state: 'pruned', accent: 'blue', valueLabel: '-> G0', detail: 'Layers 8-15, G0-Q3: pruned KV copy -- reuses G0-Q0 shared KV tensor with zero extra HBM footprint.' },
+                { row: 1, col: 4, state: 'active', accent: 'green', valueLabel: 'KV 4K', detail: 'Layers 8-15, G1 shared KV head: active 4 KiB/tok FP16 tensor shared across Q0..Q3 (across all 32 layers x 8 KV heads = 128 KiB/tok).' },
+                { row: 1, col: 5, state: 'pruned', accent: 'blue', valueLabel: '-> G1', detail: 'Layers 8-15, G1-Q1: pruned KV copy -- reuses G1-Q0 shared KV tensor with zero extra HBM footprint.' },
+                { row: 1, col: 6, state: 'pruned', accent: 'blue', valueLabel: '-> G1', detail: 'Layers 8-15, G1-Q2: pruned KV copy -- reuses G1-Q0 shared KV tensor with zero extra HBM footprint.' },
+                { row: 1, col: 7, state: 'pruned', accent: 'blue', valueLabel: '-> G1', detail: 'Layers 8-15, G1-Q3: pruned KV copy -- reuses G1-Q0 shared KV tensor with zero extra HBM footprint.' },
+                { row: 2, col: 0, state: 'active', accent: 'green', valueLabel: 'KV 4K', detail: 'Layers 16-23, G0 shared KV head: active 4 KiB/tok FP16 tensor shared across Q0..Q3 (across all 32 layers x 8 KV heads = 128 KiB/tok).' },
+                { row: 2, col: 1, state: 'pruned', accent: 'blue', valueLabel: '-> G0', detail: 'Layers 16-23, G0-Q1: pruned KV copy -- reuses G0-Q0 shared KV tensor with zero extra HBM footprint.' },
+                { row: 2, col: 2, state: 'pruned', accent: 'blue', valueLabel: '-> G0', detail: 'Layers 16-23, G0-Q2: pruned KV copy -- reuses G0-Q0 shared KV tensor with zero extra HBM footprint.' },
+                { row: 2, col: 3, state: 'pruned', accent: 'blue', valueLabel: '-> G0', detail: 'Layers 16-23, G0-Q3: pruned KV copy -- reuses G0-Q0 shared KV tensor with zero extra HBM footprint.' },
+                { row: 2, col: 4, state: 'active', accent: 'green', valueLabel: 'KV 4K', detail: 'Layers 16-23, G1 shared KV head: active 4 KiB/tok FP16 tensor shared across Q0..Q3 (across all 32 layers x 8 KV heads = 128 KiB/tok).' },
+                { row: 2, col: 5, state: 'pruned', accent: 'blue', valueLabel: '-> G1', detail: 'Layers 16-23, G1-Q1: pruned KV copy -- reuses G1-Q0 shared KV tensor with zero extra HBM footprint.' },
+                { row: 2, col: 6, state: 'pruned', accent: 'blue', valueLabel: '-> G1', detail: 'Layers 16-23, G1-Q2: pruned KV copy -- reuses G1-Q0 shared KV tensor with zero extra HBM footprint.' },
+                { row: 2, col: 7, state: 'pruned', accent: 'blue', valueLabel: '-> G1', detail: 'Layers 16-23, G1-Q3: pruned KV copy -- reuses G1-Q0 shared KV tensor with zero extra HBM footprint.' },
+                { row: 3, col: 0, state: 'active', accent: 'green', valueLabel: 'KV 4K', detail: 'Layers 24-31, G0 shared KV head: active 4 KiB/tok FP16 tensor shared across Q0..Q3 (across all 32 layers x 8 KV heads = 128 KiB/tok).' },
+                { row: 3, col: 1, state: 'pruned', accent: 'blue', valueLabel: '-> G0', detail: 'Layers 24-31, G0-Q1: pruned KV copy -- reuses G0-Q0 shared KV tensor with zero extra HBM footprint.' },
+                { row: 3, col: 2, state: 'pruned', accent: 'blue', valueLabel: '-> G0', detail: 'Layers 24-31, G0-Q2: pruned KV copy -- reuses G0-Q0 shared KV tensor with zero extra HBM footprint.' },
+                { row: 3, col: 3, state: 'pruned', accent: 'blue', valueLabel: '-> G0', detail: 'Layers 24-31, G0-Q3: pruned KV copy -- reuses G0-Q0 shared KV tensor with zero extra HBM footprint.' },
+                { row: 3, col: 4, state: 'active', accent: 'green', valueLabel: 'KV 4K', detail: 'Layers 24-31, G1 shared KV head: active 4 KiB/tok FP16 tensor shared across Q0..Q3 (across all 32 layers x 8 KV heads = 128 KiB/tok).' },
+                { row: 3, col: 5, state: 'pruned', accent: 'blue', valueLabel: '-> G1', detail: 'Layers 24-31, G1-Q1: pruned KV copy -- reuses G1-Q0 shared KV tensor with zero extra HBM footprint.' },
+                { row: 3, col: 6, state: 'pruned', accent: 'blue', valueLabel: '-> G1', detail: 'Layers 24-31, G1-Q2: pruned KV copy -- reuses G1-Q0 shared KV tensor with zero extra HBM footprint.' },
+                { row: 3, col: 7, state: 'pruned', accent: 'blue', valueLabel: '-> G1', detail: 'Layers 24-31, G1-Q3: pruned KV copy -- reuses G1-Q0 shared KV tensor with zero extra HBM footprint.' },
+              ],
+            },
+          ],
+        },
         {
           kind: 'formula-explorer',
           id: 'vis-6-1-kv-cache',
@@ -442,7 +548,7 @@ llama_bytes = 2 * 32 * 8 * 128 * 8192 * 2`,
         pattern:
           'Prototype locally on RTX 4070 (`llama.cpp` GGUF Q4_K_M or bounded `vLLM` AWQ/FP8 with `enable_prefix_caching=True`) and route cloud bursts through pay-per-token Vertex AI Gemini APIs or ephemeral Spot L4 batch nodes.',
         creditGuardrail:
-          'Stay inside `$10/mo GDP` recurring credits (`us-central1`, pay-per-token Gemini/Embeddings at `$0` idle) or `$300 Trial` runway by never leaving 24/7 Vertex L4 endpoints (~$550-$680/mo) deployed idle.',
+          'Stay inside `$10/mo GDP` recurring credits (`us-central1`, pay-per-token Gemini/Embeddings APIs at `$0` idle) or `$300 Trial` runway by never leaving 24/7 Vertex L4 endpoints (~$550-$680/mo) deployed idle; for live vLLM PagedAttention benchmarking, use optional Tier-2B `colab-labs/colab-03-vllm-kvcache-bench/lab.ipynb` (`200 CUs/mo` via Google AI Pro, L4 `22.5 GB`, `$0` extra GCP spend with `runtime.unassign()`).',
         cloudCrosswalk: {
           aws: 'Amazon SageMaker Real-Time / EKS vLLM on g5/g6 GPUs (AWQ/FP8) + Amazon Bedrock pay-per-token',
           azure: 'Azure AI Foundry Serverless APIs + AKS GPU pools running vLLM',
@@ -465,6 +571,14 @@ llama_bytes = 2 * 32 * 8 * 128 * 8192 * 2`,
         'FP16 vs BF16 vs INT8 vs NF4 / GGUF Q4_K_M, LoRA rank/alpha, k-bit training prep & non-reentrant checkpointing, paged optimizers, and Vertex AI Spot L4',
       estimatedMinutes: 30,
       professions: ['genai', 'mlops', 'gcp'],
+      intuition: {
+        analogy:
+          'Full FP16 fine-tuning copies a 14 GB reference library plus 98 GB of editing binders onto an 8 GB desk; QLoRA shrinks the frozen library onto 4-bit microfilm and trains only lightweight BF16 sticky-note adapter overlays.',
+        plainEnglish:
+          'Freeze 7B base weights in 4-bit NF4 via QLoRA and train ~1-2% low-rank BF16 adapter weights with `use_cache=False`, non-reentrant activation checkpointing, and paged 8-bit AdamW to fit local 8 GB VRAM alongside a bounded KV-Cache. Burst 14B or 8k-context jobs to ephemeral Vertex AI Spot L4 (24 GB) VMs that log adapters to MLflow/GCS and shut down for strict FinOps control.',
+        keyTermIds: ['qlora', 'kv-cache', 'zero-offload', 'finops', 'mlflow'],
+      },
+      step1AnchorVisualId: 'struct-6-2-vram-budget',
       painFirst: {
         headline: 'Full Fine-Tuning a 7B Model Needs ~112 GB VRAM -- And Naive QLoRA Still OOMs an 8 GB Laptop',
         scenario:
@@ -517,6 +631,104 @@ llama_bytes = 2 * 32 * 8 * 128 * 8192 * 2`,
         },
       ],
       visuals: [
+        {
+          kind: 'structural-diagram',
+          variant: 'memory-budget',
+          id: 'struct-6-2-vram-budget',
+          title: 'GPU VRAM Budget: RTX 4070 (8 GB) vs Vertex AI L4 (24 GB)',
+          subtitle:
+            'Compare 7B model weights, KV-cache, QLoRA adapters, and CUDA overhead against 8 GB local VRAM ceilings vs 24 GB cloud L4 burst capacity.',
+          presets: [
+            {
+              id: 'rtx4070-q4-qlora-fit',
+              label: 'RTX 4070 (8 GB) Q4_K_M + QLoRA Fit',
+              totalCapacity: 8,
+              unit: 'GB',
+              softThreshold: 6.4,
+              hardThreshold: 8,
+              softLabel: '6.4 GB Safe',
+              hardLabel: '8 GB',
+              status: 'nominal',
+              statusLabel: '6.3 / 8 GB (L4: 24 GB)',
+              caption:
+                '4-bit NF4 / Q4_K_M 7B base weights (4.2 GB) + bounded FP8 KV-Cache (0.7 GB) + BF16 QLoRA adapters & paged 8-bit AdamW (0.7 GB) + checkpointed activations & CUDA (0.7 GB) total 6.3 GB (78.8%), staying under the 6.4 GB RTX 4070 soft guard and leaving 17.7 GB headroom on a 24 GB Vertex AI Spot L4.',
+              segments: [
+                {
+                  id: 'q4-weights',
+                  label: 'NF4 / Q4_K_M 7B Weights',
+                  value: 4.2,
+                  accent: 'green',
+                  detail:
+                    'Frozen 7B weights compressed to ~4.2 GB (~0.55 bytes/param via NF4 double-quantization or GGUF Q4_K_M) instead of 14.0 GB in FP16.',
+                },
+                {
+                  id: 'fp8-kv',
+                  label: 'FP8 KV-Cache (4k, B=2)',
+                  value: 0.7,
+                  accent: 'blue',
+                  detail:
+                    'Bounded sequence length (4096) and concurrency (B=2) with FP8 KV quantization fits within 0.7 GB during inference (set use_cache=False during QLoRA training).',
+                },
+                {
+                  id: 'qlora-opt',
+                  label: 'BF16 QLoRA + Paged Opt',
+                  value: 0.7,
+                  accent: 'purple',
+                  detail:
+                    'Only ~1-2% low-rank adapter weights (A, B) across attention + MLP layers are trainable in BF16, paired with paged_adamw_8bit spilling spikes safely to 32 GB host RAM.',
+                },
+                {
+                  id: 'cuda-acts',
+                  label: 'CUDA + Checkpt Acts',
+                  value: 0.7,
+                  accent: 'orange',
+                  detail:
+                    'CUDA runtime kernels plus non-reentrant gradient checkpointing (use_reentrant=False, micro-batch=1) cap transient activation memory inside the 8 GB envelope.',
+                },
+              ],
+            },
+            {
+              id: 'gpu-8gb-fp16-oom',
+              label: '8 GB GPU FP16 Weights Overflow OOM',
+              totalCapacity: 8,
+              unit: 'GB',
+              softThreshold: 6.4,
+              hardThreshold: 8,
+              softLabel: '6.4 GB',
+              hardLabel: '8 GB OOM',
+              status: 'critical',
+              statusLabel: 'CUDA OOM (Needs 24 GB L4)',
+              caption:
+                'Unquantized FP16 7B weights alone take 14.0 GB -- overflowing an 8 GB RTX 4070 by +9.0 GB (17.0 GB total with FP16 KV-Cache, adapters, and CUDA) before training starts. Quantize locally to 4-bit or burst to an ephemeral 24 GB Vertex AI Spot L4 (7.0 GB free headroom).',
+              segments: [
+                {
+                  id: 'fp16-weights',
+                  label: 'FP16 7B Base Weights',
+                  value: 14.0,
+                  accent: 'red',
+                  detail:
+                    '7B parameters at 2 bytes/param require 14.0 GB VRAM just to load weights -- immediately crashing an 8 GB RTX 4070 with CUDA OutOfMemoryError.',
+                },
+                {
+                  id: 'fp16-kv-acts',
+                  label: 'FP16 KV-Cache + Acts',
+                  value: 1.5,
+                  accent: 'orange',
+                  detail:
+                    'Unquantized FP16 KV-Cache and uncheckpointed activations add 1.5+ GB on top of weights (full FP32 AdamW fine-tuning would explode past 112 GB).',
+                },
+                {
+                  id: 'lora-cuda',
+                  label: 'LoRA Adapters + CUDA',
+                  value: 1.5,
+                  accent: 'purple',
+                  detail:
+                    'BF16 adapter states, gradients, and CUDA workspace add ~1.5 GB -- totaling 17.0 GB (fits a 24 GB Vertex AI L4, overflows 8 GB VRAM by +9.0 GB).',
+                },
+              ],
+            },
+          ],
+        },
         {
           kind: 'embedded-sim',
           id: 'vis-6-2-vram-sim',
@@ -713,7 +925,7 @@ args = TrainingArguments(
         pattern:
           'Prototype QLoRA & 4-bit serving locally on RTX 4070; submit heavy training runs as finite Vertex AI Custom Training jobs on Spot L4 writing adapters to GCS and terminating on exit.',
         creditGuardrail:
-          'Stay inside `$10/mo GDP` recurring credits (`us-central1`, pay-per-token Gemini/Embeddings at `$0` idle) and `$300 Trial` runway: never deploy an always-on 24/7 Vertex AI L4 Endpoint (~$550-$680/mo). Use Spot batch jobs + GCS adapter export + local/Cloud Run scale-to-zero APIs.',
+          'Stay inside `$10/mo GDP` recurring credits (`us-central1`, pay-per-token Gemini/Embeddings at `$0` idle) and `$300 Trial` runway: never deploy an always-on 24/7 Vertex AI L4 Endpoint (~$550-$680/mo). Use Spot batch jobs + GCS adapter export + local/Cloud Run scale-to-zero APIs, or run optional Tier-2B `colab-labs/colab-04-qlora-sft-dpo-budget/lab.ipynb` (`200 CUs/mo` via Google AI Pro, L4 `22.5 GB` or A100 `40/80 GB`, `$0` extra GCP spend with `runtime.unassign()`) for real NF4 QLoRA/SFT/DPO bursts.',
         cloudCrosswalk: {
           aws: 'SageMaker Managed Spot Training (`ml.g5.xlarge` A10G 24 GB) + S3 checkpoints',
           azure: 'Azure ML Low-Priority / Spot GPU Compute (`NC4as_T4_v3` / `NC6s_v3` / A10) + Blob Storage',
@@ -905,6 +1117,14 @@ model = get_peft_model(model, lora_cfg)
         'Why dense vectors miss exact codes, Reciprocal Rank Fusion, Matryoshka L2 re-normalization, pgvector 2k/4k HNSW bounds, cross-encoder reranking, Query Transformation (HyDE, multi-query, metadata routing), and GraphRAG vs Agentic RAG',
       estimatedMinutes: 35,
       professions: ['genai', 'mlops', 'de', 'gcp'],
+      intuition: {
+        analogy:
+          'A semantic librarian understands paraphrases while a literal index clerk spots exact invoice codes like FPX-504; Reciprocal Rank Fusion merges both rankings fairly, and Matryoshka vectors let you keep compact prefixes once re-normalized to unit length.',
+        plainEnglish:
+          'Dense embeddings miss rare error codes and Manglish slang, so production RAG runs parallel BM25 lexical lookup and MRL-sliced (`[0:512]` L2 re-normalized) dense search inside pgvector HNSW, merges candidates with scale-free RRF, and scores only the top ~40 chunks to maximize Recall@k.',
+        keyTermIds: ['rrf', 'mrl', 'pgvector', 'hnsw', 'rag-eval'],
+      },
+      step1AnchorVisualId: 'struct-6-3-hybrid-rrf-grid',
       painFirst: {
         headline: 'PG Migration Crashes Above 2,000 Dims, Naive MRL Slice Tanks Recall, and Dense Search Misses "FPX-504"',
         scenario:
@@ -985,6 +1205,80 @@ model = get_peft_model(model, lora_cfg)
         },
       ],
       visuals: [
+        {
+          kind: 'structural-diagram',
+          variant: 'matrix-grid',
+          id: 'struct-6-3-hybrid-rrf-grid',
+          title: 'Hybrid RAG Retrieval Matrix: Dense + BM25 RRF & MRL [0:512] L2 Rescue',
+          subtitle:
+            'Compare query "FPX-504 TAC xleh masuk" across unnormalized dense-only search vs L2-normalized MRL [0:512] + BM25 + RRF (k=60) fusion.',
+          presets: [
+            {
+              id: 'dense-only-miss',
+              label: 'Dense-Only Missing Exact Code',
+              rowLabels: ['Doc A: FPX-504', 'Doc B: Gen FAQ', 'Doc C: TAC Help', 'Doc D: Timeout'],
+              colLabels: ['MRL [0:512]', 'Dense Rank', 'BM25 Rank', 'RRF Score', 'Top-2 Gate'],
+              status: 'critical',
+              statusLabel: 'FPX-504 Missed (Rank #4)',
+              caption:
+                'Slicing MRL [0:512] without L2 re-normalization shrinks vector norms (||v||2 = 0.58) and dense-only lookup disables BM25 completely -- leaving the exact FPX-504 runbook (Doc A) stranded at Rank #4 outside the Top-2 context window.',
+              cells: [
+                { row: 0, col: 0, state: 'skew', accent: 'red', valueLabel: '||v||=0.58', detail: 'Unnormalized MRL [0:512] prefix shrinks L2 norm to 0.58, skewing inner-product distances.' },
+                { row: 0, col: 1, state: 'skew', accent: 'red', valueLabel: '#4 (0.64)', detail: 'Dense vector alone ranks exact FPX-504 runbook at #4 behind generic transfer FAQs.' },
+                { row: 0, col: 2, state: 'pruned', accent: 'yellow', valueLabel: 'Disabled', detail: 'BM25 lexical search is disabled in dense-only mode, losing exact FPX-504 IDF match.' },
+                { row: 0, col: 3, state: 'pruned', accent: 'yellow', valueLabel: 'None', detail: 'No Reciprocal Rank Fusion runs without a second lexical rank list.' },
+                { row: 0, col: 4, state: 'skew', accent: 'red', valueLabel: 'MISSED', detail: 'Ground-truth FPX-504 evidence misses the Top-2 context window (Recall@2 = 0).' },
+                { row: 1, col: 0, state: 'active', accent: 'orange', valueLabel: '||v||=0.63', detail: 'Unnormalized MRL slice leaves Doc B with higher raw dot-product magnitude (0.63).' },
+                { row: 1, col: 1, state: 'active', accent: 'orange', valueLabel: '#1 (0.79)', detail: 'Generic transfer FAQ captures Dense Rank #1 despite lacking FPX-504 details.' },
+                { row: 1, col: 2, state: 'pruned', accent: 'yellow', valueLabel: 'Disabled', detail: 'BM25 is off, so low exact-code overlap goes unpenalized.' },
+                { row: 1, col: 3, state: 'pruned', accent: 'yellow', valueLabel: 'None', detail: 'Single-retriever ranking passes unverified dense order straight to context.' },
+                { row: 1, col: 4, state: 'active', accent: 'orange', valueLabel: 'Top-1 Noise', detail: 'Generic FAQ fills Top-1 prompt slot, causing hallucinated transfer advice.' },
+                { row: 2, col: 0, state: 'active', accent: 'blue', valueLabel: '||v||=0.61', detail: 'Unnormalized MRL [0:512] norm sits at 0.61 instead of unit 1.00.' },
+                { row: 2, col: 1, state: 'active', accent: 'blue', valueLabel: '#2 (0.75)', detail: 'General TAC Help chunk lands at Dense Rank #2 via "TAC" paraphrase match.' },
+                { row: 2, col: 2, state: 'pruned', accent: 'yellow', valueLabel: 'Disabled', detail: 'No lexical scoring active to separate FPX-504 from general TAC docs.' },
+                { row: 2, col: 3, state: 'pruned', accent: 'yellow', valueLabel: 'None', detail: 'No RRF fusion score computed.' },
+                { row: 2, col: 4, state: 'active', accent: 'blue', valueLabel: 'Top-2 Partial', detail: 'Enters Top-2 context with partial TAC info while missing FPX-504 root cause.' },
+                { row: 3, col: 0, state: 'active', accent: 'blue', valueLabel: '||v||=0.60', detail: 'Unnormalized MRL [0:512] norm sits at 0.60.' },
+                { row: 3, col: 1, state: 'active', accent: 'blue', valueLabel: '#3 (0.71)', detail: 'Generic timeout guide ranks #3 ahead of the exact FPX-504 SOP.' },
+                { row: 3, col: 2, state: 'pruned', accent: 'yellow', valueLabel: 'Disabled', detail: 'Lexical exact-match path is disabled.' },
+                { row: 3, col: 3, state: 'pruned', accent: 'yellow', valueLabel: 'None', detail: 'No RRF fusion score computed.' },
+                { row: 3, col: 4, state: 'pruned', accent: 'yellow', valueLabel: 'Dropped', detail: 'Dropped outside the Top-2 context cut.' },
+              ],
+            },
+            {
+              id: 'hybrid-rrf-mrl-rescue',
+              label: 'Hybrid RRF + MRL [0:512] L2 Rescue',
+              rowLabels: ['Doc A: FPX-504', 'Doc B: Gen FAQ', 'Doc C: TAC Help', 'Doc D: Timeout'],
+              colLabels: ['MRL [0:512]', 'Dense Rank', 'BM25 Rank', 'RRF Score', 'Top-2 Gate'],
+              status: 'nominal',
+              statusLabel: 'FPX-504 Rescued (#1 Top-2)',
+              caption:
+                'L2 re-normalizing MRL [0:512] restores unit cosine geometry (||v||2 = 1.00) at 6x lower index RAM, and RRF (k=60) fuses Dense (#2) + BM25 (#1 on FPX-504) to score Doc A at 0.0325 (1/62 + 1/61) -- rescuing it straight to Rank #1.',
+              cells: [
+                { row: 0, col: 0, state: 'active', accent: 'green', valueLabel: 'L2=1.00', detail: 'MRL [0:512] prefix re-normalized to unit L2 length (v / ||v||2 = 1.00) for pgvector HNSW.' },
+                { row: 0, col: 1, state: 'active', accent: 'blue', valueLabel: '#2 (0.81)', detail: 'Unit-normalized cosine similarity lifts Doc A from #4 up to Dense Rank #2.' },
+                { row: 0, col: 2, state: 'active', accent: 'orange', valueLabel: '#1 (18.4)', detail: 'BM25 locks onto exact "FPX-504" token with high IDF, scoring Rank #1.' },
+                { row: 0, col: 3, state: 'active', accent: 'green', valueLabel: '0.0325 (#1)', detail: 'RRF(k=60) = 1/(60+2) + 1/(60+1) = 0.01613 + 0.01639 = 0.0325 (Rank #1).' },
+                { row: 0, col: 4, state: 'active', accent: 'green', valueLabel: 'Top-1 Hit', detail: 'Rescued straight to #1 evidence slot with exact FPX-504 remediation steps.' },
+                { row: 1, col: 0, state: 'active', accent: 'blue', valueLabel: 'L2=1.00', detail: 'MRL [0:512] slice L2 re-normalized to unit length 1.00.' },
+                { row: 1, col: 1, state: 'active', accent: 'blue', valueLabel: '#1 (0.83)', detail: 'Broad transfer paraphrase still keeps Dense Rank #1.' },
+                { row: 1, col: 2, state: 'pruned', accent: 'yellow', valueLabel: '#9 (1.4)', detail: 'Missing exact FPX-504 and TAC codes drops BM25 rank to #9.' },
+                { row: 1, col: 3, state: 'pruned', accent: 'yellow', valueLabel: '0.0309 (#3)', detail: 'RRF(k=60) = 1/(60+1) + 1/(60+9) = 0.01639 + 0.01449 = 0.0309 (Rank #3).' },
+                { row: 1, col: 4, state: 'pruned', accent: 'green', valueLabel: 'Pruned', detail: 'Outranked cleanly by dual-supported chunks and pruned before prompt assembly.' },
+                { row: 2, col: 0, state: 'active', accent: 'green', valueLabel: 'L2=1.00', detail: 'MRL [0:512] slice L2 re-normalized to unit length 1.00.' },
+                { row: 2, col: 1, state: 'active', accent: 'blue', valueLabel: '#3 (0.78)', detail: 'Dense search places TAC Help at Rank #3.' },
+                { row: 2, col: 2, state: 'active', accent: 'orange', valueLabel: '#2 (11.2)', detail: 'BM25 matches exact "TAC" token at lexical Rank #2.' },
+                { row: 2, col: 3, state: 'active', accent: 'green', valueLabel: '0.0320 (#2)', detail: 'RRF(k=60) = 1/(60+3) + 1/(60+2) = 0.01587 + 0.01613 = 0.0320 (Rank #2).' },
+                { row: 2, col: 4, state: 'active', accent: 'green', valueLabel: 'Top-2 Hit', detail: 'Paired into Top-2 evidence alongside Doc A for complete grounded citations.' },
+                { row: 3, col: 0, state: 'active', accent: 'blue', valueLabel: 'L2=1.00', detail: 'MRL [0:512] slice L2 re-normalized to unit length 1.00.' },
+                { row: 3, col: 1, state: 'pruned', accent: 'yellow', valueLabel: '#4 (0.72)', detail: 'Dense search places generic timeout guide at Rank #4.' },
+                { row: 3, col: 2, state: 'pruned', accent: 'yellow', valueLabel: '#6 (3.1)', detail: 'Weak lexical overlap scores BM25 Rank #6.' },
+                { row: 3, col: 3, state: 'pruned', accent: 'yellow', valueLabel: '0.0308 (#4)', detail: 'RRF(k=60) = 1/(60+4) + 1/(60+6) = 0.01563 + 0.01515 = 0.0308 (Rank #4).' },
+                { row: 3, col: 4, state: 'pruned', accent: 'green', valueLabel: 'Pruned', detail: 'Cleanly pruned outside Top-2 context window.' },
+              ],
+            },
+          ],
+        },
         {
           kind: 'formula-explorer',
           id: 'vis-6-3-rrf-fusion',
@@ -1401,6 +1695,13 @@ CREATE INDEX idx_chunks_hnsw ON kb_chunks USING hnsw (embedding vector_cosine_op
         'Constrained JSON logit masking, Pydantic retry bounds, ReAct loop budgets, MCP tool contracts, memory tiers, and Indirect Prompt Injection defense',
       estimatedMinutes: 30,
       professions: ['genai', 'mlops', 'systems'],
+      intuition: {
+        analogy:
+          'Treat an LLM tool-calling loop like an untrusted intern holding a rubber stamp: grammar masks lock the form fields, Pydantic verifies the dollar bounds, and the MCP server checks identity and requires human sign-off before moving money.',
+        plainEnglish:
+          'Guarantee valid JSON syntax at decode time with Structured Outputs, enforce business invariants via Pydantic plus bounded retries (`<=2`), and isolate every MCP capability behind server-side least privilege RBAC and human confirmation so indirect prompt injection in retrieved tickets cannot execute unauthorized writes.',
+        keyTermIds: ['structured-outputs', 'mcp', 'pydantic', 'prompt-injection', 'iam-least-privilege'],
+      },
       painFirst: {
         headline: 'A Poisoned Support Ticket Tricks Your Agent Into Calling `issue_refund(4500.0)` With Valid JSON',
         scenario:
@@ -1853,6 +2154,13 @@ if not user_confirmed:
         'Decoupling Recall@k/MRR/NDCG from faithfulness, preventing judge position & verbosity bias, Agent Trajectory pass^k & Cohen kappa calibration, CI regression gates, and Vertex AI GenAI Eval',
       estimatedMinutes: 35,
       professions: ['genai', 'mlops', 'gcp'],
+      intuition: {
+        analogy:
+          'Grading a RAG system by eyeballing 5 chats is like testing a bridge by walking across it once; deterministic offline retrieval tests catch broken search in milliseconds before an order-swapped judge grades prose quality.',
+        plainEnglish:
+          'Pin a stratified golden dataset and measure deterministic Recall@k, MRR, and NDCG offline before tuning prompts. Gate merges with Pydantic schema checks, order-swapped Cohen-kappa-calibrated LLM-as-Judge rubrics, multi-step `pass^k` trajectory scores, and quality vs p99 latency Pareto fronts.',
+        keyTermIds: ['golden-dataset', 'rag-eval', 'llm-as-judge', 'pydantic', 'p99-latency'],
+      },
       painFirst: {
         headline: '"Looks Good to Me" Prompt Edits Ship a 29% Retrieval Collapse Past a Biased LLM Judge',
         scenario:
@@ -2346,6 +2654,13 @@ def cohens_kappa(y_human: list[int], y_judge: list[int]) -> float:
         'Layout-aware PDF/table extraction, multimodal PDF/Vision token cost math, LLM Gateways (fallback routing, per-tenant token budgets, semantic caching), SFT/DPO/GRPO, durable agents, and OWASP LLM defense',
       estimatedMinutes: 35,
       professions: ['genai', 'mlops', 'systems', 'gcp'],
+      intuition: {
+        analogy:
+          'Shredding a two-column PDF mid-table feeds confetti into your retriever, while an uncheckpointed agent retrying after a crash bills customers twice; layout-aware chunking, verifiable post-training, Postgres checkpoints, and SHA-pinned tools keep every layer reliable.',
+        plainEnglish:
+          'Pair layout-aware parent-child chunking and text-density routing before Vision tiles, progress from RAG to SFT, DPO, and verifiable GRPO, persist durable step checkpoints with tool idempotency keys, and defend against OWASP LLM prompt injection and MCP tool-poisoning attacks alongside FinOps gateway budgets.',
+        keyTermIds: ['dpo-grpo', 'owasp-llm', 'prompt-injection', 'mcp', 'idempotency', 'finops'],
+      },
       painFirst: {
         headline: 'Broken PDF Tables, Premature DPO, Replayed Agent Side Effects & Poisoned MCP Tool Schemas',
         scenario:
@@ -2644,7 +2959,7 @@ def gateway_process_page(page, tenant_id: str, budget_store, breaker, providers:
         pattern:
           'Extract complex PDFs with Document AI / Docling, keep mutable knowledge in contextual RAG while using Vertex Supervised Tuning only for style/schema adherence, persist agent checkpoints in Cloud SQL Postgres, and run SSE endpoints with keepalive heartbeats behind Model Armor.',
         creditGuardrail:
-          'Stay inside `$10/mo GDP` recurring credits (`us-central1`, pay-per-token Gemini/Embeddings `$0` idle) and `$300 Trial` runway by running `Docling` local text/layout parsing at `$0`, downscaling selective Vision pages to `<= 150 DPI`, enforcing gateway per-tenant caps, and gating SFT/GRPO GPU tuning behind a golden eval baseline.',
+          'Stay inside `$10/mo GDP` recurring credits (`us-central1`, pay-per-token Gemini/Embeddings `$0` idle) and `$300 Trial` runway by running `Docling` local text/layout parsing at `$0`, downscaling selective Vision pages to `<= 150 DPI`, enforcing gateway per-tenant caps, gating SFT/GRPO GPU tuning behind a golden eval baseline, and using optional Tier-2B `colab-labs/colab-04-qlora-sft-dpo-budget/lab.ipynb` and `colab-labs/colab-05-hybrid-rag-rerank-docling/lab.ipynb` (`200 CUs/mo` via Google AI Pro, `$0` extra GCP spend with `runtime.unassign()`) for GPU SFT/DPO and Hybrid RAG + cross-encoder reranking bursts.',
         cloudCrosswalk: {
           aws: 'AWS Textract + Amazon Bedrock Fine-Tuning + AWS Step Functions + Bedrock Guardrails',
           azure: 'Azure AI Document Intelligence + Azure OpenAI SFT/DPO + Durable Functions + AI Content Safety',

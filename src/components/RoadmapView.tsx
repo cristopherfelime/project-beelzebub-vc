@@ -6,12 +6,14 @@ import {
   ChevronUpIcon,
 } from './UiIcons';
 import { AiStudioTip } from './AiStudioTip';
+import { ColabGpuTip } from './ColabGpuTip';
 import { InlineText } from './InlineText';
 import type {
   CapstoneDefinition,
   ChapterDefinition,
   ProfessionTag,
 } from '../curriculum/types';
+import { COLAB_LABS } from '../curriculum/colabLabsIndex';
 import { ROLE_TRACK_LIST, resolveRoleTrackChapters } from '../engines/interviewEngine';
 import type { ProgressSnapshot, RoleTrackId, TrackId } from '../types/sandbox';
 
@@ -505,6 +507,35 @@ export function RoadmapView({
             : ''
         }\n\nHelp me with either:\n1) A 15-minute Socratic verbal drill across my weak chapters (give one production failure scenario or pushback question at a time, wait for my answer, then critique).\n2) Or planning a clean Beelzebub enhancement following AGENTS.md invariants (100% offline Tier-1, pure src/engines/, theme.css tokens) as a concise spec for Antigravity to implement in WSL2.`}
       />
+
+      {(effectiveRoleTrack === 'mlops' ||
+        effectiveRoleTrack === 'applied-genai' ||
+        effectiveRoleTrack === 'full-staff') &&
+        COLAB_LABS.length > 0 && (
+          <ColabGpuTip
+            title="Tier-2B Colab GPU Burst Pack (5 Optional CUDA Labs — colab-01 to colab-05)"
+            gpuBadge="Colab L4 (~1.6 CU/hr) | 200 CUs/mo AI Pro"
+            why="Use the 200 Compute Units/month included in Google AI Pro (90-day FIFO rollover, $0 extra GCP spend) to run real CUDA benchmarks on NVIDIA L4 (22.5 GB VRAM at ~1.6 CU/hr default) or A100 (40/80 GB VRAM) across GBDT/SHAP/ONNX (colab-01), PyTorch AMP profiling (colab-02), vLLM PagedAttention TTFT/TPOT (colab-03), NF4 QLoRA SFT -> mini-DPO VRAM audits (colab-04), and Docling + MRL hybrid RAG/rerank/debiased judge (colab-05)."
+            offlineNote="Core Tier-1 offline roadmap lessons, interactive browser labs, WSL2 katas, incidents, and capstones remain 100% GPU-free."
+            guardrail="Default to NVIDIA L4 (22.5 GB, ~1.6 CU/hr) and escalate to A100 (40/80 GB) only when colab-04 needs extra headroom. Keep AUTO_UNASSIGN = True so the final cell executes runtime.unassign(), and disconnect/delete the runtime in the VS Code Google Colab extension sidebar immediately after exporting metrics."
+            notebookPath={COLAB_LABS[0].notebookPath}
+            secondaryNotebookPaths={COLAB_LABS.slice(1).map((l) => l.notebookPath)}
+            snippetLabel="Colab GPU Pack Quick-Launch & 200 CU/mo Protection"
+            snippet={[
+              '# Tier-2B Optional Google Colab GPU Burst Pack (200 CUs/mo AI Pro, 90-day FIFO, $0 extra GCP spend):',
+              '#   colab-01: colab-labs/colab-01-gbdt-shap-onnx/lab.ipynb            (L4, ~0.5-1.0 CU)',
+              '#   colab-02: colab-labs/colab-02-pytorch-amp-profiler/lab.ipynb      (L4, ~0.5-1.5 CU)',
+              '#   colab-03: colab-labs/colab-03-vllm-kvcache-bench/lab.ipynb        (L4, ~1.0-2.0 CUs)',
+              '#   colab-04: colab-labs/colab-04-qlora-sft-dpo-budget/lab.ipynb      (L4/A100, ~2-6 CUs)',
+              '#   colab-05: colab-labs/colab-05-hybrid-rag-rerank-docling/lab.ipynb (L4, ~1.0-2.0 CUs)',
+              '',
+              '# Launch in Google Colab web UI or the VS Code Google Colab extension (NVIDIA L4 22.5 GB default).',
+              '# Mandatory CU Protection:',
+              '#   1. Leave AUTO_UNASSIGN = True so the final cell runs runtime.unassign()',
+              '#   2. Disconnect and delete the runtime in the VS Code Google Colab extension sidebar',
+            ].join('\n')}
+          />
+        )}
 
       <div className="roadmap-filter-bar" role="group" aria-label="Filter Acts and Layout">
         <div className="row-wrap" role="group" aria-label="Roadmap Display Mode">

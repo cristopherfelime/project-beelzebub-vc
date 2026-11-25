@@ -22,6 +22,14 @@ export const ACT_7: ActDefinition = {
         'NFR targets (QPS, p99, 99.9% SLO, RPO/RTO), DAU -> QPS -> binary GiB/TiB Storage -> Redis read working set -> Shard -> HNSW sizing, and end-to-end multi-tier dataflow',
       estimatedMinutes: 35,
       professions: ['systems', 'de', 'mlops', 'genai', 'gcp'],
+      intuition: {
+        analogy:
+          'Sizing a distributed platform without capacity math is like building a highway bridge from average midnight traffic and acting surprised when rush-hour trucks buckle the deck.',
+        plainEnglish:
+          'Back-of-the-envelope capacity design turns daily users into peak QPS, binary GiB/TiB storage, Redis read working-set RAM, HNSW graph memory, and shard counts before you pick databases or clusters, preventing payday p99 saturation cliffs.',
+        keyTermIds: ['back-of-envelope', 'p99-latency', 'sharding', 'consistent-hashing', 'quorum', 'hnsw'],
+      },
+      step1AnchorVisualId: 'struct-7-1-capacity-p99-curve',
       painFirst: {
         headline: 'System Designed Without Capacity Math Collapses at 10x Spike While Billing 6x Over-Provisioned VMs',
         scenario:
@@ -216,6 +224,76 @@ export const ACT_7: ActDefinition = {
           title: 'Sharding, Consistent Hashing, Quorum & RPO/RTO Sizing Explorer',
           subtitle:
             'Calculate per-shard TiB, consistent-hashing vs modulo key migration cost, quorum strong consistency (W+R > N), and WAL PITR intervals.',
+        },
+        {
+          kind: 'structural-diagram',
+          variant: 'response-curve',
+          id: 'struct-7-1-capacity-p99-curve',
+          title: 'Back-of-the-Envelope QPS Capacity & P99 Tail Latency Saturation Curve',
+          subtitle:
+            'Compare a sharded + Redis-cached tier sized with 2x burst headroom against an unsharded single Postgres/HNSW node hitting its saturation knee at payday peak QPS.',
+          presets: [
+            {
+              id: 'peak-qps-2x-headroom',
+              label: 'Sustained Peak QPS with 2x Burst Headroom',
+              xLabel: 'Total Peak QPS',
+              yLabel: 'P99 Latency (ms)',
+              xMin: 0,
+              xMax: 2400,
+              yMin: 0,
+              yMax: 1200,
+              dangerStartX: 1900,
+              dangerLabel: '2x Burst Cap',
+              focusX: 1574,
+              focusY: 74,
+              focusLabel: '1574 QPS (74ms)',
+              status: 'nominal',
+              statusLabel: 'p99 74ms (<200ms SLO)',
+              caption:
+                'With 17.17 GiB Redis absorbing the 20% hot read working set and sharded replicas carrying writes, 4x diurnal peak load (1,389 read + 185 write = 1,574 QPS) stays flat at 74ms p99 with clean headroom past 1,900 QPS.',
+              points: [
+                { x: 0, y: 24 },
+                { x: 394, y: 31 },
+                { x: 750, y: 42 },
+                { x: 1150, y: 56 },
+                { x: 1574, y: 74 },
+                { x: 1750, y: 112 },
+                { x: 1900, y: 168 },
+                { x: 2150, y: 295 },
+                { x: 2400, y: 480 },
+              ],
+            },
+            {
+              id: 'single-node-knee-blowup',
+              label: 'Saturation Knee Blowup Beyond Single-Node Limit',
+              xLabel: 'Total Peak QPS',
+              yLabel: 'P99 Latency (ms)',
+              xMin: 0,
+              xMax: 2400,
+              yMin: 0,
+              yMax: 1200,
+              dangerStartX: 1000,
+              dangerLabel: 'Knee >1000 QPS',
+              focusX: 1574,
+              focusY: 1140,
+              focusLabel: '1574 QPS (1140ms+)',
+              status: 'critical',
+              statusLabel: 'SLO Breach / Timeouts',
+              caption:
+                'On one under-sized 16 GiB DB + HNSW node without a read-set cache, queueing utilization crosses the saturation knee past 1,000 QPS: connection pools backlog, HNSW spills to disk, and payday peak (1,574 QPS) explodes past 1,140ms p99.',
+              points: [
+                { x: 0, y: 28 },
+                { x: 394, y: 44 },
+                { x: 750, y: 82 },
+                { x: 1000, y: 190 },
+                { x: 1200, y: 520 },
+                { x: 1400, y: 980 },
+                { x: 1574, y: 1140 },
+                { x: 1850, y: 1185 },
+                { x: 2400, y: 1200 },
+              ],
+            },
+          ],
         },
       ],
       codeComparisons: [
@@ -482,6 +560,14 @@ read_quorum = 2`,
         'Scale-to-zero vs idle cost traps, unit economics & cost-allocation labels, Redis exact/semantic caching, tiered model routing, and circuit breakers',
       estimatedMinutes: 30,
       professions: ['gcp', 'systems', 'genai', 'mlops'],
+      intuition: {
+        analogy:
+          'Cloud FinOps is like wiring motion-sensor lights and a master breaker panel into a studio: rooms drop to zero draw when empty, and a faulty appliance trips one branch instead of burning the whole monthly utility budget.',
+        plainEnglish:
+          'Sustainable cloud platforms pair scale-to-zero serverless compute, partitioned BigQuery scans, tenant-scoped caching, confidence-based model routing, and circuit breakers with billing hooks so idle traps and 429 retry storms never blow through monthly credits.',
+        keyTermIds: ['finops', 'cloud-run', 'bigquery-partitioning', 'private-service-connect', 'p99-latency'],
+      },
+      step1AnchorVisualId: 'struct-7-2-gdp-finops-budget',
       painFirst: {
         headline: 'An Unbounded Retry Storm + Idle Staging GPUs Burns Monthly Runway in 11 Days',
         scenario:
@@ -652,6 +738,102 @@ read_quorum = 2`,
           title: 'BigQuery Partition & Clustering $300 Credit Burn Explorer',
           subtitle:
             'Compare `SELECT *` full-table scans ($6.25/TiB) against partitioned + clustered analytical queries under the 1 TiB Always-Free tier.',
+        },
+        {
+          kind: 'structural-diagram',
+          variant: 'memory-budget',
+          id: 'struct-7-2-gdp-finops-budget',
+          title: '$10/mo GDP Credit FinOps Budget: Scale-to-Zero vs 24/7 Idle Traps',
+          subtitle:
+            'Inspect how serverless scale-to-zero primitives stay comfortably inside the $10/mo GDP credit while always-on Cloud NAT, idle Cloud SQL, and minScale=2 blow past budget by 4.8x.',
+          presets: [
+            {
+              id: 'serverless-scale-to-zero',
+              label: 'Serverless Scale-to-Zero Stack ($1.85 / $10 Credit)',
+              totalCapacity: 10,
+              unit: 'USD/mo',
+              softThreshold: 8,
+              hardThreshold: 10,
+              softLabel: 'Alert $8',
+              hardLabel: '$10 Cap',
+              status: 'nominal',
+              statusLabel: '$8.15 Credit Cushion',
+              caption:
+                'Running Cloud Run at minScale=0, partitioned BigQuery under the 1 TiB Always-Free tier, Private Google Access (no NAT), and cached tiered Gemini calls totals $1.85/mo -- leaving $8.15/mo of GDP credit cushion.',
+              segments: [
+                {
+                  id: 'cloud-run-zero',
+                  label: 'Cloud Run (minScale=0)',
+                  value: 0.25,
+                  accent: 'green',
+                  detail:
+                    'Stateless API and batch jobs scale to zero when idle in us-central1, staying mostly inside the 2M free requests/mo grant with ~$0.25/mo burst overhead.',
+                },
+                {
+                  id: 'gcs-bq-free',
+                  label: 'GCS + Partitioned BQ',
+                  value: 0.35,
+                  accent: 'blue',
+                  detail:
+                    'Partitioned and clustered BigQuery queries stay under 1 TiB/mo Always Free ($0 query scan), leaving only ~$0.35/mo for GCS Parquet and Artifact Registry images.',
+                },
+                {
+                  id: 'gemini-tiered',
+                  label: 'Tiered Gemini + Cache',
+                  value: 0.95,
+                  accent: 'purple',
+                  detail:
+                    'Tenant- and entity-scoped Redis cache plus confidence-gated routing keeps ~80% of traffic on fast Flash tokens and reserves frontier models for low-confidence misses.',
+                },
+                {
+                  id: 'pubsub-budget-hook',
+                  label: 'Pub/Sub + Budget Hook',
+                  value: 0.3,
+                  accent: 'yellow',
+                  detail:
+                    'Pay-per-message Pub/Sub ingestion, Secret Manager versions, and Cloud Billing Budget alerts (EXCLUDE_ALL_CREDITS at 20%/50%/80%/95%) cost ~$0.30/mo.',
+                },
+              ],
+            },
+            {
+              id: 'idle-nat-cloudsql-overrun',
+              label: 'Idle Cloud NAT + Cloud SQL 24/7 ($45+ Overrun)',
+              totalCapacity: 10,
+              unit: 'USD/mo',
+              hardThreshold: 10,
+              hardLabel: '$10 Cap',
+              status: 'critical',
+              statusLabel: '4.8x Over GDP Credit',
+              caption:
+                'Leaving a managed Cloud NAT gateway + static IPs ($32.5/mo), an always-on Cloud SQL instance ($11.5/mo), and Cloud Run minScale=2 + unpartitioned scans ($4.5/mo) running 24/7 burns $48.5/mo -- overflowing the $10 GDP credit by +$38.5/mo.',
+              segments: [
+                {
+                  id: 'cloud-nat-static-ips',
+                  label: 'Cloud NAT + Static IPs',
+                  value: 32.5,
+                  accent: 'red',
+                  detail:
+                    'Managed Cloud NAT bills hourly gateway fees plus per-GB egress (~$32+/mo) even on light dev clusters; use Private Google Access / Private Service Connect instead.',
+                },
+                {
+                  id: 'cloud-sql-idle',
+                  label: 'Cloud SQL 24/7 Idle',
+                  value: 11.5,
+                  accent: 'orange',
+                  detail:
+                    'An unstopped dev Cloud SQL primary + persistent storage bills 730 hours/mo overnight and on weekends despite zero active user traffic.',
+                },
+                {
+                  id: 'min-scale-and-scans',
+                  label: 'minScale=2 + Full Scans',
+                  value: 4.5,
+                  accent: 'yellow',
+                  detail:
+                    'Pinning Cloud Run minScale=2 on non-prod endpoints and running unpartitioned SELECT * BigQuery queries adds avoidable baseline compute and $6.25/TiB scan burn.',
+                },
+              ],
+            },
+          ],
         },
       ],
       codeComparisons: [
@@ -953,6 +1135,14 @@ spec:
         'Least-privilege IAM vs Editor/Owner keys, keyless Workload Identity Federation, pre-embedding PII redaction, and immutable commit/model provenance',
       estimatedMinutes: 30,
       professions: ['gcp', 'systems', 'genai', 'de', 'git'],
+      intuition: {
+        analogy:
+          'Workload Identity Federation is a 15-minute visitor badge minted only when the guard verifies your exact company ID at the door, whereas a static JSON key is a master brass key taped under the doormat forever.',
+        plainEnglish:
+          'Zero-trust cloud and AI pipelines replace exported service-account JSON keys with short-lived OIDC tokens checked by strict CEL repository claims, scrub PII deterministically at ingress before logging or embedding, and pin every deploy to immutable SHA256 provenance.',
+        keyTermIds: ['wif', 'iam-least-privilege', 'jwt', 'pgvector', 'golden-dataset'],
+      },
+      step1AnchorVisualId: 'struct-7-3-wif-oidc-lanes',
       painFirst: {
         headline: 'An Exported `roles/owner` JSON Key Leaks in CI Logs While Raw MyKad Numbers Land Inside Vector Embeddings',
         scenario:
@@ -1113,6 +1303,148 @@ spec:
               activeEdgeIndices: [4, 5],
               caption:
                 'Every production decision traces cleanly back to its Git commit, golden eval SHA, dataset hash, and container digest.',
+            },
+          ],
+        },
+        {
+          kind: 'structural-diagram',
+          variant: 'timeline-lanes',
+          id: 'struct-7-3-wif-oidc-lanes',
+          title: 'Keyless GitHub OIDC -> GCP WIF CEL Verification -> Short-Lived Token Exchange',
+          subtitle:
+            'Trace how exact repository and branch CEL attribute conditions mint short-lived impersonated tokens -- and contrast a leaked static JSON key blast radius against an immediate WIF 403 reject.',
+          presets: [
+            {
+              id: 'strict-oidc-cel-pass',
+              label: 'Strict OIDC + Exact Repo CEL Claim',
+              xAxisLabel: 'Keyless OIDC -> WIF CEL -> Short-Lived Token Sequence ->',
+              status: 'nominal',
+              statusLabel: 'Zero Static Keys',
+              caption:
+                'GitHub Actions mints an ephemeral RS256 OIDC JWT for org/repo on refs/heads/main; GCP WIF validates its signature and CEL attribute condition, exchanges it via STS for a minute-lived ci-deployer token, and deploys an immutable @sha256 digest.',
+              lanes: [
+                { id: 'lane-gha', label: 'GitHub Actions' },
+                { id: 'lane-wif', label: 'GCP WIF / STS' },
+                { id: 'lane-iam', label: 'IAM Credentials' },
+                { id: 'lane-run', label: 'Cloud Run + Logs' },
+              ],
+              events: [
+                {
+                  id: 'gha-oidc-jwt',
+                  laneIndex: 0,
+                  label: 'Mint OIDC JWT',
+                  startPct: 2,
+                  endPct: 26,
+                  accent: 'blue',
+                  detail:
+                    'Workflow with permissions: id-token: write obtains a short-lived RS256 OIDC JWT signed by GitHub carrying repository, repository_owner, and ref claims.',
+                },
+                {
+                  id: 'wif-cel-check',
+                  laneIndex: 1,
+                  label: 'Verify CEL Claim',
+                  startPct: 22,
+                  endPct: 50,
+                  accent: 'green',
+                  detail:
+                    "WIF provider verifies GitHub's OIDC JWKS and evaluates assertion.repository == 'org/repo' && assertion.ref == 'refs/heads/main' before trusting the caller.",
+                },
+                {
+                  id: 'sts-federated',
+                  laneIndex: 1,
+                  label: 'STS Token',
+                  startPct: 50,
+                  endPct: 68,
+                  accent: 'purple',
+                  detail:
+                    'GCP Security Token Service issues a federated token strictly in runner RAM -- no service-account JSON key file ever exists on disk or in GitHub Secrets.',
+                },
+                {
+                  id: 'iam-impersonate',
+                  laneIndex: 2,
+                  label: 'Mint 15m SA Token',
+                  startPct: 56,
+                  endPct: 82,
+                  accent: 'orange',
+                  detail:
+                    'IAM Credentials API exchanges the federated token for a short-lived access token scoped to ci-deployer (roles/run.developer + roles/artifactregistry.writer only).',
+                },
+                {
+                  id: 'run-deploy-sha',
+                  laneIndex: 3,
+                  label: 'Deploy @sha256',
+                  startPct: 74,
+                  endPct: 98,
+                  accent: 'green',
+                  detail:
+                    'Deploys immutable container image@sha256:... and records commit/eval provenance in Cloud Audit Logs; the impersonated token expires automatically minutes later.',
+                },
+              ],
+              markers: [
+                { id: 'm-cel-pass', label: 'CEL Repo + Main OK', atPct: 46, accent: 'green' },
+                { id: 'm-token-exp', label: 'Token Auto-Expires', atPct: 85, accent: 'purple' },
+              ],
+            },
+            {
+              id: 'static-key-leak-vs-wif-reject',
+              label: 'Static JSON Key Leak Blast Radius vs WIF Reject',
+              xAxisLabel: 'Static Key Breach (Top) vs WIF CEL Reject (Bottom) ->',
+              status: 'critical',
+              statusLabel: 'Key Leak vs WIF Block',
+              caption:
+                'An exported roles/owner JSON key leaked in CI logs grants indefinite project-wide takeover until manual revocation, whereas an untrusted fork or non-main branch OIDC JWT fails closed at the WIF CEL gate with HTTP 403 and zero credentials minted.',
+              lanes: [
+                { id: 'lane-leak', label: 'Static JSON Key' },
+                { id: 'lane-blast', label: 'GCP Project IAM' },
+                { id: 'lane-fork', label: 'Untrusted Fork PR' },
+                { id: 'lane-wif-deny', label: 'WIF CEL Gate' },
+              ],
+              events: [
+                {
+                  id: 'ev-key-log',
+                  laneIndex: 0,
+                  label: 'Leaked in CI Logs',
+                  startPct: 2,
+                  endPct: 30,
+                  accent: 'red',
+                  detail:
+                    'Exported roles/owner service-account.json stored in GitHub Secrets leaks via an env debug step or compromised runner and stays valid indefinitely.',
+                },
+                {
+                  id: 'ev-blast-radius',
+                  laneIndex: 1,
+                  label: 'Full Project Takeover',
+                  startPct: 26,
+                  endPct: 98,
+                  accent: 'red',
+                  detail:
+                    'External attacker replays the non-expiring private key outside GitHub to read BigQuery/pgvector data, spawn GPUs, and rewrite IAM bindings until manually revoked.',
+                },
+                {
+                  id: 'ev-fork-oidc',
+                  laneIndex: 2,
+                  label: 'Fork OIDC Token',
+                  startPct: 4,
+                  endPct: 30,
+                  accent: 'yellow',
+                  detail:
+                    'An untrusted fork repository or non-protected feature branch sends a signed GitHub OIDC JWT attempting to exchange for ci-deployer permissions.',
+                },
+                {
+                  id: 'ev-wif-403',
+                  laneIndex: 3,
+                  label: '403 CEL Denied',
+                  startPct: 30,
+                  endPct: 58,
+                  accent: 'green',
+                  detail:
+                    "WIF checks assertion.repository == 'org/repo' && assertion.ref == 'refs/heads/main', fails closed with HTTP 403, and mints zero GCP access tokens.",
+                },
+              ],
+              markers: [
+                { id: 'm-wif-stop', label: 'WIF Blocks at 30%', atPct: 30, accent: 'green' },
+                { id: 'm-no-expiry', label: 'Static Key Never Expires', atPct: 76, accent: 'red' },
+              ],
             },
           ],
         },
@@ -1383,6 +1715,13 @@ def scrub_pii(text: str) -> str:
         'Context / Decision / Considered Options / Quantified Consequences, Postgres+pgvector vs Vertex Vector Search, DuckDB+Polars vs Dataproc, Cloud Run vs GKE Autopilot, and one-way vs two-way doors',
       estimatedMinutes: 30,
       professions: ['systems', 'gcp', 'k8s', 'de', 'mlops', 'genai'],
+      intuition: {
+        analogy:
+          'A Staff ADR is a signed flight plan with fuel math and diversion airports, separating cheap seat adjustments (two-way doors) from irreversible runway commitments (one-way doors).',
+        plainEnglish:
+          'Architecture Decision Records tie technology choices to quantified 1x vs 10x cost and latency thresholds, isolate vendor backends behind hexagonal adapters so choices stay reversible, and state exact numeric triggers for graduating from Postgres/DuckDB/Cloud Run to dedicated distributed tiers.',
+        keyTermIds: ['adr-rfc', 'pgvector', 'duckdb', 'polars', 'cloud-run', 'hexagonal-architecture'],
+      },
       painFirst: {
         headline: '"We Chose Microservices + Managed Spark + Dedicated Vector DB Because Industry Best Practice" — And Blew $1,800/mo for 5 QPS',
         scenario:
@@ -1762,6 +2101,13 @@ The platform will handle future big-data AI growth cleanly.`,
         'Atomic Redis rate limiting, Transactional Outbox + Saga workflows, L4 vs L7 load balancing & Idempotency Keys, OTel burn-rate incident command, and 45-min Staff design',
       estimatedMinutes: 35,
       professions: ['systems', 'git', 'de', 'mlops', 'genai', 'k8s'],
+      intuition: {
+        analogy:
+          'Production reliability primitives act like airlocks and receipts: an atomic valve stops burst floods, a ledger receipt prevents double-charging, and a shared trace ID lets on-call seal the exact leaking compartment in minutes.',
+        plainEnglish:
+          'Resilient distributed systems combine atomic Redis Lua token buckets, co-committed Transactional Outbox + Idempotency-Key tables, compensating Sagas, L7 per-RPC gRPC load balancing, and multi-window SLO burn-rate alerts with forward git revert containment.',
+        keyTermIds: ['outbox-pattern', 'idempotency', 'burn-rate', 'hpa', 'git-revert', 'p99-latency'],
+      },
       painFirst: {
         headline: 'Fixed-Window Burst, Dual-Write Loss, L4 gRPC Hotspot & Duplicate Debits Hit During a P1 Spike',
         scenario:
@@ -2197,6 +2543,13 @@ kafka.send("ledger.debited", {"acct": acct, "amt": amt})`,
         'STAR Behavioral Bank, 45-Minute Whiteboard Scoping Rubric, Live SQL/DSA Sprints & Defending Trade-Offs Under Pressure',
       estimatedMinutes: 35,
       professions: ['systems', 'de', 'mlops', 'genai', 'gcp', 'git'],
+      intuition: {
+        analogy:
+          'A Staff interview is less like a trivia quiz and more like running an architecture review on a live stopwatch: set the constraints first, show your math, narrate every invariant aloud, and keep your exit plan ready when challenged.',
+        plainEnglish:
+          'Strong interview execution pairs a 5m-5m-15m-15m-5m whiteboard pacing budget with metric-backed STAR+M war stories, narrated SQL/DSA complexity invariants, and calm 1x-vs-10x trade-off defense grounded in real capacity, security, and FinOps numbers.',
+        keyTermIds: ['back-of-envelope', 'adr-rfc', 'consistent-hashing', 'outbox-pattern', 'wif', 'finops'],
+      },
       painFirst: {
         headline: 'Deep Technical Builders Still Fail Staff Loops When They Ramble Without Scoping, Ownership Metrics, or Pacing',
         scenario:
