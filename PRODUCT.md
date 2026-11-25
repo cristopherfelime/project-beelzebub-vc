@@ -30,7 +30,7 @@ A local-first dual-mode engineering mastery workbench that pairs:
 - **Primary environment:** Desktop/laptop web browser running alongside a WSL2 Ubuntu terminal and IDE (reading chapters and experimenting in simulators, running `exercises/kata.py` or `incidents/arena.py`, verifying capstones, optionally practicing Terraform + `cloud_audit.py` zero-idle verification against a `$10/mo` GDP sandbox project, and importing JSON reports back into Capstone Hub).
 - **Secondary viewports:** Clean responsive tablet and mobile fallback (`390px` phone through `1280px+` desktop, with `.table-scroll` wrappers, wrapping mode switches/badges, and usability at `200%` browser zoom).
 - **Local state & backup ritual:** All progress persists locally in `localStorage` (`beelzebub.sandbox.progress.v1`) with backward-compatible `v1 -> v2` migration, active role fast-track (`activeRoleTrack`), `gcpBudgetMode`, `diagnosticResult`, `interviewHistory`, `cloudLabAudits`, strict schema/bounds/prototype-key validation, and full JSON Export/Import backup plus guarded two-step reset.
-- **Dev workflow:** Vite dev server (`npm run dev`, shell `index.html`) with code-split production bundles (`120.48 kB` entry chunk, `0` `>500 kB` warnings) and live-mode support configured in `.impeccable/live/config.json`.
+- **Dev workflow:** Vite dev server (`npm run dev`, shell `index.html`) with code-split production bundles (`121.64 kB` entry chunk, `0` `>500 kB` warnings) and live-mode support configured in `.impeccable/live/config.json`.
 
 ## Capabilities and Constraints
 
@@ -64,7 +64,7 @@ A local-first dual-mode engineering mastery workbench that pairs:
 - **Name & Core Terminology:** **Beelzebub** (`beelzebub-sandbox`), **Academy Roadmap**, **Free Sandbox**, **Chaos Drills**, **Refresh Callback**, **Capstone Hub**, **Interview Crucible**.
 - **Voice & Pedagogy:** Strictly technical, grounded, pain-first production postmortem pedagogy with honest failure modes, real math, and candid `$10/mo` / `$300` cloud cost guardrails — zero marketing fluff.
 - **Explicitly Binding Visual & Asset Constraints (user-specified):**
-  - **Calm, anti-clutter study UX:** Landing focused on the Duolingo-inspired winding S-curve Unit Path with minimal non-sticky header chrome and collapsed unit/filter/role drawers; progressive chapter reading with Focus Mode, 4-step stepper (plus Full Scroll), generous negative space, and comfortable prose measure (`64ch` lesson sections / `74ch` chapter subtitle).
+  - **Calm, anti-clutter study UX:** Landing focused on the Duolingo-inspired winding S-curve Unit Path with minimal non-sticky header chrome and collapsed unit/filter/role drawers; progressive chapter reading with Focus Mode, 4-step stepper (plus Full Scroll), generous negative space, and full-width lesson sections and cards aligned cleanly to the active reading/focus column.
   - **Visual-first semantic diagrams:** Architecture diagrams, system flowcharts, formulas, charts, and UI chrome stay crisp interactive inline SVG/React using recognizable silhouettes rather than uniform boxes, with zero clipped edge labels or text-on-border collisions.
   - **Selective offline-bundled illustrative imagery only:** Generated raster artwork (none added yet) would be reserved strictly for atmospheric accents — never architecture flowcharts or chrome — with zero baked-in text and local Vite bundling only.
 

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { AiStudioTip } from '../components/AiStudioTip';
 import { AlertTriangleIcon, CheckIcon, XMarkIcon } from '../components/UiIcons';
 import {
   IMBALANCED_EVAL_SAMPLES,
@@ -1916,6 +1917,13 @@ export function MlOpsGenAiLab({
           </div>
         </div>
       )}
+
+      <AiStudioTip
+        title={`MLOps & GenAI Math / Eval Coach (${tab.toUpperCase()} Tab)`}
+        why="Use Google AI Studio for step-by-step derivations (GQA KV-cache, RRF, CUPED variance reduction, PSI/KS drift, multi-window SLO burn rates, MRL L2 re-normalization) and Socratic debugging of exercises/genai and exercises/data-platform without burning Antigravity quota."
+        guardrail="Tell AI Studio never to reveal exercises/genai/solutions/ or exercises/data-platform/solutions/ unless you say UNLOCK SOLUTION. Always execute kata.py tests locally in WSL2."
+        prompt={`Act as a Staff MLOps & GenAI Architect coaching me on Beelzebub's "${tab}" lab tab (src/engines/mlopsEngine.ts).\nWalk through a subtle production failure or numerical trap for this tab, review my reasoning or draft kata code without leaking solutions/ files, and grill me with 2 interview follow-ups.`}
+      />
     </div>
   );
 }

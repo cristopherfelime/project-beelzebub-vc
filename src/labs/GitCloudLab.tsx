@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useState } from 'react';
+import { AiStudioTip } from '../components/AiStudioTip';
 import { AlertTriangleIcon, CheckIcon, XMarkIcon } from '../components/UiIcons';
 import {
   ArchNodeGlyph,
@@ -2290,6 +2291,35 @@ export function GitCloudLab({
           </div>
         </div>
       )}
+
+      <AiStudioTip
+        title={
+          tab === 'git'
+            ? 'Git Recovery & Reflog Coach (Live DAG)'
+            : tab === 'gcp'
+              ? `GCP FinOps & ${isGdp10Mode ? '$10/mo GDP' : '$300 Trial'} Architecture Review`
+              : 'VPC, Split-Horizon DNS & WIF CEL Policy Debugger'
+        }
+        why={
+          tab === 'git'
+            ? 'Use Google AI Studio to rehearse tricky interactive rebases, git revert -m 1 merge topology rescues, or git bisect recovery drills without burning Antigravity quota.'
+            : tab === 'gcp'
+              ? 'Google AI Studio sees every Terraform/script in cloud-labs/ — have it sanity-check billing caps, Always Free limits, and cold-start vs minScale tradeoffs before you provision anything in GCP.'
+              : 'Have AI Studio review your GitHub OIDC Workload Identity Federation CEL clauses, VPC Private Service Connect paths, and least-privilege IAM bindings across cloud-labs/ and exercises/iac/.'
+        }
+        guardrail={
+          tab === 'git'
+            ? 'Practice commits/reverts safely in Beelzebub DAG or local tmp repos; remember Jeremie executes real git commit/tag/push manually.'
+            : 'NEVER paste real project_id, billing_account, or OIDC repo secrets into prompts; always run terraform, cloud_audit.py, and teardown_lab.sh locally in WSL2 so no billable resources stay idle.'
+        }
+        prompt={
+          tab === 'git'
+            ? 'Act as a Git Internals mentor using Beelzebub (src/engines/gitEngine.ts & capstones/tools/git_audit.py). Give me a realistic detached-HEAD / bad merge / force-push recovery scenario (requiring git revert -m 1 and reflog intuition), let me type the Git commands, and verify my sequence.'
+            : tab === 'gcp'
+              ? `Review my GCP architecture against Beelzebub's ${isGdp10Mode ? '$10/mo GDP Monthly Budget + Always Free' : '$300 Free-Trial'} rules (cloud-labs/README.md, src/engines/gcpEngine.ts).\nCheck for idle hourly leaks (NAT Gateway, Cloud SQL 24/7, GKE Standard control plane, minScale >= 1, VPC Flow Logs, bigquery_mb_billed risk) and verify my teardown plan before I touch live GCP:\n\n[Paste your Terraform diff or sizing notes here]`
+              : 'Audit my VPC, Private Google Access, and GitHub Actions OIDC Workload Identity Federation CEL condition against exercises/iac/test_iac_offline.py and src/engines/gcpEngine.ts (must strictly verify assertion.repository or assertion.repository_owner with == and avoid weak prefixes, ||, or static keys):\n\n[Paste your WIF / Terraform snippet here]'
+        }
+      />
     </div>
   );
 }

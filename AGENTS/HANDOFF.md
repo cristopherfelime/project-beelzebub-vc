@@ -12,7 +12,7 @@ Always follow the Mandatory Session Boot Read Order in [`AGENTS.md`](../AGENTS.m
 
 | Layer | Current Verified Inventory | Key Paths |
 | --- | --- | --- |
-| **App Shell, Bundle Split & State** | Code-split Vite bundle (`120.48 kB` entry chunk, `77` modules, `0` warnings >500 kB, `ChapterReader` decoupled from cloud bundle), Dual Workspace (`Academy Roadmap` + `Free Sandbox` `1`–`7`), Focus Mode, Role Fast-Track & `$10/mo` GDP persistence (`v1 -> v2` migration, `validateCapstoneGradeJson`, `validateCloudAuditJson`), accessible focus-trapped modals & capture-phase `Escape` | `vite.config.ts`, `src/App.tsx`, `src/styles/theme.css`, `src/state/progressStore.ts` |
+| **App Shell, Bundle Split & State** | Code-split Vite bundle (`121.64 kB` entry chunk, `77` modules, `0` warnings >500 kB, `ChapterReader` decoupled from cloud bundle), Dual Workspace (`Academy Roadmap` + `Free Sandbox` `1`–`7`), Focus Mode, Role Fast-Track & `$10/mo` GDP persistence (`v1 -> v2` migration, `validateCapstoneGradeJson`, `validateCloudAuditJson`), accessible focus-trapped modals & capture-phase `Escape` | `vite.config.ts`, `src/App.tsx`, `src/styles/theme.css`, `src/state/progressStore.ts` |
 | **Curriculum & Lazy Index** | **8 Acts (`act0`..`act7`), 52 Chapters, 260 balanced quiz questions (`65/65/65/65`), 8 Capstones**, lazy `loadActModule` via slim zero-static-import `actIndex.ts` | `src/curriculum/actIndex.ts`, `src/curriculum/registry.ts`, `src/curriculum/acts/*.ts`, `src/curriculum/extras/*.ts` |
 | **Roadmap, Reader & Interview Crucible** | Winding S-curve (`h1->h2->h3`), Role Fast-Track selector scoping `START`/`CONTINUE` beacon, 4-Step Reader + `.venv` Practice Bridge (`arena.py` & `kata.py`), **15m auto-timed Diagnostic Exam** & **30m locked Mixed Interview Sprint**, 10 SVG silhouettes + 9 interactive Formula Visualizers | `src/components/{RoadmapView,ChapterReader,InterviewCrucibleModal,ArchNodeGraphics,VisualDiagrams}.tsx` |
 | **Pure Engines & WASM SQLite** | 11 pure Node-safe TS modules (`0` `react` imports): Erlang-C Little's Law, mass-conserving Spark salting, Qwen/Llama GQA KV-cache, K8s `hpaBlocked`, scaled SLO burn-rate, CUPED/SRM, strict WIF CEL parser, 8 SQL + 5 Design Pushback scenarios + bundled `sql.js` (`688,280 B` WASM via `BASE_URL`) | `src/engines/*.ts`, `src/utils/browserSqlRunner.ts`, `public/sql-wasm.wasm` |
@@ -70,7 +70,7 @@ Before doing anything else:
 4. Verified baseline:
    - `npm run typecheck` -> 0 errors
    - `npm test` -> 9/9 files, 82/82 tests passed
-   - `npm run build` -> 77 modules, 120.48 kB entry chunk + 688,280 B `dist/sql-wasm.wasm`
+   - `npm run build` -> 77 modules, 121.64 kB entry chunk + 688,280 B `dist/sql-wasm.wasm`
    - `exercises/python/.venv/bin/pytest -q exercises/python exercises/sql-de exercises/dsa exercises/genai exercises/data-platform exercises/iac capstones/tools/test_capstone_tools.py incidents/test_incidents.py cloud-labs/tools/test_cloud_audit.py` -> 217 passed
 
 Confirm what you loaded and ask what milestone we want to tackle next!

@@ -1,9 +1,20 @@
 # AGENTS/STATE.md — `project-beelzebub-vc` (`beelzebub-sandbox`)
 
 ## Current Bookmark
-- **Phase:** **Beelzebub v3 — Release Ready (All 4 Perspectives Converged: `0 [P0]`, `0 [P1]`, `0 [P2]`)**
-- **Last Updated:** 2026-11-24T12:58:00+08:00
-- **Last Active Agent:** Jasmin (Gemini, coordinator on Account #3 `antigravity_antigravity_3`; convergence auditors on Accounts #4–#7)
+- **Phase:** **Beelzebub v3 — Release Ready + In-App Google AI Studio Quota-Saver Integration**
+- **Last Updated:** 2026-11-25T11:01:00+08:00
+- **Last Active Agent:** Jasmin (Gemini, coordinator on Account #3 `antigravity_antigravity_3`)
+
+---
+
+## UX Polish & In-App Google AI Studio Quota-Saver Milestone (2026-11-25T11:01 +08:00)
+
+1. **Full-Width Layout Alignment (`src/styles/theme.css`, `PRODUCT.md`):**
+   - Removed the 8 `64ch`/`74ch` width caps on `.pain-first-card`, `.lesson-section`, `.lesson-bullets`, `.takeaway-callout`, and `.chapter-subtitle`, and switched `.roadmap-hero-main` to `flex: 1 1 320px; min-width: 0;`, eliminating left-pinched text/cards across `ChapterReader`, `CapstoneHub`, `GitCloudLab`, `MlOpsGenAiLab`, `VisualDiagrams`, `InterviewCrucibleModal`, and `RoadmapView`.
+2. **Collapsible `<AiStudioTip />` Reminders Across 11 UI Views (`src/components/AiStudioTip.tsx`, `vite.config.ts`):**
+   - Added collapsed-by-default `<details>` reminders with context-aware prompts, anti-spoiler/WSL2 execution guardrails, and clipboard copy (`role="status" aria-live="polite"`) across `RoadmapView`, `ChapterReader` (Steps 1 & 2), `CapstoneHub`, `InterviewCrucibleModal` (Diagnostic & 30m Sprint), `DataEngineeringLab`, `MlOpsGenAiLab`, `RustGoLab`, `ScalaSparkLab`, `ChaosDrillsLab`, `RefreshCallbackLab`, and `GitCloudLab`.
+   - Pinned `src/components/AiStudioTip.tsx` to `'app-core'` in `vite.config.ts` and synced exact entry chunk size (**`121.64 kB`**) across `README.md`, `PRODUCT.md`, `AGENTS/PROJECT_CONTEXT.md`, `AGENTS/STATE.md`, and `AGENTS/HANDOFF.md`.
+   - **Verified (`task-884`):** `npm run typecheck` (`0` errors), `npm test` (`9/9` files, `82/82` tests passed in `1.95s`), `npm run build` (`78` modules -> `dist/assets/index-CZ27Imyp.js` `121.64 kB` / `121,643 B`, `ChapterReader-BsClE_a4.js` `93.57 kB` with `0` static `sandbox-labs-cloud` imports, `dist/sql-wasm.wasm` `688,280 B`), `AISTUDIO_TIP_GATE_OK`.
 
 ---
 

@@ -1387,10 +1387,11 @@ textarea.input::placeholder {
 }
 
 .roadmap-hero-main {
+  flex: 1 1 320px;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 4px;
-  max-width: 680px;
 }
 
 .roadmap-hero-main p {
@@ -1590,7 +1591,6 @@ textarea.input::placeholder {
 
 .chapter-subtitle {
   margin: 0;
-  max-width: 74ch;
   font-size: 14px;
   text-wrap: pretty;
   color: var(--text-secondary);
@@ -1718,7 +1718,6 @@ textarea.input::placeholder {
   background: rgba(239, 68, 68, 0.07);
   border: 1px solid rgba(239, 68, 68, 0.36);
   border-radius: var(--radius-lg);
-  max-width: 64ch;
   padding: 16px 18px;
   display: flex;
   flex-direction: column;
@@ -1746,7 +1745,6 @@ textarea.input::placeholder {
 .pain-first-card p {
   font-size: 14.5px;
   line-height: 1.65;
-  max-width: 64ch;
 }
 
 .pain-first-cost {
@@ -1756,7 +1754,6 @@ textarea.input::placeholder {
   border-radius: 0;
   margin-top: 4px;
   padding: 10px 0 0;
-  max-width: 64ch;
   font-size: 13px;
   line-height: 1.55;
   text-wrap: pretty;
@@ -1769,7 +1766,6 @@ textarea.input::placeholder {
   border-top: 1px solid var(--border);
   border-radius: 0;
   padding: 20px 0 0;
-  max-width: 64ch;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -1792,7 +1788,6 @@ textarea.input::placeholder {
 
 .lesson-section p {
   margin: 0;
-  max-width: 64ch;
   font-size: 15px;
   color: var(--text-secondary);
   line-height: 1.72;
@@ -1801,7 +1796,6 @@ textarea.input::placeholder {
 .lesson-bullets {
   margin: 0;
   padding-left: 20px;
-  max-width: 64ch;
   font-size: 15px;
   line-height: 1.72;
   display: flex;
@@ -1818,7 +1812,6 @@ textarea.input::placeholder {
   border: 1px solid rgba(249, 115, 22, 0.38);
   background: var(--accent-soft);
   border-radius: var(--radius-sm);
-  max-width: 64ch;
   padding: 10px 12px;
   font-size: 13px;
   color: var(--text-primary);
@@ -1900,6 +1893,66 @@ textarea.input::placeholder {
   padding: 9px 11px;
   color: #bae6fd;
   overflow-x: auto;
+}
+
+.ai-studio-tip {
+  width: 100%;
+  background: var(--bg-surface);
+  border: 1px solid rgba(56, 189, 248, 0.36);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.ai-studio-tip-summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 10px 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.ai-studio-tip-summary::-webkit-details-marker {
+  display: none;
+}
+
+.ai-studio-tip-title {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.ai-studio-badge {
+  border-color: rgba(56, 189, 248, 0.45);
+  background: rgba(56, 189, 248, 0.14);
+  color: #bae6fd;
+}
+
+.ai-studio-tip-body {
+  padding: 12px 14px 14px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ai-studio-tip-why {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.ai-studio-tip-prompt-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .gcp-card {

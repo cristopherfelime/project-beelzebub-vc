@@ -5,6 +5,7 @@ import {
   ChevronDownIcon,
   ChevronUpIcon,
 } from './UiIcons';
+import { AiStudioTip } from './AiStudioTip';
 import { InlineText } from './InlineText';
 import type {
   CapstoneDefinition,
@@ -492,6 +493,18 @@ export function RoadmapView({
           })}
         </div>
       </section>
+
+      <AiStudioTip
+        title="Mock Interview Coach, Weak-Topic Tutor & Plan-Before-Edit Architecture"
+        why="Because your Beelzebub repository is imported in Google AI Studio, offload long Socratic Q&A, study coaching, and multi-file design planning there so Antigravity quota stays free for actual WSL2 edits and test runs."
+        guardrail="Use Google AI Studio to study, drill weak chapters, or write a concrete file-by-file spec (respecting AGENTS.md invariants); switch back to Antigravity when you want code edited or verified in WSL2."
+        prompt={`I imported Beelzebub v3 into Google AI Studio. Focus track: "${activeRoleMeta.title}".${
+          progress.diagnosticResult &&
+          progress.diagnosticResult.recommendedChapters.length > 0
+            ? ` Weak chapters from my Diagnostic Exam: ${progress.diagnosticResult.recommendedChapters.join(', ')}.`
+            : ''
+        }\n\nHelp me with either:\n1) A 15-minute Socratic verbal drill across my weak chapters (give one production failure scenario or pushback question at a time, wait for my answer, then critique).\n2) Or planning a clean Beelzebub enhancement following AGENTS.md invariants (100% offline Tier-1, pure src/engines/, theme.css tokens) as a concise spec for Antigravity to implement in WSL2.`}
+      />
 
       <div className="roadmap-filter-bar" role="group" aria-label="Filter Acts and Layout">
         <div className="row-wrap" role="group" aria-label="Roadmap Display Mode">

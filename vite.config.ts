@@ -26,6 +26,7 @@ export default defineConfig({
             normalized.includes('/src/components/UiIcons.tsx') ||
             normalized.includes('/src/components/InlineText.tsx') ||
             normalized.includes('/src/components/ArchNodeGraphics.tsx') ||
+            normalized.includes('/src/components/AiStudioTip.tsx') ||
             normalized.includes('/src/engines/inlineMarkdown.ts') ||
             normalized.includes('/src/state/progressStore.ts')
           ) {

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangleIcon, ArrowLeftIcon, CheckIcon } from './UiIcons';
+import { AiStudioTip } from './AiStudioTip';
 import { InlineText } from './InlineText';
 import type { CapstoneDefinition } from '../curriculum/types';
 import { validateCapstoneGradeJson, validateCloudAuditJson } from '../state/progressStore';
@@ -744,6 +745,13 @@ export function CapstoneHub({
                 </div>
               </div>
             ) : null}
+
+            <AiStudioTip
+              title={`Free Solo Grader & Pre-Merge PR Review (${activeCapstone.id.toUpperCase()})`}
+              why="Google AI Studio already sees every capstone spec, GRADING_RUBRIC.json, GRADER_PROMPT.md, and TEAMMATE_PROMPT.md in your repo. Run git_audit.py and verify_capstone.py locally in WSL2, then paste the JSON outputs and git diff into AI Studio to generate GRADE_REPORT.json or review Mode B PRs at zero Antigravity quota cost."
+              guardrail="Always execute git_audit.py, verify_capstone.py, pytest/docker compose, and optional cloud_audit.py locally in WSL2 (plus teardown_lab.sh in Mode C) — never ask AI Studio to guess test or audit outputs without pasting the actual terminal JSON."
+              prompt={`Grade my ${activeCapstone.id} ("${activeCapstone.title}") submission strictly against ${activeCapstone.specPath ?? `capstones/${activeCapstone.id}/SPEC.md`}, capstones/${activeCapstone.id}/GRADING_RUBRIC.json, and capstones/${activeCapstone.id}/GRADER_PROMPT.md.\n\n1) Below are my real local outputs from:\n   ${gitAuditCmd}\n   ${verifierCmd}\n2) Below is my git diff / file tree summary.\nReturn ONLY valid JSON matching CapstoneGradeRecord (GRADE_REPORT.json) with honest rubric scores and actionable revisionRequests, OR review this PR diff for bugs before I merge on GitHub.\n\n[Paste GIT_AUDIT.json, VERIFY_REPORT.json, and git diff here]`}
+            />
 
             <div className="row-wrap">
               <button

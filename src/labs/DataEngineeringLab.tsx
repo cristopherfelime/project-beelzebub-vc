@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { AiStudioTip } from '../components/AiStudioTip';
 import {
   AlertTriangleIcon,
   CheckIcon,
@@ -1978,6 +1979,37 @@ export function DataEngineeringLab({
           </div>
         </div>
       )}
+
+      <AiStudioTip
+        title={
+          tab === 'crucible'
+            ? crucibleMode === 'sql'
+              ? `Spoiler-Free SQL Coach (${activeSqlChallenge.title})`
+              : `Multi-Turn Staff Design Pushback (${activeDesignScenario.title})`
+            : `Data Engineering Deep-Dive Coach (${tab.toUpperCase()} Tab)`
+        }
+        why={
+          tab === 'crucible'
+            ? crucibleMode === 'sql'
+              ? 'Validate query semantics with local sql.js WASM here, and use Google AI Studio when you want Socratic SQL hints or BigQuery/Postgres/DuckDB dialect comparisons without burning Antigravity quota.'
+              : 'AI Studio can read sqlCrucibleEngine.ts directly and run an interactive 4-turn skeptical Staff interviewer session challenging your architecture defense.'
+            : 'Use Google AI Studio to walk through tricky Kafka DLQ, Docker split-listener DNS, Airflow/Flink watermark, or Polars/DuckDB vs Spark tradeoffs from Beelzebub at zero Antigravity cost.'
+        }
+        guardrail={
+          tab === 'crucible' && crucibleMode === 'sql'
+            ? 'Tell AI Studio never to reveal referenceSql or sqliteReferenceSql from sqlCrucibleEngine.ts until you solve it or explicitly ask for UNLOCK SOLUTION. Run queries locally in Beelzebub SQLite WASM.'
+            : tab === 'crucible'
+              ? 'Write your own whiteboard architecture first before asking AI Studio to critique it or peek at modelAnswer.'
+              : 'Use AI Studio for conceptual deep-dives and design Q&A; run exercises/sql-de and exercises/data-platform locally in WSL2 via kata.py.'
+        }
+        prompt={
+          tab === 'crucible' && crucibleMode === 'sql'
+            ? `I am solving Beelzebub SQL Crucible challenge "${activeSqlChallenge.title}" (id: ${activeSqlChallenge.id}, target dialect: ${activeSqlChallenge.dialect}).\nDo NOT reveal referenceSql or sqliteReferenceSql from src/engines/sqlCrucibleEngine.ts unless I say UNLOCK SOLUTION.\nReview my draft SQL below, explain any logical bug or SQLite vs ${activeSqlChallenge.dialect} syntax difference cleanly, and give me only one Socratic hint:\n\n[Paste your draft SQL and EXPLAIN QUERY PLAN output here]`
+            : tab === 'crucible'
+              ? `Roleplay a skeptical Staff Interviewer for Beelzebub System Design scenario "${activeDesignScenario.title}" (id: ${activeDesignScenario.id} in src/engines/sqlCrucibleEngine.ts).\nDo NOT paste modelAnswer yet. Read my whiteboard defense below, attack its weakest bottleneck/failure mode with 2 sharp follow-up questions, wait for my reply, then score me against rubricDimensions:\n\n[Paste your design defense here]`
+              : `Act as a Staff Data Engineer tutoring me on Beelzebub's Data Engineering Lab ("${tab}" tab in src/labs/DataEngineeringLab.tsx & src/engines/deSimulator.ts).\nGive me 2 realistic production edge cases related to this tab, ask how I would diagnose and size them, and critique my answers before giving textbook takeaways.`
+        }
+      />
     </div>
   );
 }

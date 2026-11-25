@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { AiStudioTip } from '../components/AiStudioTip';
 import { InlineText } from '../components/InlineText';
 import { CHAOS_DRILLS } from '../data/chaosDrills';
 import {
@@ -525,6 +526,15 @@ export function ChaosDrillsLab({
             )}
           </div>
         </div>
+      )}
+
+      {activeDrill && (
+        <AiStudioTip
+          title={`Spoiler-Free Incident Triage Partner (${activeDrill.track.toUpperCase()}: ${activeDrill.title})`}
+          why="Need a subtle nudge on an unfamiliar stack trace or config artifact? Ask Google AI Studio for Socratic troubleshooting questions instead of guessing blindly or spending Antigravity tokens."
+          guardrail="CRITICAL: Tell AI Studio never to inspect or reveal correctOptionId, rootCause, or preventionRule from src/data/chaosDrills.ts — ask only for debugging questions or first-principles log reading hints."
+          prompt={`I am troubleshooting Beelzebub Chaos Drill "${activeDrill.title}" (id: ${activeDrill.id}, track: ${activeDrill.track}, severity: ${activeDrill.severity}).\nSTRICT RULE: Do NOT look up or reveal correctOptionId, rootCause, or preventionRule from src/data/chaosDrills.ts unless I say UNLOCK SOLUTION.\nBased only on the symptom and my hypothesis below, give me 2 diagnostic questions to help me rule out wrong causes myself:\n\nMy hypothesis: [type your hypothesis here]`}
+        />
       )}
     </div>
   );

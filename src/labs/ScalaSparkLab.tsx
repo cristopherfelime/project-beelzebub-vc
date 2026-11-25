@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { AiStudioTip } from '../components/AiStudioTip';
 import { XMarkIcon } from '../components/UiIcons';
 import {
   PACELC_SYSTEMS,
@@ -742,6 +743,13 @@ export function ScalaSparkLab({
           </div>
         </div>
       )}
+
+      <AiStudioTip
+        title={`Scala, Spark & Distributed Theory Coach (${activeTab.toUpperCase()} Tab)`}
+        why="Offload Catalyst plan analysis, AQE skew salting math, JVM GC tuning, and PACELC / Raft / LSM-vs-B-Tree interview grilling to Google AI Studio so Antigravity quota stays untouched during study sessions."
+        guardrail="Ask AI Studio not to reveal exercises/scala/solutions/ unless requested; run sbt test locally via WSL2."
+        prompt={`Act as a Principal Data Infrastructure Engineer tutoring me on Beelzebub's "${activeTab}" tab (src/engines/sparkEngine.ts, exercises/scala/).\nInspect my Spark DAG or Scala reasoning below (do NOT leak exercises/scala/solutions/), point out hidden shuffle/memory/quorum hazards, and ask me 2 Staff-level follow-up questions.` }
+      />
     </div>
   );
 }

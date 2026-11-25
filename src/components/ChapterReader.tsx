@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { AiStudioTip } from './AiStudioTip';
 import { InlineText } from './InlineText';
 import {
   AlertTriangleIcon,
@@ -409,6 +410,13 @@ export function ChapterReader({
               )}
             </section>
           ))}
+
+          <AiStudioTip
+            title={`Deep-Dive Socratic Tutor (${chapter.number}: ${chapter.title})`}
+            why="AI Studio can already read this full chapter and its companion extras in your repo — use it for unlimited intuitive explanations, worked numerical examples, and pre-quiz checks without spending Antigravity quota."
+            guardrail="Ask it NOT to give away the 5 chapter quiz answers verbatim; make it challenge your reasoning on edge cases first."
+            prompt={`Act as my Staff Engineering coach for Beelzebub chapter ${chapter.number} ("${chapter.title}", id: ${chapter.id}).\nWalk me through the core failure mechanism and capacity/correctness tradeoffs step by step, ask me 3 probing "what breaks at 10x scale or under network partition?" questions one at a time, and wait for my answer before revealing your critique (do not quote the chapter quiz answer keys).`}
+          />
         </div>
       )}
 
@@ -583,6 +591,25 @@ export function ChapterReader({
                   })}
                 </div>
               )}
+
+              <AiStudioTip
+                title={`Spoiler-Free Kata & Incident Hint Coach (${chapter.number})`}
+                why="When debugging a broken incident or kata in WSL2, let Google AI Studio ask probing diagnostic questions against your terminal error output before burning Antigravity quota."
+                guardrail="Instruct AI Studio NEVER to read or reveal solutions/ or reference_fix/ unless you type UNLOCK SOLUTION. Always execute kata.py and arena.py locally in WSL2."
+                prompt={`I am practicing ${chapter.number} ("${chapter.title}") locally in WSL2.${
+                  chapter.relatedExercisePath
+                    ? `\n- Exercise pack: ${chapter.relatedExercisePath}`
+                    : ''
+                }${
+                  relatedIncidents.length > 0
+                    ? `\n- Incidents: ${relatedIncidents.join(', ')}`
+                    : ''
+                }${
+                  relatedDsaKatas.length > 0
+                    ? `\n- Timed DSA katas: ${relatedDsaKatas.join(', ')}`
+                    : ''
+                }\n\nSTRICT RULE: Do NOT read or reveal files under solutions/ or reference_fix/ unless I explicitly write UNLOCK SOLUTION. Inspect my current attempt and failing test/log output below and give me ONE Socratic debugging clue:\n\n[Paste your current diff + failing pytest/kata/arena output here]`}
+              />
             </section>
           )}
         </div>

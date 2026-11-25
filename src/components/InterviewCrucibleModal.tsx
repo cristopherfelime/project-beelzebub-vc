@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AiStudioTip } from './AiStudioTip';
 import { InlineText } from './InlineText';
 import { AlertTriangleIcon, CheckIcon, XMarkIcon } from './UiIcons';
 import { ACT_INDEX, getChapterIndexById } from '../curriculum/actIndex';
@@ -777,6 +778,17 @@ export function InterviewCrucibleModal({
                 </div>
               </div>
             )}
+
+            <AiStudioTip
+              title="Turn Diagnostic Gaps into an Interactive AI Studio Recovery Drill"
+              why="After finishing the 15-minute diagnostic here, paste your missed chapter IDs into Google AI Studio so Gemini acts as a free Socratic tutor targeting only your weak spots."
+              guardrail="Keep your Beelzebub repo imported in AI Studio and paste only your missed chapter list + notes — save Antigravity for repo coding work."
+              prompt={`I just completed Beelzebub's 15-minute Diagnostic Exam (${diagQuestions.length} questions${
+                diagResult
+                  ? `, score: ${diagResult.totalCorrect}/${diagResult.totalQuestions}, recommended chapters: ${diagResult.recommendedChapters.join(', ') || 'none'}`
+                  : ''
+              }).\n\nQuiz me conversationally on my weakest recommended chapters above — one focused failure-mode scenario or calculation question at a time, pushing back on hand-wavy answers before moving on.`}
+            />
           </div>
         ) : (
           <div
@@ -1375,6 +1387,21 @@ export function InterviewCrucibleModal({
                 </div>
               </div>
             )}
+
+            <AiStudioTip
+              title="Extend This 30m Sprint into a Live Multi-Turn Staff Interview"
+              why="After submitting your sprint here, continue the exact same incident, SQL, and system-design scenario conversationally in Google AI Studio so an AI Staff panelist can grill your tradeoffs live at zero Antigravity cost."
+              guardrail="Keep timed local evaluation here in Beelzebub; move multi-turn verbal pushback practice into AI Studio."
+              prompt={`Continue my 30-minute Beelzebub Mock Interview Sprint as a live Staff panelist.${
+                sprint.designScenario
+                  ? ` Scenario: "${sprint.designScenario.title}" (${sprint.designScenario.id}).`
+                  : ''
+              }${
+                sprintScore
+                  ? ` Current score: ${sprintScore.scorePct}%.`
+                  : ''
+              }\n\nGive me one sharp follow-up scaling, failure-mode, or cost-cap challenge on my architecture defense below, wait for my response, and grade my Staff-bar reasoning:\n\n[Paste your design response or SQL/drill summary here]`}
+            />
           </div>
         )}
       </div>

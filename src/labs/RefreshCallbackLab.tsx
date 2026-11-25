@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { AiStudioTip } from '../components/AiStudioTip';
 import { FLASHCARDS } from '../data/flashcards';
 import { getDueCards } from '../state/progressStore';
 import type { FlashcardTag, ProgressSnapshot, ReviewRating } from '../types/sandbox';
@@ -472,6 +473,15 @@ export function RefreshCallbackLab({
             </div>
           )}
         </div>
+      )}
+
+      {activeCard && (
+        <AiStudioTip
+          title={`Verbal Active-Recall & Curveball Sparring (${activeCard.tag.toUpperCase()} Card)`}
+          why="Go beyond passive flipping: paste this flashcard topic into Google AI Studio to defend your recall out loud and handle follow-up interview curveballs at zero Antigravity quota cost."
+          guardrail="Ask AI Studio to wait for your explanation before revealing activeCard.answer from src/data/flashcards.ts."
+          prompt={`I am reviewing Beelzebub flashcard ${activeCard.id} (${activeCard.tag}): "${activeCard.prompt}".\nDo NOT reveal activeCard.answer yet. Read my typed recall below, tell me if I missed any critical nuance or production pitfall, and hit me with 1 hard follow-up interview question:\n\nMy recall: [paste your explanation here]`}
+        />
       )}
     </div>
   );

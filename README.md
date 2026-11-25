@@ -18,7 +18,7 @@ npm run dev
 Run the **Day-1 Kata Practice Loop**, **Noisy Incident Arena**, and full verification suites natively inside WSL2 Ubuntu:
 
 ```bash
-# Typecheck, Vitest (9 files / 82 tests), and code-split Vite build (120.48 kB entry chunk)
+# Typecheck, Vitest (9 files / 82 tests), and code-split Vite build (121.64 kB entry chunk)
 npm run typecheck
 npm test
 npm run build
@@ -78,5 +78,5 @@ exercises/python/.venv/bin/pytest -q \
 ## Progress Persistence, Code Splitting & Offline Guarantee
 
 - Progress persists locally under `localStorage` key `beelzebub.sandbox.progress.v1` with `v1 -> v2` migration in `src/state/progressStore.ts`, full JSON Export/Import (preserving diagnostic, interview history, role fast-track, and `cloudLabAudits`), and guarded two-step reset.
-- Vite production builds are cleanly code-split via `src/curriculum/actIndex.ts` + `vite.config.ts` `manualChunks` (`120.48 kB` entry chunk; individual `act-0`..`act-7` chunks load lazily on demand and `ChapterReader` has zero static imports of `sandbox-labs-cloud`).
+- Vite production builds are cleanly code-split via `src/curriculum/actIndex.ts` + `vite.config.ts` `manualChunks` (`121.64 kB` entry chunk; individual `act-0`..`act-7` chunks load lazily on demand and `ChapterReader` has zero static imports of `sandbox-labs-cloud`).
 - **Tier-1 100% Offline Guarantee:** No external `<link>`/`<script>` tags, Google Fonts, `@import url(...)`, telemetry, or remote `fetch()` calls exist anywhere in `src/`, `index.html`, or `capstones/tools/`. All SQLite WASM assets load locally from `public/sql-wasm.wasm` (`688,280 B`) via Vite `BASE_URL`.

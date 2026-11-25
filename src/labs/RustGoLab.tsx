@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { AiStudioTip } from '../components/AiStudioTip';
 import {
   POLYGLOT_IDIOMS,
   RUST_PRESETS,
@@ -743,6 +744,13 @@ export function RustGoLab({
           ))}
         </div>
       )}
+
+      <AiStudioTip
+        title={`Rust & Go Systems Tutor (${activeTab.toUpperCase()} Tab)`}
+        why="Google AI Studio sees exercises/rust/, exercises/go/, and systemsEngine.ts — let it explain borrow-checker lifetimes, Send/Sync bounds, bounded channel backpressure, or zero-copy slicing interactively while saving Antigravity quota."
+        guardrail="Explicitly instruct AI Studio never to show code from exercises/rust/solutions/ or exercises/go/solutions/. Compile and run cargo test / go test -race locally in WSL2."
+        prompt={`Coach me on Beelzebub's Rust & Go Systems "${activeTab}" tab (src/engines/systemsEngine.ts, exercises/rust/, exercises/go/).\nDo NOT reveal files under solutions/ unless I type UNLOCK SOLUTION. Review my code or compiler error below, explain the ownership/concurrency root cause clearly, and guide me with one Socratic hint:\n\n[Paste your code or compiler/race-detector error here]`}
+      />
     </div>
   );
 }
