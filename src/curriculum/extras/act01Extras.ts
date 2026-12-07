@@ -269,6 +269,48 @@ export const ACT_01_EXTRAS: ExtraContentPack = {
       pitfall:
         'Looking only at application logs after Exit Code 137 (`SIGKILL`) -- killed processes cannot flush stderr before kernel termination.',
     },
+
+    // ======================== DATA PRIVACY & LAKEHOUSE GOVERNANCE (4 cards) ========================
+    {
+      id: 'fc-priv-01',
+      tag: 'de',
+      prompt: 'How does per-subject DEK Crypto-Shredding satisfy DSAR erasure across immutable Iceberg/Parquet files and WORM backups?',
+      hint: 'Envelope encryption (KEK in KMS + per-subject DEK) vs rewriting hundreds of immutable files.',
+      answer:
+        'Encrypt each user PII column with a dedicated per-subject Data Encryption Key (DEK) wrapped by a Cloud KMS Key Encryption Key (KEK). On a DSAR erasure request, destroying the subject DEK in O(1) time renders every historical Parquet row, Iceberg time-travel snapshot, and immutable GCS/S3 backup cryptographically unreadable without rewriting multi-TB object stores.',
+      pitfall:
+        'Encrypting the entire lakehouse with one shared table key -- deleting a single user still forces expensive Parquet file rewrites and leaves plaintext-decryptable backups behind.',
+    },
+    {
+      id: 'fc-priv-02',
+      tag: 'de',
+      prompt: 'Why is Crypto-Shredding alone insufficient for Kafka streams and RAG vector databases during DSAR erasure?',
+      hint: 'Consider unencrypted Kafka keys/headers and plaintext HNSW vector embeddings needed for cosine search.',
+      answer:
+        'Envelope encryption protects opaque payload bytes, but Kafka compacted topics retain unencrypted partition keys/headers until a null-value tombstone record is published, and pgvector/Qdrant ANN indexes must keep embeddings searchable in memory. Pair KMS key destruction with Kafka tombstones, Iceberg metadata row deletes, and `subject_id` RAG vector purges plus semantic cache invalidation.',
+      pitfall:
+        'Deleting the OLTP row while leaving user support tickets indexed in pgvector, letting LLM agents retrieve erased PII months later.',
+    },
+    {
+      id: 'fc-priv-03',
+      tag: 'gcp',
+      prompt: 'How do you enforce Indonesia PP 71/2019 & regional Data Residency on GCP while keeping solo study labs in the Free Tier?',
+      hint: 'Compare `asia-southeast2` (Jakarta) Org Policies for production PII vs `us-central1` Always Free for synthetic data.',
+      answer:
+        'Enforce GCP Organization Policy `constraints/gcp.resourceLocations` pinned to `in:asia-southeast2-locations` (Jakarta) for Indonesia Public PSE and OJK/BI fintech PII, or `europe-west1` for EEA PII, accepting ~10-25% higher regional compute/egress cost. Reserve `us-central1` (GCP Always Free) strictly for 100% synthetic, zero-PII development and study labs.',
+      pitfall:
+        'Deploying real Indonesian customer NIK/KTP or Malaysian MyKad payloads to a `us-central1` sandbox bucket to save $5/month, creating an unlawful cross-border transfer.',
+    },
+    {
+      id: 'fc-priv-04',
+      tag: 'de',
+      prompt: 'How do you reconcile 7-10 year statutory tax/AML financial retention laws with GDPR Art. 17 & UU PDP Right to Erasure?',
+      hint: 'Decouple mutable PII vaults from immutable pseudonymized ledger facts.',
+      answer:
+        'Store personal identifiers (name, NIK, MyKad, email, address) in an encrypted PII vault keyed by a per-subject DEK, while financial/tax/AML ledgers reference only a pseudonymized `subject_token` plus transaction amounts and timestamps. On DSAR erasure, destroy the PII DEK and purge vault metadata while the legally mandated financial ledger survives audit checks without exposing raw PII.',
+      pitfall:
+        'Embedding raw customer emails and national IDs directly into accounting ledger tables or running cascading `ON DELETE CASCADE` that wipes legally mandated tax records.',
+    },
   ],
   drills: [
     {
@@ -707,6 +749,112 @@ FROM {{ source('raw', 'events_partitioned') }}
         'Checkout service shipped an unversioned breaking column rename without an automated Data Contract schema compatibility check in producer CI or a downstream non-null/schema DQ gate.',
       preventionRule:
         'Version producer-owned YAML Data Contracts (`contracts/*.yaml`), block breaking drops/renames in producer CI (`datacontract diff`), fail fast with Soda/Great Expectations/Elementary schema+freshness checks, and map downstream MetricFlow impact via OpenLineage.',
+    },
+    {
+      id: 'priv-lakehouse-crypto-shredding',
+      track: 'de',
+      severity: 'critical',
+      title: 'P1: OLTP `DELETE FROM users` Leaves Erased NIK & MyKad Readable Across Iceberg, Backups & RAG',
+      symptom:
+        'A fintech marks 1,400 DSAR erasure tickets "Completed" after running SQL `DELETE FROM users`, yet an audit discovers erased customer NIKs, emails, and support transcripts still live in Iceberg snapshots, GCS backups, and pgvector RAG chunks.',
+      artifactTitle: 'dsar_worker.py + audit_findings.log',
+      artifactCode: `# Current DSAR erasure handler (runs OLTP delete only):
+def handle_dsar_erasure(conn, user_id: str) -> None:
+    conn.execute("DELETE FROM users WHERE user_id = %s", (user_id,))
+    conn.commit()  # Marks DSAR ticket CLOSED!
+
+# Compliance Audit Findings (30 days later):
+# - iceberg.silver_users FOR SYSTEM_TIME AS OF '2026-08-01': 1,400 deleted NIKs readable!
+# - gs://fintech-worm-backups/pg_dump_20260725.sql.gz: PITR restore resurrects deleted users!
+# - pgvector.support_chunks: LLM agent still retrieves erased user chat transcripts!`,
+      question:
+        'Why did SQL `DELETE FROM users` fail the UU PDP / GDPR Art. 17 erasure audit, and what architecture fixes all stores deterministically?',
+      options: [
+        {
+          id: 'a',
+          label: 'Immutable Parquet, WORM backups, and RAG vectors kept plaintext PII; use per-subject DEK shredding + tombstones.',
+          explanation:
+            'Destroying each subject DEK renders immutable Iceberg snapshots and WORM backups unreadable in O(1), while Kafka tombstones and pgvector subject_id deletes clear streams and RAG.',
+        },
+        {
+          id: 'b',
+          label: 'PostgreSQL MVCC keeps deleted tuples readable to Iceberg queries until `VACUUM FULL` rewrites the primary heap.',
+          explanation:
+            'MVCC dead tuples inside Postgres do not explain why independent GCS Parquet snapshots, WORM backups, and pgvector embeddings retained erased user records.',
+        },
+        {
+          id: 'c',
+          label: 'Apache Iceberg disables row-level deletes whenever Parquet row groups are compressed with ZSTD instead of Snappy.',
+          explanation:
+            'Parquet compression codecs do not disable Iceberg deletes; historical snapshots and immutable backups still preserve plaintext unless encrypted with per-subject DEKs.',
+        },
+        {
+          id: 'd',
+          label: 'Running `DELETE` with a parameterized `%s` placeholder skips cascading triggers across downstream GCS object buckets.',
+          explanation:
+            'Parameterized queries are safe SQL practice; OLTP databases have no built-in cascade into immutable object-store backups, Iceberg history, or vector stores.',
+        },
+      ],
+      correctOptionId: 'a',
+      diagnosticKeywords: ['crypto-shredding', 'dek', 'iceberg', 'tombstone', 'backup'],
+      rootCause:
+        'Naive OLTP SQL `DELETE` leaves unencrypted PII intact across immutable Iceberg/Parquet history, WORM backups (causing PITR resurrection), compacted Kafka topics, and RAG vector indexes.',
+      preventionRule:
+        'Encrypt PII columns using envelope encryption with a per-subject DEK in KMS so DSAR erasure destroys the DEK in O(1), paired with Kafka tombstones, Iceberg row deletes + snapshot expiration, and pgvector `subject_id` purges while keeping decoupled tax/AML ledgers pseudonymized.',
+    },
+    {
+      id: 'priv-cross-border-residency-leak',
+      track: 'gcp',
+      severity: 'critical',
+      title: 'P2: Unpinned Terraform Module Replicates Indonesia Public PSE & OJK Fintech PII to `us-central1`',
+      symptom:
+        'To lower monthly cloud spend, an engineer deploys a shared BigQuery dataset (`location = "US"`) and a `us-central1` GCS staging bucket that automatically ingests Indonesian Public PSE citizen records and OJK fintech eKYC data without TIA or Org Policy guards.',
+      artifactTitle: 'infra/data_lake.tf + org_policy_audit.log',
+      artifactCode: `resource "google_storage_bucket" "kyc_landing" {
+  name     = "id-fintech-kyc-landing"
+  location = "US-CENTRAL1"   # Chosen for lower unit cost & Always Free!
+  uniform_bucket_level_access = true
+}
+
+resource "google_bigquery_dataset" "citizen_pse" {
+  dataset_id = "pse_public_citizens"
+  location   = "US"          # Cross-border export of ID Public PSE + NIK!
+}
+# Org Policy constraints/gcp.resourceLocations: NOT CONFIGURED`,
+      question:
+        'What statutory and infrastructure failure did this Terraform configuration trigger for Indonesia Public PSE and OJK/BI fintech workloads?',
+      options: [
+        {
+          id: 'a',
+          label: 'Enabling `uniform_bucket_level_access` strips Cloud KMS CMEK keys when GCS buckets replicate across continents.',
+          explanation:
+            'Uniform bucket-level access hardens IAM permissions and does not strip CMEK; the violation is placing regulated Indonesian PII outside `asia-southeast2` without residency controls.',
+        },
+        {
+          id: 'b',
+          label: 'BigQuery `US` multi-region datasets reject 16-digit Indonesian NIK strings unless cast to `BIGNUMERIC` columns.',
+          explanation:
+            'BigQuery stores string/numeric IDs identically in every region; the incident is an unlawful cross-border residency breach under PP 71/2019 and UU PDP / PP 33/2026.',
+        },
+        {
+          id: 'c',
+          label: 'GCP bills 10x egress fees on `us-central1` buckets whenever Indonesian clients connect over TLS 1.3.',
+          explanation:
+            'TLS 1.3 has no surcharge; in fact `us-central1` was chosen precisely because unit compute/storage is cheaper than Jakarta, violating statutory data residency.',
+        },
+        {
+          id: 'd',
+          label: 'Missing `resourceLocations` Org Policy sent Public PSE & OJK PII to US, violating PP 71/2019 & PP 33/2026.',
+          explanation:
+            'Indonesia PP 71/2019 mandates domestic storage (`asia-southeast2` Jakarta) for Public PSE, and OJK/BI fintech + PP 33/2026 require regional residency or formal approval + safeguards/DPIA.',
+        },
+      ],
+      correctOptionId: 'd',
+      diagnosticKeywords: ['residency', 'asia-southeast2', 'pp 71/2019', 'resourcelocations', 'ojk'],
+      rootCause:
+        'Absence of GCP Organization Policy `constraints/gcp.resourceLocations` allowed cost-motivated Terraform defaults (`US` / `us-central1`) to export regulated Indonesian Public PSE and OJK/BI fintech PII outside `asia-southeast2`.',
+      preventionRule:
+        'Enforce `constraints/gcp.resourceLocations` (`in:asia-southeast2-locations` for Indonesia PSE/fintech prod, `europe-west1` for EU), verify region pinning in Terraform CI, and keep `us-central1` Always Free strictly for 100% synthetic zero-PII labs.',
     },
   ],
 };

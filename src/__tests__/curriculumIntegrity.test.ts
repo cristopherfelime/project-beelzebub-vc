@@ -64,16 +64,16 @@ function findCapstoneDoc(capstoneId: string, filename: string): string | undefin
 }
 
 describe('Beelzebub v2 Curriculum, Visual Specs & Capstone Integrity', () => {
-  it('registers all 8 Acts, 52 Chapters, and 8 Capstones with unique IDs', () => {
+  it('registers all 8 Acts, 54 Chapters, and 8 Capstones with unique IDs', () => {
     expect(CURRICULUM_ACTS).toHaveLength(8);
-    expect(ALL_CHAPTERS).toHaveLength(52);
+    expect(ALL_CHAPTERS).toHaveLength(54);
     expect(CAPSTONES).toHaveLength(8);
 
     const actIds = new Set(CURRICULUM_ACTS.map((a) => a.id));
     expect(actIds.size).toBe(8);
 
     const chapterIds = new Set(ALL_CHAPTERS.map((c) => c.id));
-    expect(chapterIds.size).toBe(52);
+    expect(chapterIds.size).toBe(54);
 
     const capstoneIds = new Set(CAPSTONES.map((c) => c.id));
     expect(capstoneIds.size).toBe(8);
@@ -90,20 +90,20 @@ describe('Beelzebub v2 Curriculum, Visual Specs & Capstone Integrity', () => {
     }
   });
 
-  it('enforces unique IDs and 100% flashcard and chaos drill reachability across all 52 chapters', () => {
+  it('enforces unique IDs and 100% flashcard and chaos drill reachability across all 54 chapters', () => {
     const flashcardIds = new Set<string>();
     for (const card of FLASHCARDS) {
       expect(flashcardIds.has(card.id)).toBe(false);
       flashcardIds.add(card.id);
     }
-    expect(flashcardIds.size).toBeGreaterThanOrEqual(164);
+    expect(flashcardIds.size).toBeGreaterThanOrEqual(174);
 
     const drillIds = new Set<string>();
     for (const drill of CHAOS_DRILLS) {
       expect(drillIds.has(drill.id)).toBe(false);
       drillIds.add(drill.id);
     }
-    expect(drillIds.size).toBeGreaterThanOrEqual(52);
+    expect(drillIds.size).toBeGreaterThanOrEqual(56);
 
     const linkedDrills = new Set<string>();
     for (const chapter of ALL_CHAPTERS) {
@@ -337,7 +337,7 @@ describe('Beelzebub v2 Curriculum, Visual Specs & Capstone Integrity', () => {
 
     expect(
       totalStructuralDiagrams,
-      'total structural-diagram count across all 52 chapters must be >= 20',
+      'total structural-diagram count across all 54 chapters must be >= 20',
     ).toBeGreaterThanOrEqual(20);
 
     for (const variant of requiredVariants) {
@@ -348,7 +348,7 @@ describe('Beelzebub v2 Curriculum, Visual Specs & Capstone Integrity', () => {
     }
   });
 
-  it('enforces anti-bias balance across all 260 quiz questions and 52 Chaos Drills', () => {
+  it('enforces anti-bias balance across all 270 quiz questions and 56 Chaos Drills', () => {
     const letterCounts: Record<string, number> = { a: 0, b: 0, c: 0, d: 0 };
     let totalQuizQs = 0;
     let strictlyLongestQuizCount = 0;
@@ -380,7 +380,7 @@ describe('Beelzebub v2 Curriculum, Visual Specs & Capstone Integrity', () => {
       }
     }
 
-    expect(totalQuizQs).toBe(260);
+    expect(totalQuizQs).toBe(270);
     for (const letter of ['a', 'b', 'c', 'd']) {
       const share = letterCounts[letter] / totalQuizQs;
       expect(share, `global quiz letter '${letter}' share`).toBeGreaterThanOrEqual(0.15);
@@ -570,6 +570,7 @@ describe('Beelzebub v2 Curriculum, Visual Specs & Capstone Integrity', () => {
         expect(files).toContain('mathAstEngine.ts');
         expect(files).toContain('glossaryEngine.ts');
         expect(files).toContain('structuralVisualEngine.ts');
+        expect(files).toContain('privacyEngine.ts');
       }
       for (const file of files) {
         const src = fs.readFileSync(path.join(absDir, file), 'utf8');

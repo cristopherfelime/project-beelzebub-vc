@@ -33,8 +33,100 @@ import {
   type GitPresetId,
   type GitSimState,
 } from '../engines/gitEngine';
+import {
+  PRIVACY_JURISDICTIONS,
+  evaluateBreachTriage,
+  evaluateCrossBorderTransfer,
+  scrubSeaAndGlobalPii,
+  simulateDsarErasure,
+  type BreachTriageInput,
+  type CloudRegionTarget,
+  type CrossBorderSourceId,
+  type CrossBorderTransferInput,
+  type DataSensitivityLevel,
+  type ErasureStoreId,
+  type ErasureStrategy,
+  type PrivacyJurisdictionId,
+  type PrivacySector,
+} from '../engines/privacyEngine';
 
-export type GitCloudTab = 'git' | 'gcp' | 'net-iam';
+export type GitCloudTab = 'git' | 'gcp' | 'net-iam' | 'privacy';
+
+const CROSS_BORDER_SOURCES: ReadonlyArray<{ id: CrossBorderSourceId; label: string }> = [
+  { id: 'id-uu-pdp', label: 'Indonesia (UU PDP + PP 33/2026)' },
+  { id: 'my-pdpa-2024', label: 'Malaysia (PDPA 2024)' },
+  { id: 'eu-gdpr', label: 'EU (GDPR)' },
+  { id: 'sg-pdpa', label: 'Singapore (PDPA)' },
+  { id: 'us-ccpa-cpra', label: 'US California (CCPA/CPRA)' },
+];
+
+const CLOUD_REGION_TARGETS: ReadonlyArray<{ id: CloudRegionTarget; label: string }> = [
+  { id: 'asia-southeast2', label: 'asia-southeast2 (Jakarta)' },
+  { id: 'asia-southeast1', label: 'asia-southeast1 (Singapore)' },
+  { id: 'europe-west1', label: 'europe-west1 (Belgium)' },
+  { id: 'us-central1', label: 'us-central1 (Iowa)' },
+];
+
+const PRIVACY_SECTORS: ReadonlyArray<{ id: PrivacySector; label: string }> = [
+  { id: 'general-saas', label: 'General SaaS' },
+  { id: 'fintech-ojk-bi', label: 'Fintech (OJK/BI)' },
+  { id: 'public-pse', label: 'Public PSE (PP 71/2019)' },
+  { id: 'healthcare-phi', label: 'Healthcare (PHI)' },
+];
+
+const DATA_SENSITIVITY_LEVELS: ReadonlyArray<{ id: DataSensitivityLevel; label: string }> = [
+  { id: 'general', label: 'General Personal Data' },
+  { id: 'biometric-ekyc', label: 'Biometric / eKYC' },
+  { id: 'financial-payment', label: 'Financial / Payment' },
+  { id: 'minors', label: 'Minors / Children' },
+];
+
+const BREACH_TRIAGE_JURISDICTIONS: ReadonlyArray<{ id: PrivacyJurisdictionId; label: string }> = [
+  { id: 'id-uu-pdp', label: 'Indonesia UU PDP' },
+  { id: 'my-pdpa-2024', label: 'Malaysia PDPA 2024' },
+  { id: 'eu-gdpr', label: 'EU GDPR' },
+  { id: 'sg-pdpa', label: 'Singapore PDPA' },
+  { id: 'us-hipaa', label: 'US HIPAA' },
+];
+
+const ERASURE_STORE_OPTIONS: ReadonlyArray<{ id: ErasureStoreId; label: string }> = [
+  { id: 'oltp-postgres', label: 'OLTP Postgres' },
+  { id: 'iceberg-lakehouse', label: 'Iceberg Lakehouse' },
+  { id: 'kafka-stream', label: 'Kafka Stream' },
+  { id: 'rag-vector-db', label: 'RAG Vector DB' },
+  { id: 'immutable-backups', label: 'Immutable Backups' },
+];
+
+const ERASURE_STRATEGY_OPTIONS: ReadonlyArray<{ id: ErasureStrategy; label: string }> = [
+  { id: 'naive-delete', label: 'Naive DELETE' },
+  { id: 'crypto-shredding-envelope', label: 'Crypto-Shredding (Envelope DEK)' },
+  { id: 'tombstone-plus-kms', label: 'Tombstone + KMS Crypto-Shredding' },
+];
+
+const PII_SCRUB_SAMPLES: ReadonlyArray<{ id: string; label: string; text: string }> = [
+  {
+    id: 'sea-mixed-support',
+    label: 'ID NIK + NPWP + MY MyKad + Luhn PAN',
+    text:
+      'ticket=INC-4091 region=asia-southeast2 customer_id_nik=3171234501990001 ' +
+      'npwp=12.345.678.9-012.000 mykad=950412-14-5678 card=4111-1111-1111-1111 ' +
+      'phone=+62-812-3456-7890 email=budi.santoso@example.id',
+  },
+  {
+    id: 'my-ekyc-log',
+    label: 'MY eKYC (Hyphen & Raw MyKad + Card)',
+    text:
+      'ekyc_audit user=aisyah.rahman@example.my ic_formatted=920815-10-5432 ' +
+      'ic_raw=920815105432 backup_pan=5500000000000004 contact=+60-12-345-6789',
+  },
+  {
+    id: 'id-fintech-payload',
+    label: 'ID Fintech Payload (NIK + NPWP + Phone)',
+    text:
+      'ojk_kyc_retry nik=3273011508950003 npwp=09.876.543.2-109.000 ' +
+      'phone=+6281199887766 email=siti.rahma@fintech.example.id',
+  },
+];
 
 const LANE_COLORS = ['#38bdf8', '#f97316', '#22c55e', '#a855f7', '#eab308'];
 
@@ -251,9 +343,87 @@ export function GitCloudLab({
     }));
   }, [initialBudgetMode]);
 
+  // ============================================================================
+  // Tab 4: Privacy Laws, Data Residency, Breach Triage, DSAR & SEA PII Scrubber
+  // ============================================================================
+  const [selectedJurisdictionId, setSelectedJurisdictionId] =
+    useState<PrivacyJurisdictionId>('id-uu-pdp');
+  const [transferInput, setTransferInput] = useState<CrossBorderTransferInput>({
+    sourceJurisdiction: 'id-uu-pdp',
+    targetCloudRegion: 'us-central1',
+    sector: 'fintech-ojk-bi',
+    dataSensitivity: 'biometric-ekyc',
+    hasAdequacyOrScc: false,
+    hasExplicitConsent: false,
+    hasDpiaAndTia: false,
+    usesCustomerManagedKms: true,
+  });
+  const [breachInput, setBreachInput] = useState<BreachTriageInput>({
+    jurisdictions: ['id-uu-pdp', 'my-pdpa-2024', 'eu-gdpr'],
+    hoursSinceDiscovery: 18,
+    affectedRecords: 12500,
+    includesSensitiveOrBiometric: true,
+    encryptedWithUncompromisedKey: false,
+    isProcessorNotController: false,
+  });
+  const [erasureStores, setErasureStores] = useState<ErasureStoreId[]>([
+    'oltp-postgres',
+    'iceberg-lakehouse',
+    'kafka-stream',
+    'rag-vector-db',
+    'immutable-backups',
+  ]);
+  const [erasureStrategy, setErasureStrategy] = useState<ErasureStrategy>('naive-delete');
+  const [hasAuditRetentionLaw, setHasAuditRetentionLaw] = useState<boolean>(true);
+  const [rawPiiLog, setRawPiiLog] = useState<string>(PII_SCRUB_SAMPLES[0].text);
+
   const gcpEstimate = useMemo(() => estimateGcpCost(gcpConfig), [gcpConfig]);
   const netIamTrace = useMemo(() => traceCloudNetworkAndIam(netIamInput), [netIamInput]);
   const multiCloud = useMemo(() => compareMultiCloudWorkload(gcpConfig), [gcpConfig]);
+  const transferVerdict = useMemo(
+    () => evaluateCrossBorderTransfer(transferInput),
+    [transferInput],
+  );
+  const breachReport = useMemo(() => evaluateBreachTriage(breachInput), [breachInput]);
+  const erasureResult = useMemo(
+    () =>
+      simulateDsarErasure({
+        stores: erasureStores,
+        strategy: erasureStrategy,
+        hasAuditRetentionLaw,
+      }),
+    [erasureStores, erasureStrategy, hasAuditRetentionLaw],
+  );
+  const piiScrubResult = useMemo(() => scrubSeaAndGlobalPii(rawPiiLog), [rawPiiLog]);
+  const selectedJurisdiction = useMemo(
+    () =>
+      PRIVACY_JURISDICTIONS.find((j) => j.id === selectedJurisdictionId) ??
+      PRIVACY_JURISDICTIONS[0],
+    [selectedJurisdictionId],
+  );
+
+  const toggleBreachJurisdiction = (id: PrivacyJurisdictionId) => {
+    setBreachInput((prev) => {
+      const exists = prev.jurisdictions.includes(id);
+      if (exists && prev.jurisdictions.length === 1) {
+        return prev;
+      }
+      const next = exists
+        ? prev.jurisdictions.filter((item) => item !== id)
+        : [...prev.jurisdictions, id];
+      return { ...prev, jurisdictions: next };
+    });
+  };
+
+  const toggleErasureStore = (store: ErasureStoreId) => {
+    setErasureStores((prev) => {
+      const exists = prev.includes(store);
+      if (exists && prev.length === 1) {
+        return prev;
+      }
+      return exists ? prev.filter((item) => item !== store) : [...prev, store];
+    });
+  };
 
   const gcpNodeById = useMemo(() => {
     const map = new Map<GcpServiceId, GcpTopologyNode>();
@@ -340,7 +510,7 @@ export function GitCloudLab({
 
   return (
     <div className="stack">
-      <div className="tabs" role="tablist" aria-label="Git and GCP Labs">
+      <div className="tabs" role="tablist" aria-label="Git, GCP, and Privacy Labs">
         <button
           id="git-cloud-tab-git"
           type="button"
@@ -379,6 +549,18 @@ export function GitCloudLab({
         >
           <span>3. VPC, NetworkPolicy, IAM WIF Tracer &amp; Multi-Cloud Cost</span>
           {isDone('gcp-net-iam') && <CheckIcon size={12} />}
+        </button>
+        <button
+          id="gitcloud-tab-privacy"
+          type="button"
+          role="tab"
+          aria-selected={tab === 'privacy'}
+          aria-controls="gitcloud-panel-privacy"
+          className={`tab-btn ${tab === 'privacy' ? 'active' : ''}`}
+          onClick={() => setTab('privacy')}
+        >
+          <span>4. Privacy Laws &amp; Residency (ID/MY/GDPR)</span>
+          {isDone('privacy-residency-lab') && <CheckIcon size={12} />}
         </button>
       </div>
 
@@ -2292,32 +2474,751 @@ export function GitCloudLab({
         </div>
       )}
 
+      {/* ====================================================================
+          TAB 4: DATA PRIVACY LAWS, RESIDENCY, BREACH TRIAGE, DSAR & PII SCRUBBER
+         ==================================================================== */}
+      {tab === 'privacy' && (
+        <div
+          id="gitcloud-panel-privacy"
+          role="tabpanel"
+          aria-labelledby="gitcloud-tab-privacy"
+          className="stack"
+        >
+          {/* A. Global & SEA Jurisdiction Reference Matrix */}
+          <div className="panel">
+            <div className="panel-header">
+              <div>
+                <h2 className="panel-title">
+                  A. Global &amp; SEA Data Privacy Jurisdiction Matrix
+                </h2>
+                <p className="panel-subtitle">
+                  Compare statutory breach SLAs, DPO rules, cross-border safeguards, and penalties
+                  across Indonesia UU PDP + PP 33/2026 (eff. Jan 16, 2027), Malaysia PDPA Amendment
+                  2024, EU GDPR, Singapore PDPA, US CCPA/CPRA, US HIPAA, and EU AI Act.
+                </p>
+              </div>
+              <button
+                type="button"
+                className={`btn btn-sm ${isDone('privacy-residency-lab') ? 'btn-secondary' : 'btn-primary'}`}
+                onClick={() => onCompleteActivity('privacy-residency-lab')}
+              >
+                {isDone('privacy-residency-lab')
+                  ? 'Completed: Privacy & Residency Lab'
+                  : 'Mark Privacy Lab Complete'}
+              </button>
+            </div>
+
+            <div className="table-scroll">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Jurisdiction &amp; Effective Date</th>
+                    <th>Regulator</th>
+                    <th>Breach SLA</th>
+                    <th>DPO Requirement</th>
+                    <th>Cross-Border Rule</th>
+                    <th>Max Penalty</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {PRIVACY_JURISDICTIONS.map((item) => (
+                    <tr key={item.id}>
+                      <td>
+                        <strong>{item.name}</strong>
+                        <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
+                          {item.region} | {item.effectiveNote}
+                        </div>
+                      </td>
+                      <td>{item.regulator}</td>
+                      <td>
+                        <span className="badge badge-accent">
+                          {item.breachNotifyRegulatorHours !== null
+                            ? `${item.breachNotifyRegulatorHours}h`
+                            : 'No fixed h'}
+                        </span>
+                        <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
+                          {item.breachNotifySubjectRule}
+                        </div>
+                      </td>
+                      <td>{item.dpoRequirement}</td>
+                      <td>{item.crossBorderRule}</td>
+                      <td>{item.maxPenaltySummary}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="row-wrap" role="group" aria-label="Inspect Jurisdiction Engineering Controls">
+              <span className="field-label">Inspect Controls:</span>
+              {PRIVACY_JURISDICTIONS.map((item) => (
+                <button
+                  key={`detail-${item.id}`}
+                  type="button"
+                  aria-pressed={selectedJurisdiction.id === item.id}
+                  className={`pill ${selectedJurisdiction.id === item.id ? 'active' : ''}`}
+                  onClick={() => setSelectedJurisdictionId(item.id)}
+                >
+                  {item.name}
+                </button>
+              ))}
+            </div>
+
+            <div className="callout">
+              <div className="row-wrap">
+                <strong>{selectedJurisdiction.name}</strong>
+                <span className="badge">{selectedJurisdiction.regulator}</span>
+              </div>
+              <div style={{ marginTop: 6, fontSize: 12.5 }}>
+                <strong>AI &amp; Profiling Rule:</strong> {selectedJurisdiction.aiProfilingRule}
+              </div>
+              <div style={{ marginTop: 4, fontSize: 12.5 }}>
+                <strong>Sensitive Data Examples:</strong>{' '}
+                {selectedJurisdiction.sensitiveDataExamples.join(', ')}
+              </div>
+              <ul className="lesson-bullets" style={{ marginTop: 6 }}>
+                {selectedJurisdiction.keyEngineeringControls.map((ctrl, idx) => (
+                  <li key={idx}>{ctrl}</li>
+                ))}
+              </ul>
+            </div>
+          </div>
+
+          {/* B. Cross-Border Residency & Transfer Evaluator */}
+          <div className="panel">
+            <div className="panel-header">
+              <div>
+                <h2 className="panel-title">
+                  B. Cross-Border Data Residency &amp; Transfer Evaluator
+                </h2>
+                <p className="panel-subtitle">
+                  Test cloud region placement (Jakarta vs Singapore vs Belgium vs Iowa) against
+                  Indonesia PP 71/2019 PSE, OJK/BI fintech rules, Malaysia PDPA 2024 TIAs, and EU
+                  GDPR Chapter V safeguards.
+                </p>
+              </div>
+              <span
+                className={`badge ${
+                  transferVerdict.status === 'compliant'
+                    ? 'badge-ok'
+                    : transferVerdict.status === 'conditional'
+                      ? 'badge-warn'
+                      : 'badge-err'
+                }`}
+              >
+                {transferVerdict.status === 'compliant'
+                  ? 'COMPLIANT'
+                  : transferVerdict.status === 'conditional'
+                    ? 'CONDITIONAL'
+                    : 'BLOCKED'}
+              </span>
+            </div>
+
+            <div className="stack">
+              <div className="row-wrap" role="group" aria-label="Source Privacy Jurisdiction">
+                <span className="field-label">Source Jurisdiction:</span>
+                {CROSS_BORDER_SOURCES.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={transferInput.sourceJurisdiction === opt.id}
+                    className={`pill ${transferInput.sourceJurisdiction === opt.id ? 'active' : ''}`}
+                    onClick={() =>
+                      setTransferInput((prev) => ({ ...prev, sourceJurisdiction: opt.id }))
+                    }
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="row-wrap" role="group" aria-label="Target Cloud Region">
+                <span className="field-label">Target GCP Region:</span>
+                {CLOUD_REGION_TARGETS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={transferInput.targetCloudRegion === opt.id}
+                    className={`pill ${transferInput.targetCloudRegion === opt.id ? 'active' : ''}`}
+                    onClick={() =>
+                      setTransferInput((prev) => ({ ...prev, targetCloudRegion: opt.id }))
+                    }
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="row-wrap" role="group" aria-label="Industry Sector">
+                <span className="field-label">Sector:</span>
+                {PRIVACY_SECTORS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={transferInput.sector === opt.id}
+                    className={`pill ${transferInput.sector === opt.id ? 'active' : ''}`}
+                    onClick={() => setTransferInput((prev) => ({ ...prev, sector: opt.id }))}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="row-wrap" role="group" aria-label="Data Sensitivity Level">
+                <span className="field-label">Data Sensitivity:</span>
+                {DATA_SENSITIVITY_LEVELS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={transferInput.dataSensitivity === opt.id}
+                    className={`pill ${transferInput.dataSensitivity === opt.id ? 'active' : ''}`}
+                    onClick={() =>
+                      setTransferInput((prev) => ({ ...prev, dataSensitivity: opt.id }))
+                    }
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="grid-2">
+                <label className="row" htmlFor="priv-cb-scc" style={{ fontSize: 12.5 }}>
+                  <input
+                    id="priv-cb-scc"
+                    type="checkbox"
+                    checked={transferInput.hasAdequacyOrScc}
+                    onChange={(e) =>
+                      setTransferInput((prev) => ({
+                        ...prev,
+                        hasAdequacyOrScc: e.target.checked,
+                      }))
+                    }
+                  />
+                  Adequacy Decision / Standard Contractual Clauses (SCCs)
+                </label>
+                <label className="row" htmlFor="priv-cb-consent" style={{ fontSize: 12.5 }}>
+                  <input
+                    id="priv-cb-consent"
+                    type="checkbox"
+                    checked={transferInput.hasExplicitConsent}
+                    onChange={(e) =>
+                      setTransferInput((prev) => ({
+                        ...prev,
+                        hasExplicitConsent: e.target.checked,
+                      }))
+                    }
+                  />
+                  Explicit Data Subject Cross-Border Consent
+                </label>
+                <label className="row" htmlFor="priv-cb-dpia" style={{ fontSize: 12.5 }}>
+                  <input
+                    id="priv-cb-dpia"
+                    type="checkbox"
+                    checked={transferInput.hasDpiaAndTia}
+                    onChange={(e) =>
+                      setTransferInput((prev) => ({
+                        ...prev,
+                        hasDpiaAndTia: e.target.checked,
+                      }))
+                    }
+                  />
+                  Completed DPIA &amp; Transfer Impact Assessment (TIA)
+                </label>
+                <label className="row" htmlFor="priv-cb-cmek" style={{ fontSize: 12.5 }}>
+                  <input
+                    id="priv-cb-cmek"
+                    type="checkbox"
+                    checked={transferInput.usesCustomerManagedKms}
+                    onChange={(e) =>
+                      setTransferInput((prev) => ({
+                        ...prev,
+                        usesCustomerManagedKms: e.target.checked,
+                      }))
+                    }
+                  />
+                  Customer-Managed Encryption Keys (Cloud KMS CMEK)
+                </label>
+              </div>
+            </div>
+
+            <div
+              className={`callout ${
+                transferVerdict.status === 'compliant'
+                  ? 'callout-ok'
+                  : transferVerdict.status === 'conditional'
+                    ? 'callout-warn'
+                    : 'callout-err'
+              }`}
+            >
+              <div className="row-wrap">
+                {transferVerdict.status === 'blocked' ? (
+                  <XMarkIcon size={14} />
+                ) : transferVerdict.status === 'conditional' ? (
+                  <AlertTriangleIcon size={14} />
+                ) : (
+                  <CheckIcon size={14} />
+                )}
+                <strong>{transferVerdict.headline}</strong>
+                <span className="spacer" />
+                <span className="badge badge-accent">
+                  Recommended Region: {transferVerdict.recommendedGcpRegion}
+                </span>
+              </div>
+              <div style={{ marginTop: 6, fontSize: 12.5 }}>
+                <strong>FinOps Residency Trade-off:</strong> {transferVerdict.finopsTradeoffNote}
+              </div>
+            </div>
+
+            {transferVerdict.violations.length > 0 && (
+              <div className="callout callout-err">
+                <strong>Compliance Violations &amp; Blockers:</strong>
+                <ul className="lesson-bullets" style={{ marginTop: 6 }}>
+                  {transferVerdict.violations.map((v, idx) => (
+                    <li key={idx}>{v}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {transferVerdict.requiredControls.length > 0 && (
+              <div className="callout">
+                <strong>Required Engineering &amp; Governance Controls:</strong>
+                <ul className="lesson-bullets" style={{ marginTop: 6 }}>
+                  {transferVerdict.requiredControls.map((ctrl, idx) => (
+                    <li key={idx}>{ctrl}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+
+          {/* C. 72-Hour Multi-Jurisdiction Breach Triage Simulator */}
+          <div className="panel">
+            <div className="panel-header">
+              <div>
+                <h2 className="panel-title">
+                  C. 72-Hour Multi-Jurisdiction Breach Triage Simulator
+                </h2>
+                <p className="panel-subtitle">
+                  Compute overlapping regulator &amp; data-subject notification clocks, encryption
+                  safe harbors, and controller vs processor escalation duties.
+                </p>
+              </div>
+              <span
+                className={`badge ${
+                  breachReport.overallUrgency === 'overdue'
+                    ? 'badge-err'
+                    : breachReport.overallUrgency === 'exempt-encrypted'
+                      ? 'badge-ok'
+                      : 'badge-warn'
+                }`}
+              >
+                {breachReport.overallUrgency.toUpperCase()}
+              </span>
+            </div>
+
+            <div className="row-wrap" role="group" aria-label="Breach Impacted Jurisdictions">
+              <span className="field-label">Impacted Jurisdictions (Multi-Select):</span>
+              {BREACH_TRIAGE_JURISDICTIONS.map((opt) => {
+                const active = breachInput.jurisdictions.includes(opt.id);
+                return (
+                  <button
+                    key={`breach-${opt.id}`}
+                    type="button"
+                    aria-pressed={active}
+                    className={`pill ${active ? 'active' : ''}`}
+                    onClick={() => toggleBreachJurisdiction(opt.id)}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="grid-2">
+              <div className="git-action-group">
+                <label className="field-label" htmlFor="priv-breach-hours">
+                  Hours Since Discovery: {breachInput.hoursSinceDiscovery}h (0-96h)
+                </label>
+                <input
+                  id="priv-breach-hours"
+                  className="slider"
+                  type="range"
+                  min={0}
+                  max={96}
+                  step={1}
+                  value={breachInput.hoursSinceDiscovery}
+                  onChange={(e) =>
+                    setBreachInput((prev) => ({
+                      ...prev,
+                      hoursSinceDiscovery: Number(e.target.value),
+                    }))
+                  }
+                />
+                <label className="field-label" htmlFor="priv-breach-records">
+                  Affected Records: {breachInput.affectedRecords.toLocaleString()}
+                </label>
+                <input
+                  id="priv-breach-records"
+                  className="slider"
+                  type="range"
+                  min={50}
+                  max={100000}
+                  step={250}
+                  value={breachInput.affectedRecords}
+                  onChange={(e) =>
+                    setBreachInput((prev) => ({
+                      ...prev,
+                      affectedRecords: Number(e.target.value),
+                    }))
+                  }
+                />
+              </div>
+
+              <div className="git-action-group">
+                <span className="field-label">Incident Risk Modifiers</span>
+                <label className="row" htmlFor="priv-breach-sensitive" style={{ fontSize: 12.5 }}>
+                  <input
+                    id="priv-breach-sensitive"
+                    type="checkbox"
+                    checked={breachInput.includesSensitiveOrBiometric}
+                    onChange={(e) =>
+                      setBreachInput((prev) => ({
+                        ...prev,
+                        includesSensitiveOrBiometric: e.target.checked,
+                      }))
+                    }
+                  />
+                  Includes sensitive, financial, health, or biometric data
+                </label>
+                <label className="row" htmlFor="priv-breach-encrypted" style={{ fontSize: 12.5 }}>
+                  <input
+                    id="priv-breach-encrypted"
+                    type="checkbox"
+                    checked={breachInput.encryptedWithUncompromisedKey}
+                    onChange={(e) =>
+                      setBreachInput((prev) => ({
+                        ...prev,
+                        encryptedWithUncompromisedKey: e.target.checked,
+                      }))
+                    }
+                  />
+                  Encrypted with uncompromised KMS key (Safe Harbor test)
+                </label>
+                <label className="row" htmlFor="priv-breach-processor" style={{ fontSize: 12.5 }}>
+                  <input
+                    id="priv-breach-processor"
+                    type="checkbox"
+                    checked={breachInput.isProcessorNotController}
+                    onChange={(e) =>
+                      setBreachInput((prev) => ({
+                        ...prev,
+                        isProcessorNotController: e.target.checked,
+                      }))
+                    }
+                  />
+                  Acting as Data Processor (not Data Controller)
+                </label>
+              </div>
+            </div>
+
+            <div className="metric-grid">
+              <div className="metric-card">
+                <span className="metric-value">
+                  {breachReport.overallUrgency.toUpperCase()}
+                </span>
+                <span className="metric-label">Overall Breach Status</span>
+              </div>
+              <div className="metric-card">
+                <span className="metric-value">
+                  {breachReport.tightestDeadlineHours !== null
+                    ? `${breachReport.tightestDeadlineHours}h`
+                    : 'N/A'}
+                </span>
+                <span className="metric-label">Tightest Regulator SLA</span>
+              </div>
+              <div className="metric-card">
+                <span className="metric-value">{breachInput.hoursSinceDiscovery}h</span>
+                <span className="metric-label">Elapsed Since Discovery</span>
+              </div>
+              <div className="metric-card">
+                <span className="metric-value">{breachReport.deadlines.length}</span>
+                <span className="metric-label">Active Jurisdictions</span>
+              </div>
+            </div>
+
+            <div className="callout">
+              <strong>Controller vs Processor Obligation:</strong>{' '}
+              {breachReport.processorObligationNote}
+            </div>
+
+            <div className="grid-2">
+              {breachReport.deadlines.map((item) => (
+                <div
+                  key={item.jurisdictionId}
+                  className={`callout ${
+                    item.urgency === 'overdue'
+                      ? 'callout-err'
+                      : item.urgency === 'exempt-encrypted'
+                        ? 'callout-ok'
+                        : 'callout-warn'
+                  }`}
+                >
+                  <div className="row-wrap">
+                    <strong>{item.jurisdictionName}</strong>
+                    <span
+                      className={`badge ${
+                        item.urgency === 'overdue'
+                          ? 'badge-err'
+                          : item.urgency === 'exempt-encrypted'
+                            ? 'badge-ok'
+                            : 'badge-warn'
+                      }`}
+                    >
+                      {item.urgency.toUpperCase()}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }}>
+                    Regulator: {item.regulator} | SLA:{' '}
+                    {item.deadlineHours !== null ? `${item.deadlineHours}h` : 'Unreasonable delay'}{' '}
+                    | Remaining:{' '}
+                    {item.hoursRemaining !== null
+                      ? item.hoursRemaining < 0
+                        ? `${Math.abs(item.hoursRemaining)}h overdue`
+                        : `${item.hoursRemaining}h left`
+                      : 'Assess immediately'}
+                  </div>
+                  <div className="row-wrap" style={{ marginTop: 6 }}>
+                    <span
+                      className={`badge ${item.mustNotifyRegulator ? 'badge-warn' : 'badge-ok'}`}
+                    >
+                      Regulator Notice: {item.mustNotifyRegulator ? 'REQUIRED' : 'NOT REQUIRED'}
+                    </span>
+                    <span
+                      className={`badge ${item.mustNotifySubjects ? 'badge-warn' : 'badge-ok'}`}
+                    >
+                      Subject Notice: {item.mustNotifySubjects ? 'REQUIRED' : 'ASSESS/EXEMPT'}
+                    </span>
+                  </div>
+                  <div style={{ marginTop: 6, fontSize: 12.5 }}>{item.actionSummary}</div>
+                </div>
+              ))}
+            </div>
+
+            {breachReport.immediatePlaybook.length > 0 && (
+              <div className="callout callout-warn">
+                <strong>Immediate Incident Response Playbook:</strong>
+                <ul className="lesson-bullets" style={{ marginTop: 6 }}>
+                  {breachReport.immediatePlaybook.map((step, idx) => (
+                    <li key={idx}>{step}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+
+          {/* D. DSAR Erasure / Crypto-Shredding & Multi-Country SEA PII Scrubber */}
+          <div className="panel">
+            <div className="panel-header">
+              <div>
+                <h2 className="panel-title">
+                  D. DSAR Erasure / Crypto-Shredding &amp; SEA Ingress PII Scrubber
+                </h2>
+                <p className="panel-subtitle">
+                  Simulate Right-to-Erasure compliance across immutable data stores (Iceberg, Kafka,
+                  RAG vectors, backups) and test local ingress PII redaction precedence.
+                </p>
+              </div>
+              <span className={`badge ${erasureResult.overallCompliant ? 'badge-ok' : 'badge-err'}`}>
+                DSAR: {erasureResult.overallCompliant ? 'COMPLIANT' : 'RESIDUAL PII LEAK'}
+              </span>
+            </div>
+
+            <div className="stack">
+              <div className="row-wrap" role="group" aria-label="DSAR Erasure Strategy">
+                <span className="field-label">Erasure Strategy:</span>
+                {ERASURE_STRATEGY_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={erasureStrategy === opt.id}
+                    className={`pill ${erasureStrategy === opt.id ? 'active' : ''}`}
+                    onClick={() => setErasureStrategy(opt.id)}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="row-wrap" role="group" aria-label="Data Stores in DSAR Scope">
+                <span className="field-label">Stores in Scope:</span>
+                {ERASURE_STORE_OPTIONS.map((opt) => {
+                  const active = erasureStores.includes(opt.id);
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={active}
+                      className={`pill ${active ? 'active' : ''}`}
+                      onClick={() => toggleErasureStore(opt.id)}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <label className="row" htmlFor="priv-audit-retention" style={{ fontSize: 12.5 }}>
+                <input
+                  id="priv-audit-retention"
+                  type="checkbox"
+                  checked={hasAuditRetentionLaw}
+                  onChange={(e) => setHasAuditRetentionLaw(e.target.checked)}
+                />
+                Statutory Tax / AML Financial Audit Retention Law Applies (decouple ledger keys
+                from profile PII)
+              </label>
+
+              <div className={`callout ${erasureResult.overallCompliant ? 'callout-ok' : 'callout-err'}`}>
+                <div className="row-wrap">
+                  <strong>{erasureResult.engineeringVerdict}</strong>
+                  {erasureResult.residualLeakStores.length > 0 && (
+                    <span className="badge badge-err">
+                      Leaks: {erasureResult.residualLeakStores.join(', ')}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="table-scroll">
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>Data Store</th>
+                      <th>Erased</th>
+                      <th>DSAR Status</th>
+                      <th>Architecture Outcome</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {erasureResult.outcomes.map((row) => (
+                      <tr key={row.store}>
+                        <td>
+                          <strong>{row.label}</strong>
+                        </td>
+                        <td>
+                          <span className={`badge ${row.erased ? 'badge-ok' : 'badge-err'}`}>
+                            {row.erased ? 'ERASED' : 'RETAINED'}
+                          </span>
+                        </td>
+                        <td>
+                          <span className={`badge ${row.compliant ? 'badge-ok' : 'badge-err'}`}>
+                            {row.compliant ? 'PASS' : 'LEAK'}
+                          </span>
+                        </td>
+                        <td>{row.detail}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Multi-Country SEA & Global PII Scrubber */}
+              <div className="git-action-group">
+                <div className="row-wrap" role="group" aria-label="SEA PII Sample Payloads">
+                  <span className="field-label">Multi-Country SEA &amp; Global PII Scrubber:</span>
+                  {PII_SCRUB_SAMPLES.map((sample) => (
+                    <button
+                      key={sample.id}
+                      type="button"
+                      className="pill"
+                      onClick={() => setRawPiiLog(sample.text)}
+                    >
+                      Load: {sample.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="field">
+                  <label className="field-label" htmlFor="priv-pii-raw">
+                    Raw Log / Support Ticket Input (Precedence: Luhn PAN -&gt; ID NIK -&gt; ID NPWP
+                    -&gt; MY MyKad -&gt; Phone -&gt; Email)
+                  </label>
+                  <textarea
+                    id="priv-pii-raw"
+                    className="input mono"
+                    rows={3}
+                    value={rawPiiLog}
+                    onChange={(e) => setRawPiiLog(e.target.value)}
+                    placeholder="Paste synthetic support log with NIK, NPWP, MyKad, PAN, phone, or email..."
+                  />
+                </div>
+
+                <div className="row-wrap">
+                  <span
+                    className={`badge ${piiScrubResult.totalRedacted > 0 ? 'badge-ok' : 'badge-warn'}`}
+                  >
+                    Total Redacted: {piiScrubResult.totalRedacted}
+                  </span>
+                  {piiScrubResult.matches.map((match) => (
+                    <span key={match.kind} className="badge badge-accent">
+                      {match.kind}: {match.count} ({match.maskedToken})
+                    </span>
+                  ))}
+                </div>
+
+                <pre className="code-block">{piiScrubResult.redactedText}</pre>
+
+                {piiScrubResult.warnings.length > 0 && (
+                  <div className="callout callout-warn">
+                    <strong>Scrubber Notes:</strong>
+                    <ul className="lesson-bullets" style={{ marginTop: 6 }}>
+                      {piiScrubResult.warnings.map((warn, idx) => (
+                        <li key={idx}>{warn}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       <AiStudioTip
         title={
           tab === 'git'
             ? 'Git Recovery & Reflog Coach (Live DAG)'
             : tab === 'gcp'
               ? `GCP FinOps & ${isGdp10Mode ? '$10/mo GDP' : '$300 Trial'} Architecture Review`
-              : 'VPC, Split-Horizon DNS & WIF CEL Policy Debugger'
+              : tab === 'net-iam'
+                ? 'VPC, Split-Horizon DNS & WIF CEL Policy Debugger'
+                : 'Data Privacy Laws, Residency & Crypto-Shredding Reviewer'
         }
         why={
           tab === 'git'
             ? 'Use Google AI Studio to rehearse tricky interactive rebases, git revert -m 1 merge topology rescues, or git bisect recovery drills without burning Antigravity quota.'
             : tab === 'gcp'
-              ? 'Google AI Studio sees every Terraform/script in cloud-labs/ — have it sanity-check billing caps, Always Free limits, and cold-start vs minScale tradeoffs before you provision anything in GCP.'
-              : 'Have AI Studio review your GitHub OIDC Workload Identity Federation CEL clauses, VPC Private Service Connect paths, and least-privilege IAM bindings across cloud-labs/ and exercises/iac/.'
+              ? 'Google AI Studio sees every Terraform/script in cloud-labs/ -- have it sanity-check billing caps, Always Free limits, and cold-start vs minScale tradeoffs before you provision anything in GCP.'
+              : tab === 'net-iam'
+                ? 'Have AI Studio review your GitHub OIDC Workload Identity Federation CEL clauses, VPC Private Service Connect paths, and least-privilege IAM bindings across cloud-labs/ and exercises/iac/.'
+                : 'Use Google AI Studio to review your DPIA, Transfer Impact Assessment (TIA), Indonesia UU PDP + PP 33/2026 and Malaysia PDPA 2024 checklists, and crypto-shredding KMS designs alongside exercises/privacy.'
         }
         guardrail={
           tab === 'git'
             ? 'Practice commits/reverts safely in Beelzebub DAG or local tmp repos; remember Jeremie executes real git commit/tag/push manually.'
-            : 'NEVER paste real project_id, billing_account, or OIDC repo secrets into prompts; always run terraform, cloud_audit.py, and teardown_lab.sh locally in WSL2 so no billable resources stay idle.'
+            : tab === 'privacy'
+              ? 'NEVER paste real customer NIK, NPWP, MyKad, payment PANs, or live breach logs into any AI prompt; scrub inputs locally first and test only synthetic records in exercises/privacy.'
+              : 'NEVER paste real project_id, billing_account, or OIDC repo secrets into prompts; always run terraform, cloud_audit.py, and teardown_lab.sh locally in WSL2 so no billable resources stay idle.'
         }
         prompt={
           tab === 'git'
             ? 'Act as a Git Internals mentor using Beelzebub (src/engines/gitEngine.ts & capstones/tools/git_audit.py). Give me a realistic detached-HEAD / bad merge / force-push recovery scenario (requiring git revert -m 1 and reflog intuition), let me type the Git commands, and verify my sequence.'
             : tab === 'gcp'
               ? `Review my GCP architecture against Beelzebub's ${isGdp10Mode ? '$10/mo GDP Monthly Budget + Always Free' : '$300 Free-Trial'} rules (cloud-labs/README.md, src/engines/gcpEngine.ts).\nCheck for idle hourly leaks (NAT Gateway, Cloud SQL 24/7, GKE Standard control plane, minScale >= 1, VPC Flow Logs, bigquery_mb_billed risk) and verify my teardown plan before I touch live GCP:\n\n[Paste your Terraform diff or sizing notes here]`
-              : 'Audit my VPC, Private Google Access, and GitHub Actions OIDC Workload Identity Federation CEL condition against exercises/iac/test_iac_offline.py and src/engines/gcpEngine.ts (must strictly verify assertion.repository or assertion.repository_owner with == and avoid weak prefixes, ||, or static keys):\n\n[Paste your WIF / Terraform snippet here]'
+              : tab === 'net-iam'
+                ? 'Audit my VPC, Private Google Access, and GitHub Actions OIDC Workload Identity Federation CEL condition against exercises/iac/test_iac_offline.py and src/engines/gcpEngine.ts (must strictly verify assertion.repository or assertion.repository_owner with == and avoid weak prefixes, ||, or static keys):\n\n[Paste your WIF / Terraform snippet here]'
+                : 'Act as a Privacy Engineering architect using Beelzebub (src/engines/privacyEngine.ts and exercises/privacy/). Review my synthetic architecture for Indonesia UU PDP (Law 27/2022 + PP 33/2026 eff. Jan 16, 2027), Malaysia PDPA Amendment 2024, EU GDPR, cross-border residency, 72h breach triage, and per-subject KMS crypto-shredding across Postgres, Iceberg, Kafka, RAG vectors, and immutable backups:\n\n[Paste your synthetic schema or DPIA notes here]'
         }
       />
     </div>

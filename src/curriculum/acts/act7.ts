@@ -2969,6 +2969,1221 @@ Candidate: We had a database lock issue and an IAM key leak, so we fixed the mig
       roleCoreTracks: ['data-engineer', 'mlops', 'applied-genai', 'platform-sre'],
       relatedLabTrack: 'de',
     },
+    {
+      id: 'ch-7-7',
+      actId: 'act-7',
+      number: '7.7',
+      title:
+        'Global & SEA Data Privacy Laws -- Indonesia UU PDP / PP 33/2026, Malaysia PDPA 2024, GDPR & AI Governance',
+      subtitle:
+        'Indonesia UU PDP (Law 27/2022) + PP 33/2026 (eff. Jan 16, 2027), Malaysia PDPA Amendment 2024, EU GDPR, Singapore PDPA, US CCPA/CPRA, HIPAA, EU AI Act & Privacy-by-Design Engineering',
+      estimatedMinutes: 40,
+      professions: ['systems', 'gcp', 'de', 'mlops', 'genai'],
+      intuition: {
+        analogy:
+          'Data privacy law is like international aviation safety law: you do not tape a passenger manifesto onto a plane after a crash -- you engineer regional flight corridors, black-box audit logs, cabin locks, and a 72-hour emergency transponder directly into the airframe before takeoff.',
+        plainEnglish:
+          'Global and Southeast Asian privacy statutes -- led by Indonesia UU PDP + PP 33/2026 (effective Jan 16, 2027), Malaysia PDPA Amendment 2024, EU GDPR, Singapore PDPA, US CCPA/CPRA, HIPAA, and the EU AI Act -- translate directly into concrete systems engineering primitives: ingress PII redaction, consent ledgers, regional residency constraints, CMEK encryption Safe Harbor, 72-hour breach telemetry, and deterministic RAG/crypto-shredding erasure.',
+        keyTermIds: ['uu-pdp', 'pp-33-2026', 'my-pdpa-2024', 'gdpr', 'dpia', 'dpo'],
+      },
+      step1AnchorVisualId: 'vis-ch-7-7-jurisdiction-matrix',
+      painFirst: {
+        headline:
+          'An 11-Day Unreported Bucket Leak & PII-Contaminated LLM Fine-Tune Triggers Simultaneous Exposure Under Indonesia PP 33/2026, Malaysia PDPA 2024 & EU GDPR',
+        scenario:
+          'A cross-border fintech and AI startup operating across Malaysia and Indonesia launches biometric eKYC onboarding plus an LLM support assistant backed by a single `us-central1` cluster. A misconfigured GCS/S3 bucket exposes plaintext Indonesian 16-digit NIK/NPWP records, Malaysian MyKad numbers, biometric face templates, and EU expat customer logs. Engineering waits 11 days while debating severity, has neither a JPDP-registered local Malaysian DPO nor an Indonesian DPIA on file, and discovers raw customer PII was baked directly into LoRA fine-tuning corpora and unredacted RAG query logs.',
+        failureCost:
+          'Concurrent statutory exposure across three regimes -- up to 2% of annual revenue plus criminal liability under Indonesia UU PDP / PP 33/2026, up to RM 1,000,000 fine and/or 3 years imprisonment plus direct Data Processor liability under Malaysia PDPA Amendment 2024, and up to 4% of global annual turnover (or EUR 20M) under EU GDPR -- compounded by mandatory full model retraining because memorized weights cannot satisfy erasure requests.',
+      },
+      sections: [
+        {
+          heading:
+            '1. Indonesia Data Privacy & Governance: UU PDP (Law No. 27/2022) + PP 33/2026 (Effective Jan 16, 2027)',
+          paragraphs: [
+            'Indonesia enacted **UU PDP (Law No. 27 of 2022 on Personal Data Protection)** on October 17, 2022, closing its mandatory 2-year adjustment period on **October 17, 2024**. To operationalize enforcement mechanics, breach reporting procedures, DPIA thresholds, and cross-border transfer governance, the government promulgated implementing Government Regulation **PP No. 33 of 2026** on **July 16, 2026**, which enters full legal effect on **January 16, 2027**. Supervisory authority is anchored in **Badan PDP** (the independent Personal Data Protection Authority reporting to the President), with **Komdigi** (formerly Kominfo) providing interim administrative oversight alongside strict financial sector mandates from **OJK** (Financial Services Authority) and **Bank Indonesia (BI)**.',
+            'Engineers architecting systems for Indonesian residents must also reconcile UU PDP with **PP No. 71 of 2019** on Electronic Systems and Transactions (PSE): **Public PSE** operators (government agencies and state-mandated public services) face mandatory domestic data storage inside Indonesia (`asia-southeast2` Jakarta or local Tier-3+ DCs), whereas **Private PSE** operators may process data abroad only if they preserve Indonesian supervisory access and satisfy UU PDP cross-border transfer hierarchy -- (1) destination jurisdiction with equal or higher protection, (2) binding contractual/technical safeguards (standard clauses + encryption), or (3) explicit data-subject consent as a last resort. Processing requires one of **6 lawful bases**: explicit valid consent, contractual necessity, legal obligation, vital interests, public interest/authority, or legitimate interest balanced against data-subject rights.',
+            'Operational compliance hinges on strict engineering deadlines and high-risk gates. Upon discovering a personal data breach, controllers must deliver written notification within **3x24 hours (72 hours)** to **BOTH** the supervisory authority (Badan PDP / Komdigi) **AND** affected data subjects -- detailing exposed data categories, when/how exposure occurred, and concrete containment steps. High-risk processing -- including automated credit/fraud profiling, AI scoring, systematic monitoring, and large-scale processing of specific personal data (biometrics, health, financial, children, crime records) -- requires a documented **DPIA (Data Protection Impact Assessment)** and appointment of a **DPO (Pejabat PDP)**. Administrative sanctions reach **2% of annual revenue/income**, paired with criminal fines and imprisonment for unlawful collection, disclosure, or falsification. Ingress pipelines must deterministically protect **16-digit NIK/KTP** (national identity) and **NPWP** (15-digit legacy `XX.XXX.XXX.X-XXX.XXX` and 16-digit NIK-harmonized tax IDs).',
+          ],
+          bullets: [
+            'Timeline anchors: UU PDP adjustment ended Oct 17, 2024; PP 33/2026 promulgated Jul 16, 2026 -> full effect Jan 16, 2027.',
+            'Strict 3x24h (72h) dual notice: notify BOTH Badan PDP/Komdigi AND affected Indonesian subjects when breach criteria trigger.',
+            'PP 71/2019 split: Public PSE requires domestic Indonesia storage; Private PSE requires adequacy, binding safeguards, or explicit consent + regulator access.',
+            'Protect 16-digit NIK/KTP and 15/16-digit NPWP at ingress; run mandatory DPIAs + appoint Pejabat PDP (DPO) for AI/biometric/large-scale specific data.',
+          ],
+          takeaway:
+            'Design Indonesian workloads around PP 33/2026 (eff. Jan 16, 2027): enforce 6-basis consent ledgers, 3x24h dual-notice pipelines, DPIA gates for AI/specific data, and ingress NIK/NPWP redaction.',
+        },
+        {
+          heading:
+            '2. Malaysia PDPA Amendment Act 2024 (2025-2026 Active JPDP Enforcement)',
+          paragraphs: [
+            'Malaysia overhauled its Personal Data Protection Act 2010 through the **PDPA (Amendment) Act 2024**, rolled out in phased statutory milestones across **2025** (including security principles, direct processor duties, mandatory DPO appointment, breach notification, and data portability) and transitioning into proactive **2026 JPDP (Personal Data Protection Department / Commissioner)** audits across fintech, telecom, e-commerce, and SaaS operators. First, statutory terminology modernized from "data user" to **Data Controller**, aligning with global frameworks while introducing **direct statutory liability on Data Processors** -- meaning cloud SaaS vendors, managed analytics shops, and AI inference subcontractors can now be prosecuted directly for failing to enforce security standards rather than hiding behind controller contracts.',
+            'Second, the 2024 Amendment significantly raises engineering obligations for identity, security, and lifecycle systems. **Biometric data** (facial geometry embeddings, voiceprints, fingerprint minutiae) is explicitly reclassified as **Sensitive Personal Data**, directly impacting Malaysian eKYC liveness verification and biometric login workflows by requiring explicit consent and hardened encryption/access controls. Organizations exceeding processing volume or sensitive-data thresholds must appoint and register a **locally resident Data Protection Officer (DPO)** with JPDP (resident in Malaysia or easily contactable per JPDP guidelines) and implement **mandatory 72-hour data breach notification** to the Commissioner (and affected individuals when significant harm is likely).',
+            'Third, cross-border governance and user rights matured substantially. The Amendment introduces a statutory **Right to Data Portability** (subject to technical feasibility and compatible machine-readable export formats such as JSON/CSV), and replaces the long-inactive Ministerial country whitelist with an accountability-based **Transfer Impact Assessment (TIA)** and "substantially similar level of protection" test (plus binding safeguards/consent exceptions). Maximum statutory penalties jumped sharply to **RM 1,000,000 fine and/or 3 years imprisonment**, accompanied by personal liability for directors, CEOs, and officers where non-compliance stems from consent, connivance, or neglect.',
+          ],
+          bullets: [
+            'Direct Data Processor liability: cloud/AI subcontractors bear independent statutory security obligations under JPDP enforcement.',
+            'Biometric data = Sensitive Personal Data: eKYC face templates and voiceprints require explicit consent, strict isolation, and CMEK encryption.',
+            'Mandatory locally resident DPO registered with JPDP + mandatory 72-hour breach reporting for significant harm + Right to Data Portability.',
+            'TIAs & equivalent-protection tests replace the defunct country whitelist; penalties escalated to RM 1,000,000 and/or 3 years prison.',
+          ],
+          takeaway:
+            'Treat Malaysian biometric eKYC, vendor/processor security, JPDP DPO registration, 72h breach telemetry, and TIA-backed transfers as first-class production gates.',
+        },
+        {
+          heading:
+            '3. Global & Regional Standards: EU GDPR, Singapore PDPA, US CCPA/CPRA, HIPAA & EU AI Act',
+          paragraphs: [
+            'Even SEA-headquartered platforms encounter extra-territorial regimes once they onboard EU expats, enterprise US clients, or regional Singapore hubs. **EU GDPR** remains the global architectural template: **72-hour** supervisory authority breach reporting (Art. 33) unless encrypted/unlikely to risk rights, **Right to Erasure** (Art. 17), safeguards against solely automated decisions with legal/significant effects (Art. 22), **Standard Contractual Clauses (SCCs) + Schrems II Transfer Impact Assessments (TIAs)** for non-adequate transfers, and tiered administrative fines up to **4% of global annual turnover or EUR 20 million** (whichever is higher). **Singapore PDPA** anchors the ASEAN regional hub with **3-calendar-day** PDPC breach notification for notifiable breaches (>= 500 affected individuals or significant harm), a **mandatory DPO** for every organization regardless of size, pragmatic **deemed consent** (by notification or contractual necessity), and financial penalties up to **10% of Singapore annual turnover or SGD 1 million** (whichever is higher).',
+            'In the United States, privacy is split between comprehensive consumer statutes and sectoral health law. **California CCPA/CPRA** operates primarily on a consumer opt-out and transparency model: honoring universal **Global Privacy Control (GPC)** browser signals automatically, enforcing **Do Not Sell or Share My Personal Information** flags, limiting use/disclosure of **Sensitive Personal Information (SPI)**, and executing verifiable **Right to Delete** requests across downstream service providers. **US HIPAA** strictly regulates **Protected Health Information (PHI)** across Covered Entities and subcontractors via mandatory **Business Associate Agreements (BAAs)**, a **60-calendar-day** breach notification ceiling to HHS/affected individuals, and a decisive **Encryption Safe Harbor** where properly NIST-encrypted PHI whose decryption keys were never compromised is excluded from breach notification duties.',
+            'Overlaying pure privacy statutes is the **EU AI Act**, which applies extraterritorially whenever an AI system output is used inside the EU. It stratifies engineering duties by risk tier: **Unacceptable Risk** practices are banned outright (social scoring, untargeted facial scraping, manipulative subliminal systems); **High-Risk AI Systems** (biometric identification, credit scoring, hiring, medical triage) require auditable **training data lineage**, bias/robustness evaluation, technical documentation, **human-in-the-loop oversight**, and post-market incident logging; **General-Purpose AI (GPAI) & chatbots** enforce transparency disclosures and copyright/training-data summaries. Non-compliance carries penalties up to **7% of global annual turnover (EUR 35M)** for prohibited AI practices.',
+          ],
+          bullets: [
+            'EU GDPR: 72h Art. 33 breach notice, Art. 17 erasure, Art. 22 automated decision review, SCCs + TIA, up to 4% global turnover / EUR 20M.',
+            'Singapore PDPA: 3-calendar-day PDPC breach notice, mandatory DPO for all orgs, deemed consent, fines up to 10% SG annual turnover / SGD 1M.',
+            'US CCPA/CPRA + HIPAA: honor GPC opt-out & SPI limits under CPRA; enforce BAAs, 60-day notice, and NIST Encryption Safe Harbor under HIPAA.',
+            'EU AI Act: bans unacceptable AI, mandates lineage/human-oversight/evals for high-risk AI, with fines up to 7% global turnover (EUR 35M).',
+          ],
+          takeaway:
+            'Architect to the strictest common denominator -- 72h breach automation, CMEK Safe Harbor, consent/opt-out ledgers, and AI data lineage -- so cross-border expansion needs config changes, not rewrites.',
+        },
+        {
+          heading:
+            '4. Translating Privacy Law into Production System Architecture',
+          paragraphs: [
+            'Compliance fails when legal policy lives in PDFs disconnected from production code paths. First, build an immutable **Consent Ledger & Purpose-Bound Query Gate**: every row ingested carries `(subject_id, jurisdiction, lawful_basis, granted_purposes, policy_version, expires_at)`, and analytics/ML jobs pass an explicit `requested_purpose` token that fails closed (`403 PurposeDenied`) unless active consent or valid legal basis matches. Pair this with **automated DPIA triggers and Records of Processing Activities (RoPA)** inside CI/CD: whenever a Terraform PR adds a new cross-region bucket, biometric column, or third-party AI egress endpoint, CI blocks merge until schema classification tags and a linked DPIA ticket pass validation.',
+            'Second, enforce **Multi-Country SEA Ingress PII Redaction** deterministically before logs, Kafka events, embeddings, or LLM prompts touch disk. Pattern ordering is critical: validate **Luhn-checked payment PANs** first (13-19 digits), followed by **16-digit Indonesian NIK**, **Indonesian NPWP** (`15-digit punctuated` and `16-digit`), **Malaysian MyKad** (both hyphenated `YYMMDD-PB-####` and hyphenless `12-digit` via `-?`), **SEA mobile numbers** (`+62` / `+60` / `+65`), and **emails** -- preventing shorter 12-digit MyKad rules from slicing the middle out of a 16-digit NIK or card PAN. Simultaneously wire **72-hour breach telemetry & Encryption Safe Harbor**: protect PII buckets and backups with **Customer-Managed Encryption Keys (CMEK)** stored in isolated Cloud KMS / HSM keyrings with strict IAM separation so that an accidental storage-bucket ACL leak without KMS decryption access materially reduces harm and activates Safe Harbor defenses.',
+            'Third, enforce deterministic **GenAI & LLM Privacy boundaries**. Never rely on experimental "model unlearning" or LoRA fine-tune patching to satisfy GDPR Art. 17 or UU PDP erasure requests -- weight updates cannot provide cryptographic proof that memorized strings cannot be extracted via prompting. Instead, keep raw PII completely out of base and LoRA training corpora via pre-training scrubbing, store subject-scoped knowledge strictly in external **RAG retrieval stores** guarded by mandatory `tenant_id` and `subject_id` ACL pre-filters, and execute verified erasure via **vector tombstones + per-subject DEK crypto-shredding** (destroying the subject encryption key in KMS so immutable parquet/backup snapshots become mathematically unrecoverable noise).',
+          ],
+          bullets: [
+            'Consent Ledger + Purpose Gate: reject ML/analytics queries lacking verified `(subject_id, lawful_basis, purpose)` scope at runtime.',
+            'CI/CD DPIA & RoPA gates: treat new PII columns, biometric tables, or cross-border egress rules as merge-blocking Terraform/schema checks.',
+            'Strict SEA redactor precedence: Luhn PAN -> 16-digit ID NIK -> ID NPWP -> MY MyKad (-?) -> +62/+60/+65 Phone -> Email.',
+            'GenAI Erasure Rule: zero raw PII in model weights; enforce RAG ACL filters + vector tombstones + per-subject KMS crypto-shredding.',
+          ],
+          takeaway:
+            'Encode privacy statutes directly in ingress scrubbers, purpose-bound query gates, CMEK key isolation, and RAG/crypto-shredding pipelines rather than manual post-incident spreadsheets.',
+        },
+      ],
+      visuals: [
+        {
+          kind: 'structural-diagram',
+          variant: 'matrix-grid',
+          id: 'vis-ch-7-7-jurisdiction-matrix',
+          title: 'Global & SEA Data Privacy Compliance Matrix (5 Major Regimes)',
+          subtitle:
+            'Inspect statutory obligations across Indonesia UU PDP + PP 33/2026 (Jan 2027), Malaysia PDPA 2024, EU GDPR, Singapore PDPA, and US CCPA/CPRA + HIPAA -- then switch presets to see what triggers on a SEA Biometric eKYC + GenAI RAG stack.',
+          presets: [
+            {
+              id: 'statutory-5-regimes',
+              label: 'Statutory Baseline (5 Jurisdictions)',
+              rowLabels: [
+                'ID UU PDP / PP 33',
+                'MY PDPA 2024',
+                'EU GDPR',
+                'SG PDPA',
+                'US CCPA + HIPAA',
+              ],
+              colLabels: [
+                'Breach SLA',
+                'DPO Mandate',
+                'Cross-Border',
+                'Biometric/AI',
+                'Max Penalty',
+              ],
+              status: 'watch',
+              statusLabel: 'Multi-Regime Convergence',
+              caption:
+                'Click any cell to inspect exact statutory mechanics. Notice how 72-hour breach reporting, mandatory DPOs, accountability-based cross-border transfer tests, and strict biometric/AI controls now converge across SEA and Europe.',
+              cells: [
+                {
+                  row: 0,
+                  col: 0,
+                  state: 'skew',
+                  accent: 'red',
+                  valueLabel: '3x24h Dual',
+                  detail:
+                    'Indonesia UU PDP + PP 33/2026 (eff. Jan 16, 2027): written notice within 3x24 hours (72h) to BOTH Badan PDP/Komdigi AND affected data subjects.',
+                },
+                {
+                  row: 0,
+                  col: 1,
+                  state: 'active',
+                  accent: 'orange',
+                  valueLabel: 'Pejabat PDP',
+                  detail:
+                    'Mandatory DPO (Pejabat PDP) when processing public-service data, large-scale systematic monitoring, or large-scale specific/criminal data.',
+                },
+                {
+                  row: 0,
+                  col: 2,
+                  state: 'active',
+                  accent: 'yellow',
+                  valueLabel: 'Adequacy/PSE',
+                  detail:
+                    'UU PDP transfer hierarchy (equal protection -> binding safeguards -> explicit consent) plus PP 71/2019 domestic storage mandate for Public PSE.',
+                },
+                {
+                  row: 0,
+                  col: 3,
+                  state: 'skew',
+                  accent: 'purple',
+                  valueLabel: 'Specific+DPIA',
+                  detail:
+                    'Biometrics and financial data are Specific Personal Data; AI scoring/profiling and large-scale specific data require a formal DPIA.',
+                },
+                {
+                  row: 0,
+                  col: 4,
+                  state: 'skew',
+                  accent: 'red',
+                  valueLabel: '2% Rev + Crim',
+                  detail:
+                    'Administrative fines up to 2% of annual revenue/income plus criminal fines and imprisonment for unlawful collection or disclosure.',
+                },
+                {
+                  row: 1,
+                  col: 0,
+                  state: 'skew',
+                  accent: 'red',
+                  valueLabel: '72h (Sig)',
+                  detail:
+                    'Malaysia PDPA Amendment 2024: mandatory 72-hour breach notice to JPDP Commissioner (and affected individuals when significant harm is likely).',
+                },
+                {
+                  row: 1,
+                  col: 1,
+                  state: 'active',
+                  accent: 'orange',
+                  valueLabel: 'Local JPDP',
+                  detail:
+                    'Mandatory locally resident DPO registered with JPDP when exceeding processing volume or sensitive-data thresholds; direct Processor liability applies.',
+                },
+                {
+                  row: 1,
+                  col: 2,
+                  state: 'active',
+                  accent: 'yellow',
+                  valueLabel: 'TIA / Equiv',
+                  detail:
+                    'Replaces the inactive Ministerial whitelist with Transfer Impact Assessments (TIAs) and substantially-similar-protection / contractual safeguards.',
+                },
+                {
+                  row: 1,
+                  col: 3,
+                  state: 'skew',
+                  accent: 'purple',
+                  valueLabel: 'Bio=Sensitive',
+                  detail:
+                    'Biometric data (eKYC face templates, voiceprints) explicitly upgraded to Sensitive Personal Data requiring explicit consent and hardened security.',
+                },
+                {
+                  row: 1,
+                  col: 4,
+                  state: 'skew',
+                  accent: 'red',
+                  valueLabel: 'RM 1M / 3yr',
+                  detail:
+                    'Up to RM 1,000,000 fine and/or 3 years imprisonment, with direct Data Processor and corporate officer liability.',
+                },
+                {
+                  row: 2,
+                  col: 0,
+                  state: 'skew',
+                  accent: 'red',
+                  valueLabel: '72h Art.33',
+                  detail:
+                    'EU GDPR Art. 33: notify supervisory authority within 72h of awareness unless unlikely to risk rights; Art. 34 notifies individuals on high risk.',
+                },
+                {
+                  row: 2,
+                  col: 1,
+                  state: 'active',
+                  accent: 'blue',
+                  valueLabel: 'Art.37 DPO',
+                  detail:
+                    'Mandatory DPO for public bodies, large-scale systematic monitoring, or large-scale Art. 9 special category data.',
+                },
+                {
+                  row: 2,
+                  col: 2,
+                  state: 'active',
+                  accent: 'yellow',
+                  valueLabel: 'SCCs + TIA',
+                  detail:
+                    'Requires EU adequacy decision or Standard Contractual Clauses (SCCs) backed by a Schrems II Transfer Impact Assessment and supplementary encryption.',
+                },
+                {
+                  row: 2,
+                  col: 3,
+                  state: 'skew',
+                  accent: 'purple',
+                  valueLabel: 'Art.22+AI Act',
+                  detail:
+                    'GDPR Art. 9 biometrics + Art. 22 automated decision safeguards, paired with EU AI Act high-risk lineage, human oversight, and bans (up to 7% fine).',
+                },
+                {
+                  row: 2,
+                  col: 4,
+                  state: 'skew',
+                  accent: 'red',
+                  valueLabel: '4% / EUR 20M',
+                  detail:
+                    'GDPR fines up to 4% global annual turnover or EUR 20M (whichever higher); EU AI Act banned practices reach 7% global turnover / EUR 35M.',
+                },
+                {
+                  row: 3,
+                  col: 0,
+                  state: 'active',
+                  accent: 'orange',
+                  valueLabel: '3 Cal Days',
+                  detail:
+                    'Singapore PDPA: notify PDPC within 3 calendar days after assessing a breach causes significant harm or affects >= 500 individuals.',
+                },
+                {
+                  row: 3,
+                  col: 1,
+                  state: 'active',
+                  accent: 'blue',
+                  valueLabel: 'All Orgs DPO',
+                  detail:
+                    'Every organization operating in Singapore must appoint at least one DPO and publish their business contact information.',
+                },
+                {
+                  row: 3,
+                  col: 2,
+                  state: 'active',
+                  accent: 'green',
+                  valueLabel: 'Comparable',
+                  detail:
+                    'Overseas transfers require legally enforceable comparable protection (binding contracts, BCRs, or APEC CBPR/PRP certification).',
+                },
+                {
+                  row: 3,
+                  col: 3,
+                  state: 'active',
+                  accent: 'blue',
+                  valueLabel: 'AI Verify',
+                  detail:
+                    'PDPC Model AI Governance Framework & AI Verify testing toolkit promote explainability, consent transparency, and deemed-consent guardrails.',
+                },
+                {
+                  row: 3,
+                  col: 4,
+                  state: 'active',
+                  accent: 'orange',
+                  valueLabel: '10% SG / 1M',
+                  detail:
+                    'PDPC financial penalties up to 10% of annual turnover in Singapore or SGD 1,000,000, whichever is higher.',
+                },
+                {
+                  row: 4,
+                  col: 0,
+                  state: 'active',
+                  accent: 'blue',
+                  valueLabel: '60d HIPAA',
+                  detail:
+                    'HIPAA sets a 60-calendar-day breach notice cap (with Encryption Safe Harbor); California civil code requires expedient breach notice without unreasonable delay.',
+                },
+                {
+                  row: 4,
+                  col: 1,
+                  state: 'active',
+                  accent: 'green',
+                  valueLabel: 'Privacy Off.',
+                  detail:
+                    'HIPAA mandates a designated Privacy & Security Officer plus signed BAAs; CCPA/CPRA requires verifiable consumer request & GPC intake channels.',
+                },
+                {
+                  row: 4,
+                  col: 2,
+                  state: 'active',
+                  accent: 'green',
+                  valueLabel: 'BAA / DPA',
+                  detail:
+                    'No blanket US residency ban under CCPA/HIPAA, but strict Service Provider DPAs (CPRA) and Business Associate Agreements (HIPAA) govern all vendors.',
+                },
+                {
+                  row: 4,
+                  col: 3,
+                  state: 'active',
+                  accent: 'yellow',
+                  valueLabel: 'GPC + SPI',
+                  detail:
+                    'CPRA enforces browser Global Privacy Control (GPC) opt-out of sale/sharing, Sensitive Personal Info limits, and automated decision-making rules.',
+                },
+                {
+                  row: 4,
+                  col: 4,
+                  state: 'active',
+                  accent: 'orange',
+                  valueLabel: 'Per-Violation',
+                  detail:
+                    'CPRA statutory penalties per intentional violation plus private right of action on unencrypted breaches; HIPAA tiered fines + criminal penalties.',
+                },
+              ],
+            },
+            {
+              id: 'sea-ekyc-genai-hardened',
+              label: 'Hardened SEA eKYC + GenAI Architecture Impact',
+              rowLabels: [
+                'ID UU PDP / PP 33',
+                'MY PDPA 2024',
+                'EU GDPR',
+                'SG PDPA',
+                'US CCPA + HIPAA',
+              ],
+              colLabels: [
+                'Breach SLA',
+                'DPO Mandate',
+                'Cross-Border',
+                'Biometric/AI',
+                'Max Penalty',
+              ],
+              status: 'nominal',
+              statusLabel: 'Controls Mapped & Mitigated',
+              caption:
+                'When you add regional `asia-southeast2`/`asia-southeast1` residency, CMEK encryption with isolated KMS keys, ingress NIK/MyKad scrubbing, and RAG ACL tombstones, high-risk transfer and weight-erasure liabilities are pruned before launch.',
+              cells: [
+                {
+                  row: 0,
+                  col: 0,
+                  state: 'active',
+                  accent: 'green',
+                  valueLabel: 'Auto 72h Bus',
+                  detail:
+                    'Automated breach clock tracks T_discovery and pre-fills Badan PDP + subject notices well inside 3x24h.',
+                },
+                {
+                  row: 0,
+                  col: 1,
+                  state: 'active',
+                  accent: 'green',
+                  valueLabel: 'DPO + RoPA',
+                  detail:
+                    'Pejabat PDP named in org metadata; CI/CD generates live RoPA manifest per release.',
+                },
+                {
+                  row: 0,
+                  col: 2,
+                  state: 'pruned',
+                  accent: 'blue',
+                  valueLabel: 'Jakarta Pin',
+                  detail:
+                    'Org Policy pins Indonesian PII & eKYC buckets to `asia-southeast2` (Jakarta), eliminating unnecessary cross-border transfer risk.',
+                },
+                {
+                  row: 0,
+                  col: 3,
+                  state: 'active',
+                  accent: 'green',
+                  valueLabel: 'DPIA + Scrub',
+                  detail:
+                    'Automated DPIA gate on biometric/AI PRs plus ingress NIK/NPWP redaction before embeddings or LLM calls.',
+                },
+                {
+                  row: 0,
+                  col: 4,
+                  state: 'pruned',
+                  accent: 'green',
+                  valueLabel: 'CMEK Guard',
+                  detail:
+                    'CMEK key isolation and zero-PII model weights minimize breach harm and statutory fine exposure.',
+                },
+                {
+                  row: 1,
+                  col: 0,
+                  state: 'active',
+                  accent: 'green',
+                  valueLabel: '72h Alert',
+                  detail:
+                    'SOC telemetry auto-escalates significant-harm incidents to JPDP reporting queue within 4 hours of detection.',
+                },
+                {
+                  row: 1,
+                  col: 1,
+                  state: 'active',
+                  accent: 'green',
+                  valueLabel: 'MY DPO Reg',
+                  detail:
+                    'Locally resident Malaysian DPO registered with JPDP; processor security SLAs enforced via WIF + IAM least privilege.',
+                },
+                {
+                  row: 1,
+                  col: 2,
+                  state: 'pruned',
+                  accent: 'blue',
+                  valueLabel: 'TIA Signed',
+                  detail:
+                    'Regional `asia-southeast1` / `asia-southeast2` storage backed by signed TIA and KMS encryption.',
+                },
+                {
+                  row: 1,
+                  col: 3,
+                  state: 'active',
+                  accent: 'green',
+                  valueLabel: 'Bio Vaulted',
+                  detail:
+                    'eKYC face templates isolated in CMEK-encrypted vault with explicit consent ledger; never sent to LLM prompts.',
+                },
+                {
+                  row: 1,
+                  col: 4,
+                  state: 'pruned',
+                  accent: 'green',
+                  valueLabel: 'Audit Ready',
+                  detail:
+                    'Processor security controls, portability JSON export, and immutable audit logs satisfy JPDP inspection.',
+                },
+                {
+                  row: 2,
+                  col: 0,
+                  state: 'pruned',
+                  accent: 'green',
+                  valueLabel: 'Safe Harbor',
+                  detail:
+                    'Uncompromised CMEK keys reduce individual risk under GDPR Art. 34 while Art. 33 telemetry stays automated inside 72h.',
+                },
+                {
+                  row: 2,
+                  col: 1,
+                  state: 'active',
+                  accent: 'blue',
+                  valueLabel: 'EU Rep/DPO',
+                  detail:
+                    'Shared DPO governance + DSAR API fulfills Art. 17 erasure deterministically via RAG tombstones + crypto-shredding.',
+                },
+                {
+                  row: 2,
+                  col: 2,
+                  state: 'pruned',
+                  accent: 'blue',
+                  valueLabel: 'EU West Pin',
+                  detail:
+                    'EU tenant shard pinned to `europe-west1` with SCCs + TIA documented for any support telemetry.',
+                },
+                {
+                  row: 2,
+                  col: 3,
+                  state: 'active',
+                  accent: 'green',
+                  valueLabel: 'Lineage Log',
+                  detail:
+                    'SHA256 dataset/model provenance and human escalation satisfy GDPR Art. 22 and EU AI Act high-risk transparency.',
+                },
+                {
+                  row: 2,
+                  col: 4,
+                  state: 'pruned',
+                  accent: 'green',
+                  valueLabel: 'Risk Capped',
+                  detail:
+                    'Zero raw PII in fine-tune weights prevents catastrophic retraining orders or 4%-7% turnover penalties.',
+                },
+                {
+                  row: 3,
+                  col: 0,
+                  state: 'active',
+                  accent: 'green',
+                  valueLabel: '<72h Sync',
+                  detail:
+                    '72h global breach SLA automatically beats Singapore 3-calendar-day PDPC notification window.',
+                },
+                {
+                  row: 3,
+                  col: 1,
+                  state: 'active',
+                  accent: 'green',
+                  valueLabel: 'SG DPO Live',
+                  detail:
+                    'Published DPO contact and automated consent-withdrawal webhook synced to SG tenant records.',
+                },
+                {
+                  row: 3,
+                  col: 2,
+                  state: 'pruned',
+                  accent: 'blue',
+                  valueLabel: 'SG Local',
+                  detail:
+                    '`asia-southeast1` (Singapore) natively hosts regional workloads with comparable-protection DPAs.',
+                },
+                {
+                  row: 3,
+                  col: 3,
+                  state: 'active',
+                  accent: 'green',
+                  valueLabel: 'Eval Guard',
+                  detail:
+                    'Debiased RAG/LLM eval reports align cleanly with PDPC Model AI Governance & AI Verify criteria.',
+                },
+                {
+                  row: 3,
+                  col: 4,
+                  state: 'pruned',
+                  accent: 'green',
+                  valueLabel: 'Compliant',
+                  detail:
+                    'Zero-PII logs and rapid containment mitigate PDPC financial penalty exposure.',
+                },
+                {
+                  row: 4,
+                  col: 0,
+                  state: 'pruned',
+                  accent: 'green',
+                  valueLabel: 'NIST Safe',
+                  detail:
+                    'AES-256-GCM CMEK with uncompromised KMS keys satisfies HIPAA Encryption Safe Harbor.',
+                },
+                {
+                  row: 4,
+                  col: 1,
+                  state: 'active',
+                  accent: 'green',
+                  valueLabel: 'GPC Auto',
+                  detail:
+                    'API gateway parses `Sec-GPC: 1` header automatically and enforces CPRA opt-out flags in Consent Ledger.',
+                },
+                {
+                  row: 4,
+                  col: 2,
+                  state: 'pruned',
+                  accent: 'blue',
+                  valueLabel: 'BAA Scoped',
+                  detail:
+                    'PHI workloads isolated behind signed cloud BAA projects; non-BAA LLM endpoints blocked by policy.',
+                },
+                {
+                  row: 4,
+                  col: 3,
+                  state: 'active',
+                  accent: 'green',
+                  valueLabel: 'SPI Gate',
+                  detail:
+                    'Purpose-bound query gate enforces CPRA Sensitive Personal Info restriction tags on every SQL/RAG read.',
+                },
+                {
+                  row: 4,
+                  col: 4,
+                  state: 'pruned',
+                  accent: 'green',
+                  valueLabel: 'Protected',
+                  detail:
+                    'Deterministic encryption + automated delete cascade neutralizes per-violation statutory exposure.',
+                },
+              ],
+            },
+          ],
+        },
+        {
+          kind: 'structural-diagram',
+          variant: 'timeline-lanes',
+          id: 'vis-ch-7-7-breach-72h-timeline',
+          title: '72-Hour Multi-Jurisdiction Breach Engineering Timeline',
+          subtitle:
+            'Compare an unencrypted PII bucket leak (all statutory clocks firing concurrently) against a CMEK-encrypted payload where Cloud KMS keys remain uncompromised (Safe Harbor mitigation).',
+          presets: [
+            {
+              id: 'unencrypted-all-clocks-active',
+              label: 'Unencrypted PII Leak (All Clocks Active)',
+              xAxisLabel: 'Hours Elapsed Since Breach Discovery (T+0h -> T+72h Statutory Deadline) ->',
+              status: 'critical',
+              statusLabel: 'All 72h Clocks Firing',
+              caption:
+                'When plaintext NIK, MyKad, biometric, and EU records leak, T_discovery starts simultaneous 72-hour clocks across Indonesia PP 33/2026 (authority + subjects), Malaysia PDPA 2024 (JPDP + significant-harm subjects), and EU GDPR Art. 33. Waiting 11 days guarantees statutory violation.',
+              lanes: [
+                { id: 'lane-soc', label: 'SOC Detection' },
+                { id: 'lane-kms', label: 'KMS & Forensics' },
+                { id: 'lane-id', label: 'ID PP 33/2026 (3x24h)' },
+                { id: 'lane-my', label: 'MY PDPA 2024 (72h)' },
+                { id: 'lane-eu', label: 'EU GDPR (72h)' },
+              ],
+              events: [
+                {
+                  id: 'ev-soc-detect',
+                  laneIndex: 0,
+                  label: 'T+0h Leak Alert',
+                  startPct: 2,
+                  endPct: 22,
+                  accent: 'red',
+                  detail:
+                    'Cloud Audit Logs detect unauthorized public bucket GET bursts; SOC opens P1 incident and stamps immutable T_discovery.',
+                },
+                {
+                  id: 'ev-soc-contain',
+                  laneIndex: 0,
+                  label: 'Revoke ACL + Lock',
+                  startPct: 22,
+                  endPct: 44,
+                  accent: 'orange',
+                  detail:
+                    'Public ACL revoked, offending SA tokens killed, and forensic snapshot captured within T+16h.',
+                },
+                {
+                  id: 'ev-kms-plain',
+                  laneIndex: 1,
+                  label: 'Plaintext Confirmed',
+                  startPct: 12,
+                  endPct: 50,
+                  accent: 'red',
+                  detail:
+                    'Forensics confirms objects lacked CMEK isolation (plaintext NIK, MyKad, face templates) -- Encryption Safe Harbor does NOT apply.',
+                },
+                {
+                  id: 'ev-id-draft',
+                  laneIndex: 2,
+                  label: 'Scope NIK/NPWP',
+                  startPct: 30,
+                  endPct: 68,
+                  accent: 'orange',
+                  detail:
+                    'Pejabat PDP enumerates affected Indonesian residents, leaked fields, and containment steps per PP 33/2026.',
+                },
+                {
+                  id: 'ev-id-notify',
+                  laneIndex: 2,
+                  label: 'Dual Notice <=72h',
+                  startPct: 68,
+                  endPct: 96,
+                  accent: 'red',
+                  detail:
+                    'Written notice dispatched inside 3x24h (72h) to BOTH Badan PDP/Komdigi AND every affected Indonesian data subject.',
+                },
+                {
+                  id: 'ev-my-notify',
+                  laneIndex: 3,
+                  label: 'JPDP + Bio Alert <=72h',
+                  startPct: 44,
+                  endPct: 94,
+                  accent: 'red',
+                  detail:
+                    'Locally resident MY DPO files 72h breach notice with JPDP Commissioner and notifies biometric/MyKad subjects due to significant harm.',
+                },
+                {
+                  id: 'ev-eu-notify',
+                  laneIndex: 4,
+                  label: 'Art.33/34 Notice <=72h',
+                  startPct: 48,
+                  endPct: 96,
+                  accent: 'purple',
+                  detail:
+                    'Supervisory authority notified under GDPR Art. 33 within 72h; high-risk EU individuals notified under Art. 34 without undue delay.',
+                },
+              ],
+              markers: [
+                { id: 'm-t24', label: 'T+24h Triage Lock', atPct: 33, accent: 'yellow' },
+                { id: 'm-t72', label: 'T+72h Hard Statutory Cliff', atPct: 96, accent: 'red' },
+              ],
+            },
+            {
+              id: 'cmek-safe-keys',
+              label: 'CMEK-Encrypted Payload With Safe Keys',
+              xAxisLabel: 'Hours Elapsed Since Bucket Event (Ciphertext Only -- KMS Keys Intact) ->',
+              status: 'nominal',
+              statusLabel: 'Safe Harbor Active',
+              caption:
+                'Because PII objects were encrypted with AES-256-GCM under isolated Cloud KMS CMEK keys whose audit logs prove zero unauthorized decrypt calls, exfiltrated bytes are unintelligible ciphertext -- activating encryption Safe Harbor defenses and shrinking user-harm exposure.',
+              lanes: [
+                { id: 'lane-soc-safe', label: 'SOC Detection' },
+                { id: 'lane-kms-safe', label: 'KMS & Forensics' },
+                { id: 'lane-id-safe', label: 'ID PP 33/2026 (3x24h)' },
+                { id: 'lane-my-safe', label: 'MY PDPA 2024 (72h)' },
+                { id: 'lane-eu-safe', label: 'EU GDPR (72h)' },
+              ],
+              events: [
+                {
+                  id: 'ev-soc-safe-1',
+                  laneIndex: 0,
+                  label: 'T+0h ACL Alert',
+                  startPct: 2,
+                  endPct: 20,
+                  accent: 'yellow',
+                  detail:
+                    'SOC flags unauthorized storage object read and immediately blocks bucket public access within 15 minutes.',
+                },
+                {
+                  id: 'ev-kms-verify',
+                  laneIndex: 1,
+                  label: 'KMS Audit: 0 Decrypts',
+                  startPct: 16,
+                  endPct: 54,
+                  accent: 'green',
+                  detail:
+                    'Cloud KMS audit logs prove zero `cloudkms.cryptoKeyVersions.useToDecrypt` calls by the attacker; keys rotated proactively.',
+                },
+                {
+                  id: 'ev-id-log',
+                  laneIndex: 2,
+                  label: 'Log + Risk Assessment',
+                  startPct: 42,
+                  endPct: 76,
+                  accent: 'blue',
+                  detail:
+                    'Pejabat PDP documents cryptographic unintelligibility evidence in internal breach register and prepares precautionary Badan PDP brief.',
+                },
+                {
+                  id: 'ev-my-assess',
+                  laneIndex: 3,
+                  label: 'No Sig. Harm Log',
+                  startPct: 44,
+                  endPct: 78,
+                  accent: 'green',
+                  detail:
+                    'MY DPO records KMS proof that encrypted ciphertext poses no significant harm under JPDP breach thresholds.',
+                },
+                {
+                  id: 'ev-eu-safe',
+                  laneIndex: 4,
+                  label: 'Art.34 Safe Harbor',
+                  startPct: 46,
+                  endPct: 80,
+                  accent: 'green',
+                  detail:
+                    'Strong encryption with intact keys exempts mass individual Art. 34 alerts and documents low risk in Art. 33(5) internal breach register.',
+                },
+              ],
+              markers: [
+                { id: 'm-kms-proof', label: 'KMS 0-Decrypt Proof', atPct: 54, accent: 'green' },
+                { id: 'm-72h-clear', label: 'T+72h Audit Closed', atPct: 94, accent: 'blue' },
+              ],
+            },
+          ],
+        },
+        {
+          kind: 'animated-flow',
+          id: 'vis-ch-7-7-privacy-by-design-flow',
+          title: 'SEA & Global Privacy-by-Design Reference Architecture',
+          subtitle:
+            'Trace how ingress PII redaction, consent-ledger purpose gates, regional storage + RAG ACL isolation, KMS crypto-shredding, and automated 72h breach telemetry enforce privacy statutes deterministically.',
+          nodes: [
+            {
+              id: 'sea-gateway',
+              label: 'SEA Multi-Country Gateway',
+              sublabel: 'PAN->NIK->NPWP->MyKad->Tel',
+              lane: 0,
+              badge: 'INGRESS SCRUB',
+              accent: 'red',
+              detail:
+                'Deterministically scrubs Luhn PANs, 16-digit ID NIK, ID NPWP, hyphenated/hyphenless MY MyKad, phones, and emails BEFORE logs, embeddings, or LLM prompts; honors `Sec-GPC: 1` opt-out headers.',
+            },
+            {
+              id: 'consent-ledger',
+              label: 'Consent & Purpose Ledger',
+              sublabel: '6 Bases + GPC + SPI Gate',
+              lane: 0,
+              badge: 'PURPOSE GATE',
+              accent: 'blue',
+              detail:
+                'Immutable ledger recording `(subject_id, jurisdiction, lawful_basis, purposes, policy_ver)`. Fails closed on any SQL analytics, eKYC biometric, or ML feature read lacking matching purpose scope.',
+            },
+            {
+              id: 'regional-storage',
+              label: 'Regional Data & RAG ACL',
+              sublabel: 'asia-se2 / asia-se1 / eu-w1',
+              lane: 1,
+              badge: 'RESIDENCY',
+              gcpService: 'Org Policy + GCS',
+              accent: 'green',
+              detail:
+                'Organization Policy `resourceLocations` pins Indonesian data to `asia-southeast2`, MY/SG to `asia-southeast1`, and EU to `europe-west1`; vector RAG queries enforce mandatory `tenant_id` + `subject_id` ACL pre-filters.',
+            },
+            {
+              id: 'cmek-vault',
+              label: 'Cloud KMS CMEK & Shred',
+              sublabel: 'Per-Subject DEK + Tombstone',
+              lane: 1,
+              badge: 'SAFE HARBOR',
+              gcpService: 'Cloud KMS',
+              accent: 'purple',
+              detail:
+                'Isolates encryption keys from storage IAM for breach Safe Harbor and satisfies GDPR Art. 17 / UU PDP erasure deterministically by crypto-shredding subject DEKs + tombstoning RAG vectors.',
+            },
+            {
+              id: 'llm-clean-tier',
+              label: 'Zero-PII LLM & Eval Tier',
+              sublabel: 'No PII in Weights / LoRA',
+              lane: 2,
+              badge: 'AI GOVERNANCE',
+              gcpService: 'Vertex AI',
+              accent: 'yellow',
+              detail:
+                'Trains and fine-tunes strictly on PII-scrubbed corpora with SHA256 dataset lineage and human-oversight logs for EU AI Act and GDPR Art. 22 compliance.',
+            },
+            {
+              id: 'dpia-breach-bus',
+              label: 'DPIA & 72h Breach Bus',
+              sublabel: 'CI RoPA + Badan PDP / JPDP',
+              lane: 2,
+              badge: '72H AUDIT',
+              gcpService: 'Cloud Audit',
+              accent: 'orange',
+              detail:
+                'CI/CD blocks unreviewed biometric/cross-border PRs without DPIA approval; runtime SOC telemetry computes `min(SLA)` countdowns across ID 3x24h, MY 72h, SG 3d, and EU 72h.',
+            },
+          ],
+          edges: [
+            { from: 'sea-gateway', to: 'consent-ledger', label: 'check basis + GPC', animated: true },
+            { from: 'consent-ledger', to: 'regional-storage', label: 'purpose-scoped write', animated: true },
+            { from: 'regional-storage', to: 'cmek-vault', label: 'CMEK wrap / shred', animated: true },
+            { from: 'regional-storage', to: 'llm-clean-tier', label: 'ACL-filtered scrubbed chunks', animated: true },
+            { from: 'cmek-vault', to: 'dpia-breach-bus', label: 'KMS decrypt telemetry', animated: true },
+            { from: 'llm-clean-tier', to: 'dpia-breach-bus', label: 'lineage + DPIA proof', animated: true },
+          ],
+          steps: [
+            {
+              title: 'Step 1: Scrub Multi-Country PII & Verify Consent Purpose at Ingress',
+              activeNodeIds: ['sea-gateway', 'consent-ledger'],
+              activeEdgeIndices: [0],
+              caption:
+                'Ingress redacts Luhn PANs, 16-digit ID NIK, ID NPWP, and MY MyKad in strict precedence order and checks the immutable Consent Ledger (including GPC opt-out) before data enters storage.',
+            },
+            {
+              title: 'Step 2: Pin Regional Residency & Isolate Per-Subject CMEK Keys',
+              activeNodeIds: ['consent-ledger', 'regional-storage', 'cmek-vault'],
+              activeEdgeIndices: [1, 2],
+              caption:
+                'Org Policy location rules pin shards to `asia-southeast2`, `asia-southeast1`, or `europe-west1`, while isolated Cloud KMS CMEK keys provide both Safe Harbor and instant DSAR crypto-shredding.',
+            },
+            {
+              title: 'Step 3: Keep Raw PII Out of Model Weights & Enforce RAG ACL Pre-Filters',
+              activeNodeIds: ['regional-storage', 'llm-clean-tier'],
+              activeEdgeIndices: [3],
+              caption:
+                'LLM fine-tunes stay 100% PII-free; user-scoped context lives only in ACL-filtered RAG indices where erasure tombstones take effect immediately without model retraining.',
+            },
+            {
+              title: 'Step 4: Feed KMS & Lineage Telemetry Into Automated DPIA & 72h Breach Bus',
+              activeNodeIds: ['cmek-vault', 'llm-clean-tier', 'dpia-breach-bus'],
+              activeEdgeIndices: [4, 5],
+              caption:
+                'KMS decrypt audit logs, CI RoPA/DPIA gates, and automated 72h multi-jurisdiction breach clocks keep Badan PDP, JPDP, PDPC, and EU regulators auditable in real time.',
+            },
+          ],
+        },
+      ],
+      codeComparisons: [
+        {
+          title: 'Multi-Country SEA Ingress PII Redactor (Precedence Matters!)',
+          language: 'python',
+          badLabel: 'Naive MyKad-only regex slices 16-digit ID NIKs & leaks NPWP/PANs',
+          badCode: `import re
+
+# BUG 1: Matches only hyphenated MyKad; misses hyphenless 940102145521
+# BUG 2: Completely misses 16-digit Indonesian NIK, NPWP, Luhn PANs, and +62/+60 phones
+# BUG 3: Running 12-digit patterns before 16-digit NIK/PAN mangles longer IDs!
+MYKAD_RE = re.compile(r"\\b\\d{6}-\\d{2}-\\d{4}\\b")
+
+def scrub_sea_pii_unsafe(text: str) -> str:
+    return MYKAD_RE.sub("[REDACTED_MYKAD]", text)`,
+          goodLabel: 'Precedence-Safe SEA Redactor (Luhn PAN -> ID NIK -> ID NPWP -> MY MyKad -> Phone -> Email)',
+          goodCode: `import re
+
+PAN_RE = re.compile(r"\\b(?:\\d[ -]*?){13,19}\\b")
+ID_NIK_RE = re.compile(r"\\b(?:1[1-9]|21|[37][1-6]|5[1-3]|6[1-5]|[89][12])\\d{14}\\b")
+ID_NPWP_RE = re.compile(r"\\b\\d{2}\\.\\d{3}\\.\\d{3}\\.\\d-\\d{3}\\.\\d{3}\\b")
+MY_MYKAD_RE = re.compile(r"\\b\\d{6}-?\\d{2}-?\\d{4}\\b")
+SEA_PHONE_RE = re.compile(r"(?:\\+?62|0)8\\d{8,11}\\b|(?:\\+?60|0)1\\d-?\\d{3,4}-?\\d{4}\\b")
+EMAIL_RE = re.compile(r"\\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}\\b")
+
+def is_valid_luhn(digits: str) -> bool:
+    nums = [int(ch) for ch in digits]
+    total = sum(nums[-1::-2]) + sum(sum(divmod(d * 2, 10)) for d in nums[-2::-2])
+    return 13 <= len(nums) <= 19 and total % 10 == 0
+
+def _mask_pan(match: re.Match[str]) -> str:
+    digits = re.sub(r"\\D", "", match.group(0))
+    return "[REDACTED_PAN]" if is_valid_luhn(digits) else match.group(0)
+
+def scrub_sea_pii(text: str) -> str:
+    text = PAN_RE.sub(_mask_pan, text)                # 1. Luhn-verified 13-19 digit PANs first
+    text = ID_NIK_RE.sub("[REDACTED_ID_NIK]", text)   # 2. 16-digit Indonesian NIK (province prefix)
+    text = ID_NPWP_RE.sub("[REDACTED_ID_NPWP]", text) # 3. Punctuated 15-digit Indonesian NPWP
+    text = MY_MYKAD_RE.sub("[REDACTED_MYKAD]", text)  # 4. Malaysian MyKad (hyphenated & hyphenless)
+    text = SEA_PHONE_RE.sub("[REDACTED_PHONE]", text) # 5. Indonesian (+62/08) & Malaysian (+60/01) phones
+    return EMAIL_RE.sub("[REDACTED_EMAIL]", text)     # 6. Email addresses last`,
+          explanation:
+            'Strict precedence runs Luhn-validated payment PANs and 16-digit Indonesian NIK/NPWP patterns BEFORE 12-digit Malaysian MyKad (`-?`) and mobile phones, ensuring zero partial-slice leaks across multi-country SEA logs, RAG chunks, and LLM prompts.',
+        },
+        {
+          title: 'Automated 72h Multi-Jurisdiction Breach Deadline & Purpose-Bound Consent Gate',
+          language: 'python',
+          badLabel: 'Manual spreadsheet breach tracking & unverified purpose query',
+          badCode: `# Anti-pattern: ad-hoc Slack/spreadsheet breach triage & unrestricted SELECT
+def export_for_llm_finetune_unsafe(db, tenant_id: str):
+    # No lawful basis check, no GPC opt-out check, no purpose boundary!
+    return db.query("SELECT subject_id, nik, mykad, chat_text FROM support_chats WHERE tenant_id = %s", tenant_id)
+
+def report_breach_manual():
+    # "Wait until next Monday's legal sync" -> 11 days elapsed -> violates ID 3x24h, MY 72h, EU 72h!
+    return "todo_email_legal_next_week"`,
+          goodLabel: 'Deterministic 72h Breach Clock Calculator + Fail-Closed Purpose Gate',
+          goodCode: `from datetime import datetime, timedelta, timezone
+
+JURISDICTION_SLA_HOURS: dict[str, int] = {
+    "ID_PP33_2026": 72,   # 3x24h to BOTH Badan PDP/Komdigi AND affected subjects
+    "MY_PDPA_2024": 72,   # 72h to JPDP Commissioner (+ subjects on significant harm)
+    "EU_GDPR": 72,        # 72h Art. 33 supervisory authority
+    "SG_PDPA": 72,        # 3 calendar days to PDPC
+    "US_HIPAA": 1440,     # 60 calendar days (unless NIST encryption Safe Harbor applies)
+}
+
+def compute_breach_deadline(
+    discovered_at: datetime,
+    jurisdictions: list[str],
+    cmek_keys_compromised: bool,
+) -> dict:
+    if not cmek_keys_compromised:
+        return {"safe_harbor_eligible": True, "action": "verify_kms_zero_decrypt_and_log_register"}
+    tightest_sla = min(JURISDICTION_SLA_HOURS[j] for j in jurisdictions)
+    deadline_utc = discovered_at.astimezone(timezone.utc) + timedelta(hours=tightest_sla)
+    return {
+        "safe_harbor_eligible": False,
+        "tightest_sla_hours": tightest_sla,
+        "hard_deadline_utc": deadline_utc.isoformat(),
+        "notify_subjects_mandatory": "ID_PP33_2026" in jurisdictions,
+    }
+
+def enforce_purpose_gate(consent_record: dict, requested_purpose: str) -> None:
+    if consent_record.get("gpc_opt_out") and requested_purpose in {"ad_sharing", "third_party_sale"}:
+        raise PermissionError("Blocked by Global Privacy Control (GPC) opt-out")
+    if requested_purpose not in consent_record.get("granted_purposes", set()):
+        raise PermissionError(f"Purpose '{requested_purpose}' denied: no active lawful basis")`,
+          explanation:
+            'Encoding statutory SLAs (`min(JURISDICTION_SLA_HOURS)`) and fail-closed `enforce_purpose_gate()` directly in application code guarantees every incident immediately surfaces its tightest 72-hour cliff (and mandatory Indonesian dual subject notice) while blocking unauthorized ML/analytics reads before data moves.',
+        },
+      ],
+      internalsCallouts: [
+        {
+          title: 'Statutory Exposure & Multi-Jurisdiction Breach SLA Clock Math',
+          summary:
+            'When one breach spans multiple countries, engineering executes against the tightest statutory clock while financial exposure stacks per regime.',
+          formula:
+            'T_remaining = min(SLA_jurisdictions) - (T_now - T_discovery) | Fine_Cap = max(Fixed_Cap, pct * Annual_Turnover)',
+          deepDive: [
+            'Suppose a bucket leak discovered at `T_discovery` exposes Indonesian NIKs (ID PP 33/2026: `72h` dual notice), Malaysian MyKads (MY PDPA 2024: `72h`), and US health notes (HIPAA: `60d = 1440h`). Your active engineering ceiling is `min(72, 72, 1440) = 72 hours`, NOT 60 days.',
+            'Percentage-of-turnover caps scale directly with revenue: `2%` annual revenue (Indonesia UU PDP), `10%` Singapore annual turnover or `SGD 1M` (Singapore PDPA), `4%` global turnover or `EUR 20M` (EU GDPR), and up to `7%` global turnover or `EUR 35M` (EU AI Act banned practices), while Malaysia PDPA 2024 adds direct processor liability plus up to `RM 1,000,000` fine and/or `3 years` imprisonment.',
+            'Target an internal engineering containment + scoping SLO of `<= 24 hours` so legal/DPO review and dual authority/subject notifications finish comfortably before `T_remaining` hits zero.',
+          ],
+        },
+        {
+          title: 'Why LLM Weight "Unlearning" Cannot Satisfy Art. 17 / UU PDP Erasure',
+          summary:
+            'Once raw PII enters base or LoRA training weights, approximate gradient-ascent unlearning cannot cryptographically guarantee non-extractability.',
+          formula:
+            'P_extract(weights) > 0 vs P_recover(CMEK_shred + RAG_tombstone) = 0',
+          deepDive: [
+            'Published extraction attacks demonstrate that fine-tuned or pre-trained language models memorize rare high-entropy identifiers (16-digit NIKs, MyKad strings, emails) and can regurgitate them under adversarial or prefix prompts even after approximate unlearning passes.',
+            'Under GDPR Art. 17 and Indonesia UU PDP deletion rights, "we lowered the token probability slightly" is not verifiable erasure; regulators can compel full model weight deletion and retraining from scrubbed datasets.',
+            'The only deterministic engineering boundary is strict separation: (1) scrub 100% of raw PII BEFORE training/LoRA datasets are created, (2) keep subject-specific context exclusively in external ACL-filtered RAG stores, and (3) execute verifiable erasure by tombstoning vector IDs plus crypto-shredding per-subject KMS Data Encryption Keys (DEKs).',
+          ],
+        },
+      ],
+      gcpNotes: {
+        services: [
+          'Organization Policy (resourceLocations)',
+          'Sensitive Data Protection (Cloud DLP)',
+          'Cloud KMS (CMEK)',
+          'Cloud Audit Logs',
+          'Access Transparency',
+        ],
+        pattern:
+          'Enforce `constraints/gcp.resourceLocations` per tenant project (`asia-southeast2` Jakarta for Indonesian workloads, `asia-southeast1` Singapore for MY/SG hubs, `europe-west1` Belgium for EU), wrap storage/BigQuery/Cloud SQL with isolated Cloud KMS CMEK keys, run free deterministic ingress redaction + periodic Cloud DLP compliance scans, and stream Cloud Audit Logs + Access Transparency into an immutable breach telemetry sink.',
+        creditGuardrail:
+          'Stay inside `$10/mo GDP` recurring credits and `$300 Trial` budgets by keeping personal learning labs 100% synthetic zero-PII inside `us-central1` Always Free tiers and running all multi-country redaction, breach-clock, and consent-gate katas completely offline inside `exercises/privacy` at `$0` cloud spend (avoiding per-GB Cloud DLP scanning or multi-region HSM fees on toy data).',
+        cloudCrosswalk: {
+          aws: 'AWS Organizations SCP Region Deny + Amazon Macie + AWS KMS (CMEK) + CloudTrail',
+          azure: 'Azure Policy Allowed Locations + Microsoft Purview + Azure Key Vault Managed HSM + Activity Logs',
+          altDataStack:
+            'Open Policy Agent (OPA) residency/purpose gates + Microsoft Presidio + HashiCorp Vault Transit (CMEK crypto-shred) + OpenTelemetry immutable audit log',
+        },
+      },
+      quiz: [
+        {
+          id: 'q-7-7-1',
+          question:
+            'Inspect the SEA ingress PII scrubber below. What critical defect occurs when processing `"NIK 3171051408950002 MyKad 940102145521"`?',
+          codeSnippet: `MYKAD_RE = re.compile(r"\\b\\d{6}-?\\d{2}-?\\d{4}\\b")
+ID_NIK_RE = re.compile(r"\\b(?:1[1-9]|21|[37][1-6]|5[1-3]|6[1-5]|[89][12])\\d{14}\\b")
+
+def scrub_buggy(text: str) -> str:
+    text = MYKAD_RE.sub("[REDACTED_MYKAD]", text)
+    text = ID_NIK_RE.sub("[REDACTED_ID_NIK]", text)
+    return text  # Note: also omits Luhn PAN & NPWP rules`,
+          options: [
+            {
+              id: 'a',
+              label: 'Python `re.compile` raises a fatal regex syntax error whenever `-?` precedes a 16-digit Indonesian NIK pattern in the same module.',
+              explanation:
+                'Incorrect: `-?` is valid regex syntax and compiles cleanly; the bug is pattern ordering plus missing PAN/NPWP coverage.',
+            },
+            {
+              id: 'b',
+              label: '`ID_NIK_RE` deletes the `MYKAD_RE` placeholder tag because bracketed ASCII strings automatically match the `\\d{14}` suffix.',
+              explanation:
+                'Incorrect: `[REDACTED_MYKAD]` contains no digits and will not match `\\d{14}`.',
+            },
+            {
+              id: 'c',
+              label: 'Missing Luhn PAN/NPWP rules and putting 12-digit MyKad first invites mis-ordered leaks.',
+              explanation:
+                'Correct! Always run Luhn-validated 13-19 digit PANs, 16-digit Indonesian NIKs, and punctuated NPWPs BEFORE shorter 12-digit MyKad and phone rules.',
+            },
+            {
+              id: 'd',
+              label: 'Using `\\b` word boundaries forces every 16-digit NIK to bypass `ID_NIK_RE` unless every province code starts with a leading hyphen.',
+              explanation:
+                'Incorrect: `\\b` matches normal space-delimited 16-digit NIK boundaries cleanly without requiring hyphens.',
+            },
+          ],
+          correctOptionId: 'c',
+        },
+        {
+          id: 'q-7-7-2',
+          question:
+            'A misconfigured bucket exposes plaintext Indonesian NIKs, Malaysian MyKads, and US health notes at `T+0h`. Based on the breach calculator below, which deadline and notification scope govern engineering?',
+          codeSnippet: `JURISDICTION_SLA_HOURS = {
+    "ID_PP33_2026": 72,  # 3x24h dual notice
+    "MY_PDPA_2024": 72,  # 72h JPDP + significant harm
+    "US_HIPAA": 1440,    # 60 calendar days
+}
+# Bucket objects were stored WITHOUT CMEK encryption (plaintext confirmed)`,
+          options: [
+            {
+              id: 'a',
+              label: 'US HIPAA overrides Southeast Asian rules with a 60-day ceiling, letting engineering defer Badan PDP and JPDP notices until week 3.',
+              explanation:
+                'Incorrect: multi-jurisdiction breaches obey the tightest statutory clock (`min`), never the loosest.',
+            },
+            {
+              id: 'b',
+              label: 'Because cloud storage uses default Google-managed TLS in transit, HIPAA and EU Encryption Safe Harbor automatically waive all 72h notices.',
+              explanation:
+                'Incorrect: TLS in transit does not protect publicly downloadable plaintext objects; Safe Harbor requires strong at-rest encryption with uncompromised isolated keys.',
+            },
+            {
+              id: 'c',
+              label: 'Indonesia PP 33/2026 requires notifying only Badan PDP within 72h while prohibiting notification to affected Indonesian customers.',
+              explanation:
+                'Incorrect: UU PDP / PP 33/2026 explicitly requires written 3x24h (72h) notification to BOTH the supervisory authority AND affected data subjects.',
+            },
+            {
+              id: 'd',
+              label: 'A 72-hour ceiling applies across ID (authority + subjects) and MY (JPDP + subjects).',
+              explanation:
+                'Correct! `min(72, 72, 1440) = 72h`, and plaintext exposure eliminates Safe Harbor -- triggering dual ID PP 33/2026 notice and MY PDPA 2024 reporting.',
+            },
+          ],
+          correctOptionId: 'd',
+        },
+        {
+          id: 'q-7-7-3',
+          question:
+            'Under Malaysia PDPA Amendment Act 2024 (actively enforced by JPDP across 2025-2026), which combination of duties directly impacts a cloud SaaS vendor running biometric eKYC in Malaysia?',
+          options: [
+            {
+              id: 'a',
+              label: 'Direct Processor liability, biometric Sensitive Data status, local JPDP DPO, and RM 1M/3y cap.',
+              explanation:
+                'Correct! The 2024 Amendment adds direct Data Processor statutory security liability, elevates biometric data to Sensitive Personal Data, requires a locally resident JPDP-registered DPO + 72h breach notice + TIAs, and raises caps to RM 1,000,000 and/or 3 years prison.',
+            },
+            {
+              id: 'b',
+              label: 'Data Processors remain completely exempt from JPDP enforcement as long as the Malaysian Data Controller signs an internal NDA.',
+              explanation:
+                'Incorrect: a headline change in the 2024 Amendment is imposing direct statutory security obligations and penalties on Data Processors.',
+            },
+            {
+              id: 'c',
+              label: 'Facial biometric templates were deregulated as non-personal telemetry to accelerate cross-border transfers under the old country whitelist.',
+              explanation:
+                'Incorrect: the 2024 Amendment explicitly added biometric data to Sensitive Personal Data and replaced the inactive whitelist with TIA/equivalent-protection tests.',
+            },
+            {
+              id: 'd',
+              label: 'Malaysia PDPA 2024 eliminated the Right to Data Portability and capped all corporate fines at RM 50,000 with zero officer liability.',
+              explanation:
+                'Incorrect: the 2024 Amendment introduced the Right to Data Portability and escalated maximum penalties to RM 1,000,000 and/or 3 years imprisonment.',
+            },
+          ],
+          correctOptionId: 'a',
+        },
+        {
+          id: 'q-7-7-4',
+          question:
+            'How do Indonesia UU PDP (Law 27/2022), PP 33/2026 (eff. Jan 16, 2027), and PP 71/2019 distinguish Public PSE vs Private PSE cloud architectures?',
+          options: [
+            {
+              id: 'a',
+              label: 'Both Public and Private PSE systems are strictly banned from encrypting backups with Cloud KMS outside `us-central1`.',
+              explanation:
+                'Incorrect: Indonesian residency rules restrict storing Public PSE data abroad, not domestic encryption.',
+            },
+            {
+              id: 'b',
+              label: 'Public PSE mandates domestic storage; Private PSE may transfer abroad via adequacy/safeguards.',
+              explanation:
+                'Correct! PP 71/2019 mandates onshore storage for Public PSE operators, whereas Private PSE operators may use offshore regions if Indonesian supervisory access is preserved and UU PDP/PP 33/2026 transfer safeguards are satisfied.',
+            },
+            {
+              id: 'c',
+              label: 'PP 33/2026 repealed UU PDP entirely in July 2026, removing the 6 lawful bases, DPIA requirement, and 2% annual revenue fine cap.',
+              explanation:
+                'Incorrect: PP 33/2026 is the implementing Government Regulation operationalizing UU PDP (promulgated July 16, 2026, taking full effect January 16, 2027).',
+            },
+            {
+              id: 'd',
+              label: 'Only Private PSE fintechs require DPIAs under OJK rules, whereas AI biometric profiling platforms are unconditionally exempt from Pejabat PDP duties.',
+              explanation:
+                'Incorrect: high-risk AI profiling and large-scale specific/biometric processing explicitly trigger DPIA and Pejabat PDP (DPO) mandates under UU PDP.',
+            },
+          ],
+          correctOptionId: 'b',
+        },
+        {
+          id: 'q-7-7-5',
+          question:
+            'An EU and Indonesian customer submits a verified Right to Erasure (DSAR) request for an enterprise LLM assistant. Which engineering design satisfies erasure deterministically?',
+          options: [
+            {
+              id: 'a',
+              label: 'Keep raw PII out of weights, isolate subject context in ACL-filtered RAG, and crypto-shred DEKs.',
+              explanation:
+                'Correct! Pre-training/LoRA PII scrubbing keeps weights clean, while RAG vector tombstones plus per-subject KMS DEK crypto-shredding guarantee deterministic, auditable erasure.',
+            },
+            {
+              id: 'b',
+              label: 'Bake raw customer chats into nightly LoRA fine-tunes and run 3 steps of gradient-ascent "model unlearning" whenever a DSAR ticket arrives.',
+              explanation:
+                'Incorrect: approximate weight unlearning cannot prove non-extractability and fails GDPR Art. 17 / UU PDP verifiable erasure audits.',
+            },
+            {
+              id: 'c',
+              label: 'Append `"Do not mention user 42"` to the LLM system prompt while keeping raw unencrypted NIK and MyKad chunks inside shared pgvector tables.',
+              explanation:
+                'Incorrect: prompt-level instructions are trivially bypassed via prompt injection and do not delete stored personal data.',
+            },
+            {
+              id: 'd',
+              label: 'Delete the user row from primary Postgres only, while preserving unencrypted copies in BigQuery, RAG vector indexes, and 90-day GCS backups forever.',
+              explanation:
+                'Incorrect: leaving unencrypted personal data in vector stores, warehouses, and backups violates erasure duties unless tombstoned or crypto-shredded.',
+            },
+          ],
+          correctOptionId: 'a',
+        },
+      ],
+      unlocksFlashcardIds: [
+        'fc-priv-05',
+        'fc-priv-06',
+        'fc-priv-07',
+        'fc-priv-08',
+        'fc-priv-09',
+        'fc-priv-10',
+      ],
+      relatedDrillIds: ['priv-id-pp33-72h-breach-triage', 'priv-my-pdpa-biometric-dpo'],
+      relatedExercisePath: 'exercises/privacy',
+      roleCoreTracks: ['data-engineer', 'mlops', 'applied-genai', 'platform-sre'],
+      relatedLabTrack: 'git-cloud',
+    },
   ],
 };
 

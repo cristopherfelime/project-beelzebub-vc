@@ -3758,6 +3758,757 @@ def check_non_empty_and_positive(fct_orders_daily) -> AssetCheckResult:
       roleCoreTracks: ['data-engineer', 'mlops'],
       relatedLabTrack: 'de',
     },
+    {
+      id: 'ch-1-9',
+      actId: 'act-1',
+      number: '1.9',
+      title: 'Lakehouse Data Governance, Crypto-Shredding, DSAR Erasure & Cross-Border Residency',
+      subtitle:
+        'Per-subject DEK envelope encryption across immutable Parquet/Iceberg & backups, Kafka/RAG tombstoning, retention-vs-erasure decoupling, and regional cloud pinning (ID/MY/EU)',
+      estimatedMinutes: 35,
+      professions: ['de', 'gcp', 'systems'],
+      intuition: {
+        analogy:
+          'Trying to satisfy a deletion request with SQL DELETE across 400 immutable Parquet snapshots and nightly backups is like trying to collect and burn 400 photocopies scattered across sealed bank vaults -- whereas locking each user\'s data in their own safe-deposit box and melting down that single key makes every copy unreadable in one step.',
+        plainEnglish:
+          'Encrypt PII fields with a per-subject Data Encryption Key (DEK) wrapped by a regional KMS Key Encryption Key (KEK), destroy that subject DEK on DSAR erasure (crypto-shredding), pair it with Kafka tombstones, Iceberg snapshot expiration, and RAG chunk purges, decouple erasable PII from legally mandated 7-10 year financial ledgers, and enforce regional residency with cloud Organization Policies.',
+        keyTermIds: ['crypto-shredding', 'dsar', 'data-residency', 'cmek', 'uu-pdp', 'gdpr'],
+      },
+      step1AnchorVisualId: 'vis-ch-1-9-dsar-shred-lanes',
+      painFirst: {
+        headline:
+          'A fintech runs DELETE FROM users for a DSAR erasure, yet raw NIK/MyKad PII survives across 400 Parquet snapshots, Kafka, RAG vectors, and US backups',
+        scenario:
+          'An Indonesian and Malaysian digital lender receives a verified Data Subject Access Request (DSAR) for erasure under UU PDP (Indonesia) and GDPR Art. 17. An engineer runs `DELETE FROM users WHERE user_id = ?` in Postgres and marks the compliance ticket closed. During a regulatory audit two weeks later, investigators recover the customer\'s plaintext NIK, MyKad, email, and KYC selfies across 400 immutable Iceberg Parquet snapshots, a compacted Kafka `user_profiles` topic, `pgvector` support-ticket RAG embeddings, and 90-day GCS backups -- while discovering that Jakarta user data was silently replicated into a `us-central1` analytics bucket.',
+        failureCost:
+          'Statutory administrative fines (up to 2% of annual revenue under Indonesia UU PDP / PP 33/2026 or up to 4% of global turnover under GDPR), OJK/BI financial-sector sanctions, emergency multi-terabyte Parquet rewrites, and forced backup destruction that breaks disaster recovery.',
+      },
+      sections: [
+        {
+          heading: '1. Why DELETE FROM Fails in Modern Lakehouses, Streams, Backups & RAG Indexes',
+          paragraphs: [
+            'In a single-node relational database, `DELETE FROM users WHERE user_id = ?` removes the active row immediately (leaving only transient WAL/MVCC tuples until `VACUUM`). Modern data and AI platforms shatter that assumption because data is copied into **append-only, immutable storage layers** designed specifically to never overwrite historical bytes in place.',
+            'Even after Postgres deletes the row, the same customer\'s plaintext NIK, MyKad, phone number, and KYC text still persist inside: (1) hundreds of **immutable Parquet / Apache Iceberg data files and historical time-travel snapshots**; (2) **Kafka compacted topics** that retain the last non-null value per key forever unless an explicit null-payload tombstone is emitted and compacted; (3) **vector databases (`pgvector`, Qdrant, Vertex Vector Search)** storing embedded PII chunks from support chats or PDFs; and (4) **point-in-time GCS/S3 backups** retained for 30 to 90 days for disaster recovery.',
+          ],
+          bullets: [
+            'Rewriting 50 TB of historical Parquet files for every daily DSAR request triggers catastrophic I/O rewrite amplification and shatters immutable backup integrity.',
+            'Hiding deleted rows behind a Gold SQL `VIEW` or soft-delete `is_deleted = true` flag fails UU PDP and GDPR Art. 17 audits whenever raw Bronze files or backups still hold readable PII.',
+            'RAG chunk embeddings built from customer tickets or KYC documents leak verbatim PII into LLM prompts unless every chunk carries `subject_id` metadata and is purged on erasure.',
+          ],
+          takeaway:
+            'Immutable lakehouse snapshots, compacted streams, vector indexes, and backups turn naive OLTP `DELETE` into a guaranteed privacy audit failure.',
+        },
+        {
+          heading: '2. Envelope Encryption & Crypto-Shredding Architecture',
+          paragraphs: [
+            '**Crypto-shredding** solves immutable storage erasure by changing deletion from a data-rewriting problem into a **key-destruction problem**. Using **two-tier envelope encryption**, a regional hardware-backed **Key Encryption Key (KEK)** lives inside Cloud KMS (CMEK), while each data subject receives a unique **per-subject Data Encryption Key (DEK)** stored wrapped (encrypted by the KEK) in a dedicated Key Vault table.',
+            'Whenever an ingestion pipeline writes PII columns (`nik`, `mykad`, `full_name`, `email`, `phone`) into Bronze/Silver Parquet, Iceberg, Kafka events, or encrypted backups, it encrypts those columns with authenticated encryption (AES-256-GCM) using the subject\'s unique DEK while keeping non-PII analytical dimensions (`country_code`, `tx_amount_cents`, `event_date`) in plaintext for fast columnar scans. When a verified DSAR erasure arrives, the orchestrator permanently destroys that single subject\'s DEK in `O(1)` time: every historical Parquet snapshot, cold backup, and log archive containing that user\'s ciphertext instantaneously becomes cryptographically indistinguishable from random noise.',
+          ],
+          bullets: [
+            'Never encrypt an entire Parquet file or dataset with one shared key -- destroying a shared key would wipe out every other customer in the file.',
+            'Store `(subject_id, wrapped_dek, key_version, status, shredded_at)` in a tightly audited Key Vault; once `shredded_at` is set and `wrapped_dek` is overwritten/deleted, decryption is mathematically impossible.',
+            'Keep partition keys (`event_date`, `region`) and non-identifying analytical metrics unencrypted so DuckDB, Spark, and BigQuery still prune row groups and aggregate totals cleanly after erasure.',
+          ],
+          takeaway:
+            'Envelope encryption with per-subject DEKs turns multi-terabyte lakehouse and backup erasure into an atomic `O(1)` key-destruction operation.',
+        },
+        {
+          heading: '3. End-to-End DSAR Orchestration & Legal Hold Reconciliation',
+          paragraphs: [
+            'Crypto-shredding neutralizes immutable files and backups instantly, yet a production DSAR pipeline must still coordinate active operational stores within strict statutory SLAs (such as Indonesia UU PDP\'s **3x24-hour / 72-hour** response window and GDPR\'s **1-month** window). A durable DSAR workflow executes four synchronized stages: (1) destroy the subject\'s DEK in the Key Vault; (2) emit a **Kafka tombstone** (`key = subject_id, value = null`) onto every compacted topic so broker log compaction physically removes the key; (3) issue an Iceberg `DELETE` + scheduled `expire_snapshots` maintenance job for active tables; and (4) apply an immediate **RAG ACL deny filter** on `subject_id` followed by hard deletion of the subject\'s vector chunks.',
+            'Equally critical in regulated fintech and commerce is **statutory legal-hold reconciliation**: tax, anti-money-laundering (AML), and central-bank rules (OJK, BI, BNM, EU AMLD) mandate retaining financial transaction ledgers for **5 to 10 years**. You satisfy both laws simultaneously by **decoupling identity from immutable financial facts**: store ledger entries (`ledger_id`, `subject_pseudonym`, `amount_cents`, `currency`, `tx_ts`) separately from the encrypted PII Vault (`subject_pseudonym -> Enc(DEK_u, NIK/MyKad/email)`). On erasure, shredding `DEK_u` erases all personal identity while keeping anonymous accounting totals and AML audit trails intact.',
+          ],
+          bullets: [
+            'Log every DSAR erasure receipt (`dsar_ticket_id`, `subject_hash`, `dek_destroyed_at`, `kafka_tombstone_offset`, `rag_chunks_purged`) in an immutable compliance audit log without storing raw PII in the log itself.',
+            'Configure Kafka `delete.retention.ms` and `min.compaction.lag.ms` carefully so downstream consumers observe tombstones before the broker purges them.',
+            'Check legal-hold flags before wiping regulated accounting facts: retain pseudonymized transaction ledgers under statutory basis while erasing non-exempt marketing, profile, and KYC PII.',
+          ],
+          takeaway:
+            'Pair `O(1)` DEK destruction with Kafka tombstones, Iceberg snapshot expiration, RAG chunk purges, and pseudonymized PII-vault separation so statutory ledgers survive subject erasure.',
+        },
+        {
+          heading: '4. Data Residency, Cross-Border Cloud Pinning & Lakehouse Access Control',
+          paragraphs: [
+            'Privacy governance fails if compliant data silently crosses regulated borders into unapproved cloud regions. Indonesia\'s **UU PDP & PP 71/2019 (PSE)**, OJK/BI financial-sector localization rules, Malaysia\'s **PDPA (amended 2024)** cross-border adequacy requirements, and the EU\'s **GDPR Chapter V** restrict where personal data may be stored and processed. Relying on engineers to remember the right Terraform region string always drifts under deadline pressure.',
+            'Enforce residency at the **infrastructure control plane** using **GCP Organization Policy `constraints/gcp.resourceLocations`** pinned to explicit regional allowlists: `in:asia-southeast2-locations` (Jakarta) for regulated Indonesian financial/PSE workloads, `in:asia-southeast1-locations` (Singapore) for regional ASEAN hub workloads under adequacy/transfer contracts, and `in:europe-west1-locations` (Belgium) for EU GDPR subjects -- while keeping **`us-central1` Always Free sandboxes strictly for synthetic, zero-PII development data**. Layer **BigQuery Policy Tags with Dynamic Data Masking** and **Dataplex / Unity Catalog column lineage** on top so analysts see masked emails (`****@domain.com`) or hashed identifiers unless granted a time-bound `Fine-Grained Reader` role.',
+          ],
+          bullets: [
+            'Pin Cloud KMS keyrings, GCS buckets, BigQuery datasets, and Cloud SQL replicas inside the same approved region so backups and query temp tables never spill cross-border.',
+            'Avoid multi-region buckets (`US`, `EU`, `ASIA`) for country-pinned residency workloads; select single regions (`asia-southeast2`, `asia-southeast1`, `europe-west1`) backed by Org Policy constraints.',
+            'Attach column-level BigQuery Policy Tags (`pii_high_nik`, `pii_contact_email`) via Terraform so Dynamic Data Masking applies uniformly across BI dashboards, notebooks, and AI agents.',
+          ],
+          takeaway:
+            'Enforce cross-border residency declaratively with cloud Organization Policy location constraints, single-region CMEK, and BigQuery Policy Tag dynamic masking.',
+        },
+      ],
+      visuals: [
+        {
+          kind: 'structural-diagram',
+          variant: 'timeline-lanes',
+          id: 'vis-ch-1-9-dsar-shred-lanes',
+          title: 'DSAR Erasure Audit: Naive OLTP DELETE vs Crypto-Shredding + Tombstone Pipeline',
+          subtitle:
+            'Toggle between naive SQL deletion and per-subject DEK crypto-shredding to inspect PII survival across Postgres, Iceberg Parquet, Kafka, RAG vectors, GCS backups, and KMS.',
+          presets: [
+            {
+              id: 'naive-oltp-delete',
+              label: 'Naive OLTP DELETE (Audit Failure)',
+              xAxisLabel: 'Lifecycle Timeline: Ingestion -> T=DSAR Erasure -> T+14d Regulatory Audit',
+              status: 'critical',
+              statusLabel: 'PII Leaked in 5 Stores',
+              caption:
+                'Running `DELETE FROM users` clears only OLTP Postgres at T=DSAR. Plaintext NIK, MyKad, and email remain readable across 400 Iceberg snapshots, Kafka compacted logs, pgvector chunks, and 90-day GCS backups at T+14d audit.',
+              lanes: [
+                { id: 'lane-oltp', label: 'OLTP Postgres' },
+                { id: 'lane-iceberg', label: 'Iceberg Parquet' },
+                { id: 'lane-kafka', label: 'Kafka Stream' },
+                { id: 'lane-rag', label: 'RAG Vector DB' },
+                { id: 'lane-backups', label: 'GCS Backups' },
+                { id: 'lane-kms', label: 'Subject KMS Keyring' },
+              ],
+              events: [
+                {
+                  id: 'ev-naive-oltp-live',
+                  laneIndex: 0,
+                  label: 'Active Row (Plaintext)',
+                  startPct: 2,
+                  endPct: 48,
+                  accent: 'blue',
+                  detail: 'Customer profile stored in Postgres before DSAR request.',
+                },
+                {
+                  id: 'ev-naive-oltp-del',
+                  laneIndex: 0,
+                  label: 'SQL DELETE OK',
+                  startPct: 50,
+                  endPct: 98,
+                  accent: 'green',
+                  detail: 'OLTP row deleted at T=DSAR; compliance ticket prematurely closed.',
+                },
+                {
+                  id: 'ev-naive-iceberg',
+                  laneIndex: 1,
+                  label: '400 Immutable Snapshots: Plaintext PII Readable',
+                  startPct: 6,
+                  endPct: 98,
+                  accent: 'red',
+                  detail: 'Historical Parquet data files retain plaintext NIK/MyKad/email across time-travel snapshots.',
+                },
+                {
+                  id: 'ev-naive-kafka',
+                  laneIndex: 2,
+                  label: 'Compacted Topic: No Tombstone (PII Persists)',
+                  startPct: 6,
+                  endPct: 98,
+                  accent: 'red',
+                  detail: 'Without a null-payload tombstone, Kafka log compaction keeps the last user record indefinitely.',
+                },
+                {
+                  id: 'ev-naive-rag',
+                  laneIndex: 3,
+                  label: 'pgvector Chunks: Plaintext KYC & Support Text',
+                  startPct: 10,
+                  endPct: 98,
+                  accent: 'red',
+                  detail: 'Embedded support tickets still retrieve customer PII into LLM answers after OLTP delete.',
+                },
+                {
+                  id: 'ev-naive-backups',
+                  laneIndex: 4,
+                  label: '90-Day GCS Snapshots: Unencrypted PII Copies',
+                  startPct: 12,
+                  endPct: 98,
+                  accent: 'red',
+                  detail: 'Nightly backups hold readable plaintext PII and re-inject deleted users on disaster restore.',
+                },
+                {
+                  id: 'ev-naive-kms',
+                  laneIndex: 5,
+                  label: 'Single Shared Key (Cannot Destroy Per User)',
+                  startPct: 2,
+                  endPct: 98,
+                  accent: 'orange',
+                  detail: 'Shared dataset key cannot be revoked for one user without destroying all other customers.',
+                },
+              ],
+              markers: [
+                { id: 'mk-naive-dsar', label: 'T=DSAR Request', atPct: 49, accent: 'orange' },
+                { id: 'mk-naive-audit', label: 'T+14d Audit FAIL', atPct: 86, accent: 'red' },
+              ],
+            },
+            {
+              id: 'crypto-shred-tombstone',
+              label: 'Crypto-Shredding + Tombstone Pipeline (UU PDP / GDPR Compliant)',
+              xAxisLabel: 'Lifecycle Timeline: Per-Subject DEK -> T=DSAR Shred -> T+72h SLA Verification',
+              status: 'nominal',
+              statusLabel: 'O(1) Cryptographic Erasure',
+              caption:
+                'Destroying `DEK_u` in KMS at T=DSAR instantaneously turns every Iceberg snapshot and GCS backup into unreadable ciphertext in `O(1)`, while Kafka tombstones, Iceberg snapshot expiry, and RAG chunk purges complete within the 72h UU PDP SLA.',
+              lanes: [
+                { id: 'lane-oltp-g', label: 'OLTP Postgres' },
+                { id: 'lane-iceberg-g', label: 'Iceberg Parquet' },
+                { id: 'lane-kafka-g', label: 'Kafka Stream' },
+                { id: 'lane-rag-g', label: 'RAG Vector DB' },
+                { id: 'lane-backups-g', label: 'GCS Backups' },
+                { id: 'lane-kms-g', label: 'Subject KMS Keyring' },
+              ],
+              events: [
+                {
+                  id: 'ev-good-oltp-1',
+                  laneIndex: 0,
+                  label: 'Pseudonymized Ledger + Vault Ref',
+                  startPct: 2,
+                  endPct: 46,
+                  accent: 'blue',
+                  detail: 'Financial ledger references subject_pseudonym; raw PII lives encrypted in PII Vault.',
+                },
+                {
+                  id: 'ev-good-oltp-2',
+                  laneIndex: 0,
+                  label: 'PII Vault Purged (Ledger Intact)',
+                  startPct: 48,
+                  endPct: 98,
+                  accent: 'green',
+                  detail: 'PII Vault row deleted; pseudonymized 7y tax/AML ledger survives with zero readable PII.',
+                },
+                {
+                  id: 'ev-good-iceberg-1',
+                  laneIndex: 1,
+                  label: 'AES-GCM(DEK_u) PII Cols',
+                  startPct: 6,
+                  endPct: 47,
+                  accent: 'blue',
+                  detail: 'PII columns encrypted per subject; analytical metrics stay plaintext for fast DuckDB scans.',
+                },
+                {
+                  id: 'ev-good-iceberg-2',
+                  laneIndex: 1,
+                  label: 'Unreadable Ciphertext -> Expire Snapshots',
+                  startPct: 49,
+                  endPct: 98,
+                  accent: 'green',
+                  detail: 'Unreadable immediately on DEK shred; async Iceberg DELETE + expire_snapshots cleans active table.',
+                },
+                {
+                  id: 'ev-good-kafka-1',
+                  laneIndex: 2,
+                  label: 'Encrypted Event',
+                  startPct: 6,
+                  endPct: 47,
+                  accent: 'blue',
+                  detail: 'Kafka user profile messages store encrypted PII payload keyed by subject_id.',
+                },
+                {
+                  id: 'ev-good-kafka-2',
+                  laneIndex: 2,
+                  label: 'Tombstone (null) -> Compacted',
+                  startPct: 49,
+                  endPct: 98,
+                  accent: 'green',
+                  detail: 'DSAR orchestrator emits key=subject_id, value=null; log compaction removes key across brokers.',
+                },
+                {
+                  id: 'ev-good-rag-1',
+                  laneIndex: 3,
+                  label: 'Tagged Chunks',
+                  startPct: 10,
+                  endPct: 47,
+                  accent: 'blue',
+                  detail: 'Every pgvector chunk carries subject_id metadata and ACL visibility filter.',
+                },
+                {
+                  id: 'ev-good-rag-2',
+                  laneIndex: 3,
+                  label: 'ACL Deny (ms) -> Hard Purge',
+                  startPct: 49,
+                  endPct: 98,
+                  accent: 'green',
+                  detail: 'Instant metadata ACL deny blocks retrieval in milliseconds; batch job deletes vector rows.',
+                },
+                {
+                  id: 'ev-good-backups-1',
+                  laneIndex: 4,
+                  label: 'Ciphertext Snapshots',
+                  startPct: 12,
+                  endPct: 47,
+                  accent: 'blue',
+                  detail: 'Nightly GCS backups store only DEK_u-encrypted PII blobs.',
+                },
+                {
+                  id: 'ev-good-backups-2',
+                  laneIndex: 4,
+                  label: 'Cryptographically Unreadable (DR Safe)',
+                  startPct: 49,
+                  endPct: 98,
+                  accent: 'green',
+                  detail: 'Backups stay intact for disaster recovery while erased user bytes cannot ever be decrypted.',
+                },
+                {
+                  id: 'ev-good-kms-1',
+                  laneIndex: 5,
+                  label: 'DEK_u Active (KEK Wrapped)',
+                  startPct: 2,
+                  endPct: 47,
+                  accent: 'purple',
+                  detail: 'Per-subject DEK wrapped by regional Cloud KMS KEK in asia-southeast2.',
+                },
+                {
+                  id: 'ev-good-kms-2',
+                  laneIndex: 5,
+                  label: 'DEK_u DESTROYED (O(1) Shred)',
+                  startPct: 48,
+                  endPct: 98,
+                  accent: 'green',
+                  detail: 'Single atomic key destruction invalidates all historical copies across every storage tier.',
+                },
+              ],
+              markers: [
+                { id: 'mk-good-dsar', label: 'T=DSAR Shred', atPct: 48, accent: 'orange' },
+                { id: 'mk-good-sla', label: 'T+72h UU PDP OK', atPct: 82, accent: 'green' },
+              ],
+            },
+          ],
+        },
+        {
+          kind: 'animated-flow',
+          id: 'vis-ch-1-9-residency-flow',
+          title: 'Residency-Pinned Envelope Encryption, Policy Tag Masking & DSAR Shred Pipeline',
+          subtitle:
+            'Step through how incoming PII is classified by jurisdiction, envelope-encrypted under regional KMS keys, masked via BigQuery Policy Tags, and cryptographically erased on DSAR.',
+          nodes: [
+            {
+              id: 'n-ingress-dlp',
+              label: 'Ingress PII Classifier',
+              sublabel: 'Tag NIK/MyKad & jurisdiction',
+              lane: 0,
+              badge: 'Ingress Gate',
+              accent: 'blue',
+              gcpService: 'Sensitive Data Protection',
+              detail:
+                'Classifies PII fields (NIK, MyKad, email, IBAN) and routes records by residency jurisdiction (ID, MY, EU) before storage writes.',
+            },
+            {
+              id: 'n-regional-kms',
+              label: 'Regional KMS Envelope',
+              sublabel: 'KEK wraps per-subject DEK',
+              lane: 0,
+              badge: 'CMEK + DEK',
+              accent: 'purple',
+              gcpService: 'Cloud KMS',
+              detail:
+                'Regional KEK in asia-southeast2 (ID), asia-southeast1 (MY/ASEAN), or europe-west1 (EU) wraps each unique subject DEK.',
+            },
+            {
+              id: 'n-medallion',
+              label: 'Pinned Medallion Lakehouse',
+              sublabel: 'Org Policy resourceLocations',
+              lane: 1,
+              badge: 'Single Region',
+              accent: 'green',
+              gcpService: 'Cloud Storage + Iceberg',
+              detail:
+                'Bronze/Silver/Gold Parquet and Iceberg snapshots stay pinned to approved single regions with encrypted PII columns and plaintext metrics.',
+            },
+            {
+              id: 'n-bq-policy',
+              label: 'BigQuery Policy Tags',
+              sublabel: 'Dynamic Data Masking ACL',
+              lane: 1,
+              badge: 'Column Guard',
+              accent: 'orange',
+              gcpService: 'BigQuery + Dataplex',
+              detail:
+                'Enforces column-level masking rules (SHA256/DEFAULT_MASKING_VALUE) so BI users and AI agents never see raw PII without fine-grained IAM.',
+            },
+            {
+              id: 'n-dsar-orch',
+              label: 'DSAR Shred Orchestrator',
+              sublabel: 'Destroy DEK + Tombstone + RAG',
+              lane: 2,
+              badge: 'O(1) Erasure',
+              accent: 'red',
+              gcpService: 'Cloud Run Jobs',
+              detail:
+                'Destroys subject DEK, emits Kafka null tombstone, schedules Iceberg snapshot expiration, and purges subject_id chunks from pgvector.',
+            },
+            {
+              id: 'n-audit-proof',
+              label: 'Compliance Audit Ledger',
+              sublabel: 'Zero-PII erasure receipt',
+              lane: 2,
+              badge: 'UU PDP / GDPR',
+              accent: 'yellow',
+              gcpService: 'Cloud Audit Logs',
+              detail:
+                'Records cryptographic erasure timestamp, key destruction proof, and regional residency verification without logging raw PII.',
+            },
+          ],
+          edges: [
+            { from: 'n-ingress-dlp', to: 'n-regional-kms', label: '1. Route to Regional KEK', animated: true },
+            { from: 'n-regional-kms', to: 'n-medallion', label: '2. Write AES-GCM(DEK_u)', animated: true },
+            { from: 'n-medallion', to: 'n-bq-policy', label: '3. Expose Masked Gold Views', animated: true },
+            { from: 'n-dsar-orch', to: 'n-regional-kms', label: '4a. Destroy Subject DEK', animated: true },
+            { from: 'n-dsar-orch', to: 'n-medallion', label: '4b. Tombstone & Purge RAG', animated: true },
+            { from: 'n-dsar-orch', to: 'n-audit-proof', label: '5. Emit Erasure Receipt', dashed: true },
+          ],
+          steps: [
+            {
+              title: 'Step 1: Classify PII & Pin Regional KMS Envelope',
+              activeNodeIds: ['n-ingress-dlp', 'n-regional-kms'],
+              activeEdgeIndices: [0],
+              caption:
+                'Ingress tags regulated PII (NIK, MyKad, email) and requests a wrapped per-subject DEK from the matching regional Cloud KMS keyring.',
+            },
+            {
+              title: 'Step 2: Land Encrypted PII in Residency-Pinned Lakehouse',
+              activeNodeIds: ['n-regional-kms', 'n-medallion'],
+              activeEdgeIndices: [1],
+              caption:
+                'Org Policy `constraints/gcp.resourceLocations` guarantees Iceberg Parquet and backups land solely in approved regions with encrypted PII columns.',
+            },
+            {
+              title: 'Step 3: Serve Governed Analytics via BigQuery Policy Tags',
+              activeNodeIds: ['n-medallion', 'n-bq-policy'],
+              activeEdgeIndices: [2],
+              caption:
+                'BigQuery Dynamic Data Masking and Dataplex lineage let analysts aggregate revenue cleanly while automatically masking PII columns.',
+            },
+            {
+              title: 'Step 4: Execute O(1) DSAR Shred, Tombstones & Audit Proof',
+              activeNodeIds: ['n-dsar-orch', 'n-regional-kms', 'n-medallion', 'n-audit-proof'],
+              activeEdgeIndices: [3, 4, 5],
+              caption:
+                'On DSAR erasure, the orchestrator destroys `DEK_u` (neutralizing all historical snapshots and backups), emits Kafka/Iceberg/RAG purges, and writes a zero-PII audit receipt.',
+            },
+          ],
+        },
+      ],
+      codeComparisons: [
+        {
+          title: 'Naive OLTP DELETE vs Envelope Encryption Crypto-Shredding + Tombstone Pipeline',
+          language: 'python',
+          badLabel: 'SQL DELETE Only (Leaves Plaintext PII in Iceberg, Kafka, RAG & Backups)',
+          badCode: `def handle_dsar_erasure_bad(db_conn, user_id: str) -> None:
+    # DANGEROUS: Removes only the active Postgres row!
+    # Raw NIK/MyKad/email stay readable in:
+    #   - 400 immutable Iceberg Parquet snapshots
+    #   - Compacted Kafka user_profiles topic (no tombstone!)
+    #   - pgvector RAG support chunks
+    #   - 90-day GCS backups (resurrected on DR restore!)
+    db_conn.execute("DELETE FROM users WHERE user_id = %s", (user_id,))
+    db_conn.commit()`,
+          goodLabel: 'Per-Subject DEK Crypto-Shredding + Kafka Tombstone + Iceberg & RAG Purge',
+          goodCode: `from datetime import datetime, timezone
+
+def encrypt_pii_for_lakehouse(vault, subject_id: str, pii_bytes: bytes) -> bytes:
+    dek = vault.get_or_create_subject_dek(subject_id)  # wrapped by regional KMS KEK
+    return aes_gcm_encrypt(key=dek, plaintext=pii_bytes, aad=subject_id.encode())
+
+def handle_dsar_erasure_good(
+    vault, kafka_producer, iceberg_table, vector_db, audit_log, subject_id: str
+) -> dict:
+    # 1. O(1) Crypto-shred: permanently destroy subject DEK in regional Key Vault
+    #    Instantly renders all historical Parquet snapshots & GCS backups unreadable!
+    shredded_at = vault.destroy_subject_dek(subject_id)
+
+    # 2. Emit Kafka tombstone (value=None) so compacted topics purge the key
+    kafka_producer.produce(topic="user_profiles", key=subject_id.encode(), value=None)
+    kafka_producer.flush()
+
+    # 3. Queue active Iceberg row delete + snapshot expiration (keeps pseudonymized ledger)
+    iceberg_table.delete_where(f"subject_id = '{subject_id}'")
+
+    # 4. Immediate ACL deny + hard delete of subject RAG vector embeddings
+    purged_chunks = vector_db.delete_by_metadata(subject_id=subject_id)
+
+    # 5. Record zero-PII compliance proof for UU PDP (72h) / GDPR Art. 17 audits
+    receipt = {
+        "subject_hash": sha256_hex(subject_id),
+        "dek_destroyed_at": shredded_at.isoformat(),
+        "rag_chunks_purged": purged_chunks,
+        "verified_at": datetime.now(timezone.utc).isoformat(),
+    }
+    audit_log.append(receipt)
+    return receipt`,
+          explanation:
+            'Destroying the per-subject DEK neutralizes immutable Parquet snapshots and backups in O(1) without breaking disaster recovery, while Kafka tombstones, Iceberg deletes, and RAG chunk purges clean active serving stores and preserve pseudonymized financial ledgers.',
+        },
+        {
+          title: 'Unpinned Multi-Region Cloud Storage vs Residency-Pinned Terraform + BigQuery Policy Tags',
+          language: 'hcl',
+          badLabel: 'Unpinned Multi-Region Bucket & Unmasked BigQuery PII Table',
+          badCode: `# BAD: No Org Policy guard -- Jakarta PII silently lands in US multi-region!
+resource "google_storage_bucket" "kyc_lakehouse" {
+  name     = "fintech-kyc-raw-prod"
+  location = "US" # Cross-border violation for ID (UU PDP) & EU (GDPR)!
+}
+
+resource "google_bigquery_dataset" "analytics" {
+  dataset_id = "kyc_silver"
+  location   = "US" # No CMEK, no Policy Tag masking on nik/mykad/email!
+}`,
+          goodLabel: 'Org Policy Resource Location Pinning + Regional CMEK + BigQuery Policy Tag Masking',
+          goodCode: `# 1. Control-plane guardrail: reject any non-Jakarta resource at deploy time
+resource "google_org_policy_policy" "pin_indonesia_residency" {
+  name   = "folders/\${var.id_prod_folder_id}/policies/gcp.resourceLocations"
+  parent = "folders/\${var.id_prod_folder_id}"
+  spec {
+    rules {
+      values { allowed_values = ["in:asia-southeast2-locations"] }
+    }
+  }
+}
+
+# 2. Single-region Jakarta CMEK bucket (never multi-region US/ASIA for pinned PII)
+resource "google_storage_bucket" "kyc_lakehouse_id" {
+  name                        = "fintech-kyc-raw-id-prod"
+  location                    = "asia-southeast2"
+  uniform_bucket_level_access = true
+  encryption { default_kms_key_name = google_kms_crypto_key.id_kek.id }
+}
+
+# 3. Regional BigQuery dataset + Policy Tag Dynamic Data Masking on PII columns
+resource "google_bigquery_dataset" "kyc_silver_id" {
+  dataset_id = "kyc_silver_id"
+  location   = "asia-southeast2"
+  default_encryption_configuration { kms_key_name = google_kms_crypto_key.id_kek.id }
+}
+
+resource "google_bigquery_datapolicy_data_policy" "mask_nik_default" {
+  location         = "asia-southeast2"
+  data_policy_id   = "mask_pii_nik"
+  policy_tag       = google_data_catalog_policy_tag.pii_high_nik.name
+  data_policy_type = "DATA_MASKING_POLICY"
+  data_masking_policy { predefined_expression = "DEFAULT_MASKING_VALUE" }
+}`,
+          explanation:
+            'Combining Organization Policy `constraints/gcp.resourceLocations` with single-region `asia-southeast2` CMEK buckets and BigQuery Policy Tag dynamic masking makes accidental cross-border replication and unmasked PII leaks impossible at deploy time.',
+        },
+      ],
+      internalsCallouts: [
+        {
+          title: 'Parquet Rewrite Amplification vs O(1) Crypto-Shredding Cost',
+          summary:
+            'Why physically rewriting immutable Parquet/Iceberg files for every DSAR request collapses under scale while per-subject DEK destruction runs in constant time.',
+          formula: 'T_rewrite = (N_files * S_file) / BW_io  |  T_shred = O(1) * KMS_Destroy(DEK_u)',
+          deepDive: [
+            'If a single user\'s events span `N_files = 400` immutable Parquet files (`S_file = 256 MiB` each -> `100 GiB` total) at `BW_io = 500 MiB/s`, rewriting those files consumes over 200 seconds of heavy read/decompress/recompress/write I/O for just ONE user -- and still cannot touch read-only WORM backups.',
+            'With envelope encryption (`KEK -> DEK_u -> AES-256-GCM(PII)`), `T_shred` requires a single Key Vault deletion/overwrite (`< 10 ms`) regardless of whether the subject appears in 10 files or 10,000 snapshots across 90 days of GCS backups.',
+            'Batch Iceberg `DELETE` + `expire_snapshots` jobs can then run asynchronously on a weekly maintenance schedule to reclaim physical storage without blocking the 72-hour UU PDP compliance SLA.',
+          ],
+        },
+        {
+          title: 'Statutory Tax/AML Retention vs Right-to-Erasure Partitioning',
+          summary:
+            'How separating pseudonymized financial ledgers from the encrypted PII Vault resolves the apparent conflict between 7-10 year accounting laws and DSAR erasure.',
+          formula:
+            'Ledger_Row = (subject_pseudonym, amount_cents, tx_ts)  |  PII_Vault(subject_pseudonym) = Enc(DEK_u, NIK_MyKad)',
+          deepDive: [
+            'Both GDPR Art. 17(3)(b) and Indonesia UU PDP recognize legal-obligation exemptions for statutory tax, invoicing, and anti-money-laundering ledgers (commonly 5 to 10 years under OJK/BI/BNM/EU rules).',
+            'Never use raw `email`, `phone`, or `NIK`/`MyKad` as a foreign key in fact tables! Assign an opaque random `subject_pseudonym` (UUIDv4) at onboarding so fact tables remain completely free of natural PII.',
+            'When the user exercises Right to Erasure, shredding `DEK_u` destroys the link inside `PII_Vault`, rendering historical KYC and profile fields permanently unreadable while preserving exact revenue, tax, and AML ledger totals.',
+          ],
+        },
+      ],
+      gcpNotes: {
+        services: [
+          'Cloud KMS (CMEK)',
+          'BigQuery Policy Tags & Dynamic Masking',
+          'Dataplex',
+          'Sensitive Data Protection (Cloud DLP)',
+          'Organization Policy (resourceLocations)',
+        ],
+        pattern:
+          'Pin production folders via `constraints/gcp.resourceLocations` (`asia-southeast2` Jakarta, `asia-southeast1` Singapore, or `europe-west1` EU), back buckets and BigQuery datasets with regional Cloud KMS CMEK + per-subject DEK vaults, attach BigQuery Policy Tags for Dynamic Data Masking, and track PII column lineage in Dataplex.',
+        creditGuardrail:
+          'Protect `$10/mo GDP` credits and `$300 Trial` budgets: Cloud HSM (`~$1/key/mo` + HSM operations) and continuous Cloud DLP inspection jobs on multi-GB buckets burn credits fast! Keep `us-central1` Always Free sandboxes strictly for synthetic, zero-PII test data, and practice crypto-shredding, DSAR tombstoning, and PII masking locally in `exercises/privacy` at `$0`.',
+        cloudCrosswalk: {
+          aws: 'AWS KMS (CMEK) + SCP `aws:RequestedRegion` + Lake Formation Cell/Column Security + Amazon Macie',
+          azure: 'Azure Key Vault (CMK) + Azure Policy Allowed Locations + Microsoft Purview Sensitivity Labels + Synapse Dynamic Masking',
+          altDataStack:
+            'HashiCorp Vault Transit Engine (per-subject DEKs) + Apache Iceberg + Kafka Tombstones + Databricks Unity Catalog Row/Column Masks + OpenLineage',
+        },
+      },
+      quiz: [
+        {
+          id: 'q-1-9-1',
+          question:
+            'An engineer executes the script below to close a verified UU PDP / GDPR Art. 17 erasure ticket, yet auditors recover the user\'s NIK and email two weeks later from Iceberg snapshots and 90-day GCS backups. What architectural pattern solves immutable snapshot and backup erasure?',
+          codeSnippet: `def close_dsar_ticket(pg_conn, user_id: str):
+    pg_conn.execute("DELETE FROM users WHERE user_id = %s", (user_id,))
+    pg_conn.commit()
+    # 400 Iceberg Parquet files + 90-day GCS backups remain untouched`,
+          options: [
+            {
+              id: 'a',
+              label: 'Destroying the user\'s per-subject DEK renders every Parquet snapshot and backup unreadable in O(1).',
+              explanation:
+                'Correct! Envelope encryption with a per-subject DEK turns immutable Parquet snapshot and backup erasure into an O(1) key-destruction operation without breaking disaster recovery.',
+            },
+            {
+              id: 'b',
+              label: 'Running VACUUM FULL on the primary Postgres OLTP instance automatically purges immutable GCS Parquet backups.',
+              explanation:
+                'Incorrect: Postgres VACUUM reclaims local heap dead tuples only and has zero effect on GCS Parquet files or backups.',
+            },
+            {
+              id: 'c',
+              label: 'Enabling Kafka auto.offset.reset=latest removes historical user records from all compacted topic segments.',
+              explanation:
+                'Incorrect: `auto.offset.reset` only controls where a brand-new consumer group starts reading; it never deletes broker log segments.',
+            },
+            {
+              id: 'd',
+              label: 'Adding a SQL VIEW filter over Gold tables satisfies GDPR Art. 17 even while raw Bronze PII remains intact.',
+              explanation:
+                'Incorrect: hiding rows behind a Gold VIEW leaves readable plaintext PII in Bronze files and backups, failing regulatory audits.',
+            },
+          ],
+          correctOptionId: 'a',
+        },
+        {
+          id: 'q-1-9-2',
+          question:
+            'Inspect this two-tier envelope encryption design for lakehouse PII columns. Why must each data subject receive a unique DEK rather than encrypting the entire Bronze bucket with one shared KMS key?',
+          codeSnippet: `KEK (Regional Cloud KMS: asia-southeast2)
+  |-- wraps --> DEK_user_1042 --> AES-256-GCM(nik, email) in Parquet/Backups
+  |-- wraps --> DEK_user_2088 --> AES-256-GCM(nik, email) in Parquet/Backups`,
+          options: [
+            {
+              id: 'a',
+              label: 'Storing one global AES-256 key for all customers lets you erase one user without rewriting any data files.',
+              explanation:
+                'Incorrect: destroying a global shared key would wipe out every customer in the lakehouse at once.',
+            },
+            {
+              id: 'b',
+              label: 'Wrapping a per-subject DEK with a regional KMS KEK isolates key destruction to that single user.',
+              explanation:
+                'Correct! Isolating one DEK per subject lets you shred a single user\'s PII across every snapshot while leaving all other customers untouched.',
+            },
+            {
+              id: 'c',
+              label: 'Encrypting entire Parquet files with a single KMS key avoids per-subject key management during DSAR runs.',
+              explanation:
+                'Incorrect: file-level shared encryption forces expensive full-file rewrites on every DSAR request because other users share the same file key.',
+            },
+            {
+              id: 'd',
+              label: 'Keeping plaintext DEKs inside Parquet file footers speeds up DuckDB predicate pushdown after KMS key deletion.',
+              explanation:
+                'Incorrect: storing plaintext DEKs inside Parquet footers defeats crypto-shredding completely because anyone reading the file can still decrypt the PII.',
+            },
+          ],
+          correctOptionId: 'b',
+        },
+        {
+          id: 'q-1-9-3',
+          question:
+            'Your fintech operates under Indonesian PSE / OJK-BI localization rules requiring production customer data to stay in Jakarta (`asia-southeast2`). Review this Terraform guardrail -- why is it far stronger than relying on developer code review alone?',
+          codeSnippet: `resource "google_org_policy_policy" "pin_id_residency" {
+  name   = "folders/\${var.id_prod_folder_id}/policies/gcp.resourceLocations"
+  parent = "folders/\${var.id_prod_folder_id}"
+  spec { rules { values { allowed_values = ["in:asia-southeast2-locations"] } } }
+}`,
+          options: [
+            {
+              id: 'a',
+              label: 'Setting BigQuery location="US" while adding a SQL WHERE country=\'ID\' filter enforces Indonesian residency.',
+              explanation:
+                'Incorrect: a SQL filter does not change physical storage location; storing Indonesian PII in a `US` dataset violates regional residency.',
+            },
+            {
+              id: 'b',
+              label: 'Creating a VPC firewall rule on port 443 prevents Terraform from provisioning GCS buckets in us-central1.',
+              explanation:
+                'Incorrect: VPC firewall rules govern VM network traffic inside a VPC, not GCP control-plane API bucket provisioning.',
+            },
+            {
+              id: 'c',
+              label: 'Org Policy constraints/gcp.resourceLocations blocks non-approved regions before deploy time.',
+              explanation:
+                'Correct! GCP Organization Policy enforces location allowlists at the control-plane API, rejecting any bucket, dataset, or Cloud SQL deployment outside `asia-southeast2`.',
+            },
+            {
+              id: 'd',
+              label: 'Moving BigQuery tables to multi-region EU automatically satisfies OJK/BI financial localization in Jakarta.',
+              explanation:
+                'Incorrect: multi-region `EU` stores data in Europe, violating Indonesian Jakarta (`asia-southeast2`) localization requirements.',
+            },
+          ],
+          correctOptionId: 'c',
+        },
+        {
+          id: 'q-1-9-4',
+          question:
+            'A customer exercises their Right to Erasure under UU PDP / GDPR Art. 17, but Indonesian/Malaysian tax and AML regulations require keeping financial transaction ledgers for 7 to 10 years. How should you model the lakehouse schema to satisfy both mandates?',
+          options: [
+            {
+              id: 'a',
+              label: 'Drop every financial ledger row immediately on DSAR erasure and regenerate tax filings from Stripe emails.',
+              explanation:
+                'Incorrect: deleting legally mandated accounting and AML ledger records violates statutory financial retention laws.',
+            },
+            {
+              id: 'b',
+              label: 'Refuse all DSAR erasure requests indefinitely because tax laws require keeping full user profiles intact.',
+              explanation:
+                'Incorrect: statutory financial retention covers transaction records, not unrestricted marketing profiles or unencrypted KYC copies.',
+            },
+            {
+              id: 'c',
+              label: 'Keep raw NIK and home addresses inside the ledger table and mask them only inside the Looker dashboard layer.',
+              explanation:
+                'Incorrect: embedding raw PII directly in ledger fact tables violates data minimization and exposes plaintext PII to warehouse queries and backups.',
+            },
+            {
+              id: 'd',
+              label: 'Store ledger facts under a pseudonymized subject_id and shred only the separate PII vault DEK.',
+              explanation:
+                'Correct! Decoupling immutable financial facts (`subject_pseudonym`, `amount_cents`) from the encrypted PII Vault preserves statutory 7-10y ledgers while erasing personal identity.',
+            },
+          ],
+          correctOptionId: 'd',
+        },
+        {
+          id: 'q-1-9-5',
+          question:
+            'Beyond destroying the per-subject DEK, what actions must a DSAR orchestrator execute to purge active user records from a compacted Kafka topic and a `pgvector` RAG support-ticket index?',
+          options: [
+            {
+              id: 'a',
+              label: 'Deleting the source PDF from GCS automatically invalidates every vector embedding already indexed in pgvector.',
+              explanation:
+                'Incorrect: `pgvector` stores independent copies of chunk text and float vectors; deleting a GCS object never purges indexed vector rows.',
+            },
+            {
+              id: 'b',
+              label: 'Emit a null-payload Kafka tombstone per subject key and delete matching subject_id RAG chunks.',
+              explanation:
+                'Correct! Compacted Kafka topics require a `key=subject_id, value=null` tombstone to evict the key, and RAG indexes need immediate ACL denial plus chunk deletion by `subject_id`.',
+            },
+            {
+              id: 'c',
+              label: 'Wait for default 7-day Kafka segment expiry on compacted topics while leaving RAG metadata ACLs unmodified.',
+              explanation:
+                'Incorrect: compacted Kafka topics retain the latest value per key indefinitely without tombstones, and unmodified RAG ACLs keep leaking PII into LLM prompts.',
+            },
+            {
+              id: 'd',
+              label: 'Rewrite every Iceberg snapshot first and skip Kafka tombstones because compacted logs ignore null payloads.',
+              explanation:
+                'Incorrect: Kafka log compaction specifically relies on null-payload tombstones to mark keys for removal.',
+            },
+          ],
+          correctOptionId: 'b',
+        },
+      ],
+      unlocksFlashcardIds: ['fc-priv-01', 'fc-priv-02', 'fc-priv-03', 'fc-priv-04'],
+      relatedDrillIds: ['priv-lakehouse-crypto-shredding', 'priv-cross-border-residency-leak'],
+      relatedExercisePath: 'exercises/privacy',
+      roleCoreTracks: ['data-engineer', 'mlops', 'applied-genai', 'platform-sre'],
+      relatedLabTrack: 'git-cloud',
+    },
   ],
 };
 

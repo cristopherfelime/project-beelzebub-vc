@@ -98,6 +98,14 @@ PACK_REGISTRY: dict[str, dict[str, Any]] = {
         "practice_sentinel": "data-platform/.practice/katas.py",
         "optional": False,
     },
+    "privacy": {
+        "starter_dir": "privacy/starter",
+        "practice_dir": "privacy/.practice",
+        "runner": "pytest",
+        "pytest_path": "privacy",
+        "practice_sentinel": "privacy/.practice/katas.py",
+        "optional": False,
+    },
     "polars-duckdb": {
         "starter_dir": "sql-de/polars_duckdb/starter",
         "practice_dir": "sql-de/polars_duckdb/.practice",

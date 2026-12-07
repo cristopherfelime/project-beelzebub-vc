@@ -1397,6 +1397,140 @@ export const GLOSSARY_REGISTRY: GlossaryEntry[] = [
     domain: 'genai',
     seeChapterId: 'ch-6-3',
   },
+
+  // Data Privacy Laws & Privacy-by-Design (Act 1 & Act 7)
+  {
+    id: 'uu-pdp',
+    term: 'UU PDP',
+    aliases: ['Law No. 27/2022', 'Badan PDP', 'Indonesia PDP'],
+    oneLiner:
+      'Indonesia Personal Data Protection Law (Law No. 27/2022) mandating 6 lawful bases, 3x24h breach notices, DPIAs, and fines up to 2% of annual revenue.',
+    intuition:
+      'Indonesia own GDPR-grade privacy statute: treat NIK, biometrics, and payment data as regulated assets with strict 72h breach clocks and criminal penalties for misuse.',
+    domain: 'gcp',
+    seeChapterId: 'ch-7-7',
+  },
+  {
+    id: 'pp-33-2026',
+    term: 'PP 33/2026',
+    aliases: ['PP 71/2019', 'Komdigi PDP'],
+    oneLiner:
+      'Implementing Government Regulation for Indonesia UU PDP promulgated Jul 16, 2026 (full effect Jan 16, 2027), detailing DPO, DPIA, cross-border safeguards, and 3x24h breach workflows alongside PP 71/2019 PSE localization.',
+    intuition:
+      'Turns UU PDP legal principles into concrete engineering deadlines and operational audits -- especially regional residency for Public PSE and OJK/BI fintech systems.',
+    domain: 'gcp',
+    seeChapterId: 'ch-7-7',
+  },
+  {
+    id: 'my-pdpa-2024',
+    term: 'Malaysia PDPA 2024',
+    aliases: ['PDPA Amendment 2024', 'JPDP'],
+    oneLiner:
+      'Malaysia Personal Data Protection Amendment Act 2024 introducing 72h breach notices, locally resident DPOs, biometric sensitivity, direct processor liability, TIAs, and RM 1M / 3-year penalties.',
+    intuition:
+      'Upgrades Malaysia privacy enforcement from controller-only notices to active JPDP audits where eKYC face templates are sensitive data and cloud processors share direct statutory liability.',
+    domain: 'gcp',
+    seeChapterId: 'ch-7-7',
+  },
+  {
+    id: 'gdpr',
+    term: 'GDPR',
+    aliases: ['EU GDPR', 'Right to Erasure', 'Art. 17'],
+    oneLiner:
+      'European Union General Data Protection Regulation establishing 72h breach notices, Art. 17 Right to Erasure, Art. 22 automated-decision limits, SCCs+TIA transfers, and fines up to 4% of global annual turnover.',
+    intuition:
+      'The architectural template behind modern SEA and global privacy laws: design storage, logging, and AI pipelines for GDPR rigor once and regional compliance becomes far easier.',
+    domain: 'gcp',
+    seeChapterId: 'ch-7-7',
+  },
+  {
+    id: 'sg-pdpa',
+    term: 'Singapore PDPA',
+    aliases: ['PDPC', 'Transfer Limitation Obligation'],
+    oneLiner:
+      'Singapore Personal Data Protection Act enforced by PDPC requiring universal DPO designation, 3-calendar-day breach notices (>= 500 individuals or significant harm), comparable cross-border protection, and fines up to 10% SG turnover.',
+    intuition:
+      'Regional SEA hub standard centered on practical accountability: appoint a DPO from day one, minimize NRIC collection, and contractually enforce comparable protection on cross-border APIs.',
+    domain: 'gcp',
+    seeChapterId: 'ch-7-7',
+  },
+  {
+    id: 'ccpa-cpra',
+    term: 'CCPA/CPRA',
+    aliases: ['CPPA', 'Global Privacy Control', 'Sec-GPC'],
+    oneLiner:
+      'California Consumer Privacy Act / Rights Act enforcing opt-out of sale or sharing, automated Global Privacy Control (Sec-GPC: 1) honoring, Sensitive Personal Information limits, and consumer deletion rights.',
+    intuition:
+      'Treat browser Sec-GPC headers like an automated Do Not Sell/Share toggle at your API gateway and bind analytics vendors strictly as Service Providers.',
+    domain: 'gcp',
+    seeChapterId: 'ch-7-7',
+  },
+  {
+    id: 'eu-ai-act',
+    term: 'EU AI Act',
+    aliases: ['EU AI Office', 'high-risk AI'],
+    oneLiner:
+      'Risk-tiered European AI governance regulation banning unacceptable practices (up to 7% global turnover) and requiring dataset lineage, human oversight, and incident logging for high-risk AI systems.',
+    intuition:
+      'Brings regulated safety-engineering rigor to ML and GenAI: prove what training data entered a model, keep a human override in the loop, and block prohibited biometric profiling in CI.',
+    domain: 'genai',
+    seeChapterId: 'ch-7-7',
+  },
+  {
+    id: 'crypto-shredding',
+    term: 'Crypto-Shredding',
+    aliases: ['per-subject DEK', 'envelope shredding'],
+    oneLiner:
+      'Envelope encryption pattern assigning each data subject a dedicated Data Encryption Key (DEK) so destroying that key renders historical Parquet, Iceberg, and WORM backup copies unreadable in O(1) time.',
+    intuition:
+      'Instead of rewriting 400 immutable Parquet files and cracking open cold backups to delete one user, lock their data with a personal key and melt the key on DSAR erasure.',
+    domain: 'de',
+    seeChapterId: 'ch-1-9',
+  },
+  {
+    id: 'dsar',
+    term: 'DSAR',
+    aliases: ['Data Subject Access Request', 'DSAR erasure'],
+    oneLiner:
+      'Formal statutory request by an individual to access, export, correct, or erase their personal data across OLTP tables, lakehouse snapshots, event streams, backups, and RAG vector indexes.',
+    intuition:
+      'A full-stack distributed systems test of data lineage: if SQL DELETE leaves copies in Kafka, Parquet, and pgvector, the DSAR audit fails.',
+    domain: 'de',
+    seeChapterId: 'ch-1-9',
+  },
+  {
+    id: 'dpia',
+    term: 'DPIA',
+    aliases: ['Data Protection Impact Assessment', 'Transfer Impact Assessment'],
+    oneLiner:
+      'Structured pre-launch privacy risk assessment required before high-risk processing (AI scoring, biometric eKYC, large-scale profiling) or cross-border transfers (TIA) under UU PDP, MY PDPA 2024, and GDPR.',
+    intuition:
+      'Like a security threat model for personal data: map every field, region hop, retention window, and mitigation before shipping the feature to production.',
+    domain: 'systems',
+    seeChapterId: 'ch-7-7',
+  },
+  {
+    id: 'dpo',
+    term: 'Data Protection Officer',
+    aliases: ['Pejabat PDP', 'Privacy Officer'],
+    oneLiner:
+      'Independent compliance officer mandated under UU PDP (Pejabat PDP), Malaysia PDPA 2024 (locally resident JPDP-registered), Singapore PDPA (all orgs), and GDPR Art. 37 to oversee DPIAs, audits, and 72h breach filings.',
+    intuition:
+      'The organization statutory privacy point of contact: engineering owns breach telemetry and erasure pipelines while the DPO owns regulatory filings and independent audit sign-off.',
+    domain: 'systems',
+    seeChapterId: 'ch-7-7',
+  },
+  {
+    id: 'data-residency',
+    term: 'Data Residency',
+    aliases: ['resourceLocations', 'data localization'],
+    oneLiner:
+      'Cloud infrastructure control pinning storage, compute, and KMS keys to approved geographic regions (such as asia-southeast2 Jakarta or europe-west1) via Org Policy constraints/gcp.resourceLocations.',
+    intuition:
+      'Enforce region boundaries in Terraform and GCP Org Policies at deploy time so no developer accidentally creates a us-central1 bucket holding regulated Indonesian or EU PII.',
+    domain: 'gcp',
+    seeChapterId: 'ch-1-9',
+  },
 ];
 
 export const GLOSSARY_BY_ID: Record<string, GlossaryEntry> = Object.fromEntries(

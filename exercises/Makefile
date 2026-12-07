@@ -1,4 +1,4 @@
-.PHONY: doctor test-all test-python test-sql test-dsa test-iac test-genai test-data-platform test-polars-duckdb kata-reset timed-dsa
+.PHONY: doctor test-all test-python test-sql test-dsa test-iac test-genai test-data-platform test-privacy test-polars-duckdb kata-reset timed-dsa
 
 PYTHON := python/.venv/bin/python
 TARGET ?= solutions
@@ -26,6 +26,9 @@ test-genai:
 
 test-data-platform:
 	$(PYTHON) kata.py test data-platform --target $(TARGET)
+
+test-privacy:
+	$(PYTHON) kata.py test privacy --target $(TARGET)
 
 test-polars-duckdb:
 	$(PYTHON) kata.py test polars-duckdb --target $(TARGET)

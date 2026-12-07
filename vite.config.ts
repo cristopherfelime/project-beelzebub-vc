@@ -63,7 +63,8 @@ export default defineConfig({
           if (
             normalized.includes('/src/labs/GitCloudLab.tsx') ||
             normalized.includes('/src/engines/gitEngine.ts') ||
-            normalized.includes('/src/engines/gcpEngine.ts')
+            normalized.includes('/src/engines/gcpEngine.ts') ||
+            normalized.includes('/src/engines/privacyEngine.ts')
           ) {
             return 'sandbox-labs-cloud';
           }

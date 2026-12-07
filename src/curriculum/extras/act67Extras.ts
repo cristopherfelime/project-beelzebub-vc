@@ -266,6 +266,68 @@ export const ACT_67_EXTRAS: ExtraContentPack = {
       pitfall:
         'Jumping straight into Kafka/Kubernetes boxes at minute 2 without NFR numbers or running out of time before failure modes.',
     },
+
+    // ======================== GLOBAL & SEA DATA PRIVACY LAWS (6 cards) ========================
+    {
+      id: 'fc-priv-05',
+      tag: 'gcp',
+      prompt: 'Summarize Indonesia UU PDP (Law No. 27/2022) + PP 33/2026 key dates, breach SLA, DPO/DPIA triggers, and max penalty.',
+      hint: 'Promulgated Jul 16, 2026 -> full effect Jan 16, 2027; 3x24h clock and 2% annual revenue cap.',
+      answer:
+        'UU PDP (Law No. 27/2022) ended its 2-year adjustment window on Oct 17, 2024, and implementing Government Regulation PP 33/2026 (promulgated Jul 16, 2026) takes full effect Jan 16, 2027 under Badan PDP / Komdigi interim (+ OJK/BI for fintech). It mandates 3x24h (72h) written breach notice to BOTH authority and subjects, Pejabat PDP (DPO) & DPIAs for AI/profiling/large-scale specific data, cross-border safeguards, and fines up to 2% of annual revenue plus criminal liability.',
+      pitfall:
+        'Notifying only the regulator within 72h while forgetting affected Indonesian data subjects, or ignoring PP 71/2019 domestic storage rules for Public PSE.',
+    },
+    {
+      id: 'fc-priv-06',
+      tag: 'gcp',
+      prompt: 'What 5 major engineering changes did the Malaysia PDPA Amendment Act 2024 introduce under JPDP enforcement?',
+      hint: 'Local DPO, 72h breach notice, biometric eKYC, direct processor liability, and TIAs replacing the whitelist.',
+      answer:
+        'Under phased 2025-2026 JPDP enforcement, Malaysia PDPA Amendment 2024 introduced: 1) mandatory locally resident DPO registered with JPDP, 2) mandatory 72-hour breach notice for significant harm, 3) classification of biometric data (eKYC face/liveness templates) as Sensitive Personal Data, 4) direct statutory liability on Data Processors plus Right to Data Portability, and 5) Transfer Impact Assessments (TIAs) replacing the old country whitelist, with fines up to RM 1,000,000 and/or 3 years imprisonment.',
+      pitfall:
+        'Assuming cloud/AI SaaS vendors are immune as mere "data processors" or deploying facial eKYC without explicit sensitive-data consent and a registered Malaysia DPO.',
+    },
+    {
+      id: 'fc-priv-07',
+      tag: 'gcp',
+      prompt: 'What are EU GDPR core technical articles (Art. 17, Art. 22, Art. 33, Art. 35), cross-border rules, and max fine tier?',
+      hint: 'Erasure, automated decisions, 72h breach notice, DPIA, SCCs + TIA, and 4% global turnover.',
+      answer:
+        'EU GDPR enforces Art. 17 Right to Erasure, Art. 22 safeguards against solely automated decisions with legal effect, Art. 33 72-hour DPA breach notice (plus Art. 34 subject notice for high risk), and Art. 35 DPIAs for high-risk profiling. Transfers outside EEA (`europe-west1`) require EU adequacy or SCCs + TIA + supplementary encryption (CMEK), with Tier-2 fines up to 4% of global annual turnover or EUR 20M.',
+      pitfall:
+        'Signing Standard Contractual Clauses (SCCs) as a paperwork checkbox without a Transfer Impact Assessment (TIA) or supplementary encryption controls.',
+    },
+    {
+      id: 'fc-priv-08',
+      tag: 'gcp',
+      prompt: 'Compare Singapore PDPA, US California CCPA/CPRA, and US HIPAA breach clocks and core engineering controls.',
+      hint: '3 calendar days & 10% SG turnover vs Sec-GPC: 1 opt-out vs 60-day PHI + BAA + encryption Safe Harbor.',
+      answer:
+        'Singapore PDPA (PDPC) mandates a DPO for every org, 3-calendar-day (72h) breach notice for significant harm or >= 500 individuals, comparable cross-border protection, and fines up to 10% SG annual turnover or SGD 1M. US CCPA/CPRA (CPPA) enforces `Sec-GPC: 1` opt-out of sale/sharing, Sensitive Personal Info limits, and breach notice without unreasonable delay. US HIPAA (HHS OCR) requires signed BAAs for PHI, 60-day (1440h) breach reporting, and grants encryption Safe Harbor when KMS keys remain uncompromised.',
+      pitfall:
+        'Shipping patient PHI to a non-BAA LLM endpoint or ignoring browser `Sec-GPC: 1` opt-out headers in analytics middleware.',
+    },
+    {
+      id: 'fc-priv-09',
+      tag: 'genai',
+      prompt: 'How does the EU AI Act risk-tier model affect ML/GenAI engineering, and why cannot LLM "unlearning" replace DSAR architecture?',
+      hint: 'Prohibited (7% fine) vs High-Risk dataset lineage/oversight, and pre-training PII scrubbing vs RAG ACLs.',
+      answer:
+        'The EU AI Act bans unacceptable practices (social scoring, untargeted facial scraping -- up to 7% global turnover) and imposes immutable dataset lineage, bias/robustness testing, 6+ month logging, and human oversight on high-risk AI (up to 3%). For GenAI DSAR compliance, approximate weight "unlearning" cannot cryptographically prove erasure; keep raw PII out of base/LoRA training sets via ingress scrubbing and enforce RAG tenant/subject ACLs plus vector deletion.',
+      pitfall:
+        'Fine-tuning an internal LoRA adapter on unredacted customer support chats containing NIK/MyKad numbers and assuming a prompt rule ("never repeat PII") satisfies Art. 17.',
+    },
+    {
+      id: 'fc-priv-10',
+      tag: 'genai',
+      prompt: 'State the exact regex/validator precedence order for a Multi-Country SEA Ingress PII Redactor and why PAN must run before ID NIK.',
+      hint: 'Both payment PANs and Indonesian NIKs can be 16 digits.',
+      answer:
+        'Run ingress redaction in strict precedence: 1) Luhn-validated payment PAN (`[REDACTED_PAN]`) FIRST, 2) 16-digit Indonesian NIK (`[REDACTED_ID_NIK]`), 3) formatted Indonesian NPWP `XX.XXX.XXX.X-XXX.XXX` (`[REDACTED_ID_NPWP]`), 4) Malaysian MyKad hyphenated or hyphenless (`[REDACTED_MYKAD]`), 5) SEA/international phones (`[REDACTED_PHONE]`), 6) email (`[REDACTED_EMAIL]`). Running Luhn PAN first prevents 16-digit Visa/Mastercard numbers from being misclassified as Indonesian NIKs.',
+      pitfall:
+        'Running a greedy 16-digit NIK regex before Luhn card validation or only matching hyphenated MyKad (`YYMMDD-PB-####`) while missing 12-digit hyphenless MyKad inputs.',
+    },
   ],
   drills: [
     {
@@ -638,6 +700,108 @@ assert pass_at_5 >= 0.95 and raw_agreement >= 0.90  # Ships broken agent!`,
         'Sending unscaled 300-DPI rasterizations of already-digital PDF pages to Vision LLMs without local layout parsing first, compounded by missing Redis per-tenant token budgets and un-jittered multi-provider retry loops.',
       preventionRule:
         'Extract digital PDF text locally (`Docling`) and route only scanned/chart pages downscaled <=150 DPI through an LLM Gateway enforcing atomic Redis tenant budgets, semantic cache scopes, and circuit-broken jittered fallback.',
+    },
+    {
+      id: 'priv-id-pp33-72h-breach-triage',
+      track: 'gcp',
+      severity: 'critical',
+      title: 'P3: Unencrypted Jakarta Fintech Leak Waits 9 Days Before Notifying Badan PDP & Data Subjects',
+      symptom:
+        'An engineer discovers a misconfigured GCS export containing 18,000 unencrypted Indonesian NIK, NPWP, and bank account records, closes the bucket ACL, and waits 9 days for a full root-cause postmortem before notifying Komdigi / Badan PDP or customers.',
+      artifactTitle: 'incident_timeline.log + pp33_audit.txt',
+      artifactCode: `T+0h   (Day 0): SOC confirms public GCS bucket exposed 18,000 plaintext ID NIK + financial rows.
+T+2h   (Day 0): Bucket ACL locked; Cloud KMS CMEK was NOT used (plaintext CSV export).
+T+72h  (Day 3): Engineering delays regulatory notice pending complete forensics report.
+T+216h (Day 9): Company emails regulator only (no notice sent to affected customers).
+
+# Regulatory Finding under Indonesia UU PDP (Law 27/2022) + PP 33/2026 (eff. Jan 16, 2027):
+# - Statutory breach window: 3x24 hours (72h) EXCEEDED by 144 hours!
+# - Mandatory dual notice (authority + affected data subjects) VIOLATED!`,
+      question:
+        'Why did waiting 9 days for a complete postmortem violate Indonesia UU PDP + PP 33/2026, and what technical safeguard could have qualified for Safe Harbor?',
+      options: [
+        {
+          id: 'a',
+          label: 'Indonesia UU PDP grants a 60-day grace window like HIPAA, so only skipping OJK notification caused the violation.',
+          explanation:
+            'The 60-day window belongs to US HIPAA; Indonesia UU PDP and PP 33/2026 enforce a strict 3x24h (72-hour) breach notification clock.',
+        },
+        {
+          id: 'b',
+          label: 'Closing a public GCS bucket ACL automatically resets the statutory 72-hour clock back to zero once access stops.',
+          explanation:
+            'Containment stops further exfiltration but never resets the statutory discovery clock (`T0`) once unauthorized exposure of plaintext PII has occurred.',
+        },
+        {
+          id: 'c',
+          label: 'UU PDP + PP 33/2026 mandate 3x24h dual notice to authority and subjects; uncompromised CMEK avoids plaintext exposure.',
+          explanation:
+            'Under UU PDP Art. 46 and PP 33/2026, written notice must reach BOTH the authority and affected data subjects within 72h (phased updates are allowed); CMEK with uncompromised keys protects ciphertext.',
+        },
+        {
+          id: 'd',
+          label: 'Under PP 33/2026, only breaches exceeding 100,000 Indonesian NIK records require notifying affected data subjects.',
+          explanation:
+            'UU PDP and PP 33/2026 do not set a 100,000-record floor before subject notification is required for exposed unencrypted NIK and financial data.',
+        },
+      ],
+      correctOptionId: 'c',
+      diagnosticKeywords: ['uu-pdp', 'pp 33/2026', '72h', '3x24h', 'cmek'],
+      rootCause:
+        'Delaying notification 9 days for complete forensics missed the statutory 3x24h (72h) clock under Indonesia UU PDP + PP 33/2026, omitted mandatory affected-subject notices, and exported plaintext PII without CMEK envelope encryption.',
+      preventionRule:
+        'Automate T0 breach clock alerts (< 24h internal escalation, <= 72h phased filings to Badan PDP/Komdigi, OJK/BI, and affected subjects), ban plaintext PII bucket exports in CI, and encrypt exports with controller-managed KMS keys.',
+    },
+    {
+      id: 'priv-my-pdpa-biometric-dpo',
+      track: 'gcp',
+      severity: 'critical',
+      title: 'P4: Malaysia eKYC Startup Launches Biometric Face Verification Without Local DPO, Explicit Consent, or TIA',
+      symptom:
+        'A Malaysian digital lending app ships facial liveness eKYC processed by a US third-party AI vendor, claiming "we are only a processor" and "no country whitelist exists yet" while lacking a JPDP-registered local DPO or explicit biometric consent.',
+      artifactTitle: 'ekyc_onboarding.ts + jpdp_notice.log',
+      artifactCode: `// Onboarding ships bundled ToS checkbox (no explicit biometric consent):
+await usVendorApi.verifyFaceEmbedding({
+  mykad: "920418-14-5678",
+  faceTemplateVector: livenessEmbedding, // Sensitive Personal Data under MY PDPA 2024!
+  transferRegion: "us-central1",         // Zero TIA / equivalent-protection review!
+});
+// Registered locally resident Malaysia DPO: NONE
+// Cloud vendor DPA clause: "Processor bears zero statutory PDPA liability"`,
+      question:
+        'Which Malaysia PDPA Amendment Act 2024 requirements did this biometric eKYC launch violate simultaneously?',
+      options: [
+        {
+          id: 'a',
+          label: 'Malaysia PDPA 2024 bans all facial recognition software nationwide and prohibits storing MyKad numbers in Postgres.',
+          explanation:
+            'MY PDPA 2024 does not ban eKYC nationwide; it classifies biometric data as Sensitive Personal Data requiring explicit consent, security controls, DPO oversight, and valid transfer safeguards.',
+        },
+        {
+          id: 'b',
+          label: 'Biometrics need explicit sensitive consent, cross-border needs TIA, local DPO is mandatory, and processors carry liability.',
+          explanation:
+            'MY PDPA Amendment 2024 expanded sensitive data to include biometrics, replaced the country whitelist with TIAs/equivalent protection, mandated a locally resident JPDP-registered DPO, and imposed direct processor liability (up to RM 1M / 3y).',
+        },
+        {
+          id: 'c',
+          label: 'Data processors remain exempt from JPDP penalties until the Ministry of Digital publishes a new country whitelist.',
+          explanation:
+            'The 2024 amendment repealed the inactive whitelist mechanism and explicitly established direct statutory security obligations and penalties on Data Processors.',
+        },
+        {
+          id: 'd',
+          label: 'Only hyphenated MyKad strings trigger PDPA 2024 rules; converting MyKad to 12 digits or vectors removes PDPA scope.',
+          explanation:
+            'Stripping hyphens or encoding face templates as vector embeddings still identifies individuals and remains regulated personal and sensitive biometric data under JPDP enforcement.',
+        },
+      ],
+      correctOptionId: 'b',
+      diagnosticKeywords: ['pdpa', 'biometric', 'dpo', 'tia', 'processor'],
+      rootCause:
+        'Shipping facial eKYC to a US vendor without explicit sensitive-data consent, a Transfer Impact Assessment (TIA), a locally resident JPDP-registered DPO, or direct processor security compliance violated core Malaysia PDPA Amendment 2024 mandates.',
+      preventionRule:
+        'Register a locally resident Malaysia DPO with JPDP, capture explicit separate consent for biometric eKYC templates, complete TIAs with equivalent-protection contracts before cross-border transfers, and bind sub-processors to direct PDPA 2024 security & 72h breach SLAs.',
     },
   ],
 };

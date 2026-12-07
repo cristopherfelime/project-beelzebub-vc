@@ -1,9 +1,37 @@
 # AGENTS/STATE.md — `project-beelzebub-vc` (`beelzebub-sandbox`)
 
 ## Current Bookmark
-- **Phase:** **Beelzebub v3.1 Tier-2B — Optional Google Colab GPU Burst Labs Complete & Verified (200 CUs/mo Pool)**
-- **Last Updated:** 2026-11-25T13:28:00+08:00
-- **Last Active Agent:** Jasmin (Gemini, Wave C doc sync & closure on `main`)
+- **Phase:** **Beelzebub v3.1 — Data Privacy Laws & Privacy-by-Design Expansion Complete & Verified**
+- **Last Updated:** 2026-12-07T11:30:00+08:00
+- **Last Active Agent:** Jasmin (Gemini, Swarm Delivery & Final Doc Sync on `main`)
+
+---
+
+## Beelzebub v3.1 — Data Privacy Laws & Privacy-by-Design Expansion (2026-12-07 11:30 +08:00)
+
+Expanded **Beelzebub v3.1** with comprehensive **Global & SEA Data Privacy Laws & Privacy-by-Design Engineering** coverage -- uniting **Indonesia UU PDP (Law 27/2022) + PP 33/2026 (eff. Jan 16, 2027) + PP 71/2019**, **Malaysia PDPA Amendment Act 2024**, **EU GDPR**, **Singapore PDPA**, **US CCPA/CPRA**, **US HIPAA**, and the **EU AI Act** across two new chapters, a pure privacy simulation engine, a new interactive `GitCloudLab` Tab 4 workbench, 12 glossary entries, 10 flashcards, 4 Chaos Drills, and a pure-stdlib Python kata pack (`exercises/privacy/`):
+
+1. **Pillar 1 -- Pure Privacy Engine, Glossary & Spaced-Repetition Content (`src/engines/privacyEngine.ts`, `src/__tests__/privacyEngine.test.ts`, `src/engines/glossaryEngine.ts`, `src/curriculum/extras/{act01Extras,act67Extras}.ts`):**
+   - Created `src/engines/privacyEngine.ts` (15th pure Node-safe engine, 0 React imports, 0 browser globals) exporting `PRIVACY_JURISDICTIONS` (7 frameworks), `evaluateCrossBorderTransfer`, `evaluateBreachTriage`, `simulateDsarErasure`, and `scrubSeaAndGlobalPii` (strict precedence: Luhn PAN -> 16-digit ID NIK -> ID NPWP -> MY MyKad hyphenated/hyphenless -> SEA/intl phone -> email), verified by `13` unit tests in `src/__tests__/privacyEngine.test.ts`.
+   - Added `12` unique privacy/governance entries to `src/engines/glossaryEngine.ts` (`136` terms total: `uu-pdp`, `pp-33-2026`, `my-pdpa-2024`, `gdpr`, `sg-pdpa`, `ccpa-cpra`, `eu-ai-act`, `crypto-shredding`, `dsar`, `dpia`, `dpo`, `data-residency`).
+   - Added `10` SM-2 flashcards (`fc-priv-01`..`fc-priv-10`, `174` total) and `4` Chaos Drills (`priv-lakehouse-crypto-shredding`, `priv-cross-border-residency-leak`, `priv-id-pp33-72h-breach-triage`, `priv-my-pdpa-biometric-dpo`, `56` total).
+2. **Pillar 2 -- Two New Deep Chapters & Curriculum Index Sync (`src/curriculum/acts/{act1,act7}.ts`, `src/curriculum/actIndex.ts`, `src/engines/interviewEngine.ts`, `src/__tests__/curriculumIntegrity.test.ts`):**
+   - Appended **`ch-1-9`** (`number: '1.9'`, `Lakehouse Data Governance, Crypto-Shredding, DSAR Erasure & Cross-Border Residency`) to `ACT_1.chapters` (`4` sections, `2` visuals incl. `vis-ch-1-9-dsar-shred-lanes` `timeline-lanes` + `vis-ch-1-9-residency-flow` `animated-flow`, `2` code comparisons, `2` Math AST internals, `5` anti-bias quiz questions).
+   - Appended **`ch-7-7`** (`number: '7.7'`, `Global & SEA Data Privacy Laws -- Indonesia UU PDP / PP 33/2026, Malaysia PDPA 2024, GDPR & AI Governance`) to `ACT_7.chapters` (`4` sections, `3` visuals incl. `vis-ch-7-7-jurisdiction-matrix` `matrix-grid` + `vis-ch-7-7-breach-72h-timeline` `timeline-lanes` + `vis-ch-7-7-privacy-by-design-flow` `animated-flow`, `2` code comparisons, `2` Math AST internals, `5` anti-bias quiz questions).
+   - Synced `src/curriculum/actIndex.ts` (`54` chapters, `113` visuals, `1:1` parity), `src/engines/interviewEngine.ts` (`ROLE_TRACKS`: `full-staff` 54, `data-engineer` 37, `mlops` 38, `applied-genai` 25, `platform-sre` 31), and `src/__tests__/curriculumIntegrity.test.ts` (`54` chapters, `270` quizzes, `>= 174` flashcards, `>= 56` drills, `privacyEngine.ts` pure-engine assertion).
+3. **Pillar 3 -- Interactive `GitCloudLab` Tab 4, `App.tsx` Registration & Chunk Pinning (`src/labs/GitCloudLab.tsx`, `src/App.tsx`, `vite.config.ts`):**
+   - Extended `GitCloudLab.tsx` with **Tab 4: `Privacy Laws & Residency (ID/MY/GDPR)`** (`gitcloud-tab-privacy` <-> `gitcloud-panel-privacy`, WAI-ARIA 1.2 compliant, tab-aware `<AiStudioTip />`) featuring 4 interactive workbenches (7-Jurisdiction Reference Matrix, Cross-Border Residency & Transfer Evaluator, 72h Multi-Jurisdiction Breach Triage Simulator, and DSAR Crypto-Shredding + Multi-Country SEA PII Scrubber).
+   - Registered `'privacy-residency-lab'` in `REGISTERED_LAB_ACTIVITY_IDS` (`TOTAL_LAB_ACTIVITIES = 22`), added `'privacy'` to `VALID_GIT_CLOUD_TABS`, updated the `'git-cloud'` lab subtitle in `src/App.tsx`, and pinned `/src/engines/privacyEngine.ts` to `'sandbox-labs-cloud'` in `vite.config.ts`.
+4. **Pillar 4 -- Offline Privacy Kata Pack & CI Gate (`exercises/privacy/`, `exercises/kata.py`, `exercises/Makefile`, `.github/workflows/ci.yml`):**
+   - Created `exercises/privacy/` (`README.md`, `starter/katas.py`, `solutions/katas.py`, `test_privacy_katas.py`) implementing `6` pure Python 3.12 stdlib katas (`scrub_sea_pii`, `CryptoShredVault`, `evaluate_cross_border_transfer`, `triage_breach_deadlines`, `plan_dsar_erasure`, `validate_dpia_and_consent`) with `14` pytest tests.
+   - Registered `"privacy"` in `exercises/kata.py` (`10` exercise packs / `11` `kata.py` targets), added `test-privacy` to `exercises/Makefile`, and appended `exercises/privacy` to `.github/workflows/ci.yml` (`11` offline Python suites).
+
+### Post-Privacy-Expansion v3.1 Verification Evidence (2026-12-07 11:30 +08:00)
+- **`npm run typecheck` (`tsc --noEmit`):** Exit `0` (`0` errors).
+- **`npm test` (`vitest run`):** **`12/12` test files, `118/118` tests passed** in `1.07s` (`privacyEngine.test.ts`: `13` tests; `curriculumIntegrity.test.ts`: `11` tests).
+- **`npm run build` (`tsc --noEmit && vite build`):** **`87 modules transformed`**, built in `1.78s` (`0` JS chunks > 500 kB; largest: `crucible-data-fxPpyGt1.js` `316.24 kB`) -> `dist/assets/index-C9_jCCJ_.js` (**`125.69 kB`**, `125,694 B`, gzip `36.13 kB`), `dist/assets/app-core-HolNnx0l.js` (**`121.02 kB`**, `121,023 B`, gzip `40.79 kB`), `dist/assets/ChapterReader-CdD-zNMA.js` (**`127.89 kB`**, `127,886 B`, gzip `35.20 kB`, `0` static `sandbox-labs-cloud` or `sandbox-labs-mlops` imports), `dist/assets/sandbox-labs-cloud-wPTjq3aR.js` (**`147.27 kB`**, `147,266 B`, gzip `43.05 kB`), `dist/assets/index-oTQ3tIuX.css` (**`53.67 kB`**, `53,674 B`, gzip `9.20 kB`), `dist/sql-wasm.wasm` (**`688,280 B`**, gzip `336,401 B`).
+- **`exercises/python/.venv/bin/pytest -q ...` (all 11 Python suites incl. `exercises/privacy` `14` tests):** **`265 passed in 10.97s`**.
+- **Runtime Curriculum & Hygiene Parity:** **8 Acts, 54 Chapters, 270 Quiz Questions, 174 Flashcards, 56 Chaos Drills, 136 Glossary Terms, 29 Structural SVG Diagrams (`53` animated-flow, `113` total visuals), 58 Step 3 Math AST internals, 7 Privacy Jurisdictions, 22 Registered Lab Activities, 10 Exercise Packs / 11 `kata.py` Targets**; `0` non-SVG external URLs, `0` React/network leaks in `src/engines/` & `src/state/`, `0` Unicode emojis across `src/`, `exercises/privacy/`, `.github/workflows/ci.yml`, and docs; WAI-ARIA 1.2 compliant Tab 4; `0` leftover `.practice/` or `incidents/*/work/` dirs.
 
 ---
 

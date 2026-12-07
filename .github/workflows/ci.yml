@@ -79,7 +79,7 @@ jobs:
         working-directory: exercises/python
         run: uv sync --frozen
 
-      - name: Run offline Python, SQL-DE, DSA, GenAI, Data-Platform, IaC, Capstone, Incident, Cloud-Lab, and Colab-Lab suites
+      - name: Run offline Python, SQL-DE, DSA, GenAI, Data-Platform, Privacy, IaC, Capstone, Incident, Cloud-Lab, and Colab-Lab suites
         run: |
           exercises/python/.venv/bin/pytest -q \
             exercises/python \
@@ -87,6 +87,7 @@ jobs:
             exercises/dsa \
             exercises/genai \
             exercises/data-platform \
+            exercises/privacy \
             exercises/iac \
             capstones/tools/test_capstone_tools.py \
             incidents/test_incidents.py \

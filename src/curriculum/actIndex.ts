@@ -656,6 +656,43 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "data-engineer",
           "mlops"
         ]
+      },
+      {
+        "id": "ch-1-9",
+        "actId": "act-1",
+        "number": "1.9",
+        "title": "Lakehouse Data Governance, Crypto-Shredding, DSAR Erasure & Cross-Border Residency",
+        "subtitle": "Per-subject DEK envelope encryption across immutable Parquet/Iceberg & backups, Kafka/RAG tombstoning, retention-vs-erasure decoupling, and regional cloud pinning (ID/MY/EU)",
+        "estimatedMinutes": 35,
+        "professions": [
+          "de",
+          "gcp",
+          "systems"
+        ],
+        "painFirst": {
+          "headline": "A fintech runs DELETE FROM users for a DSAR erasure, yet raw NIK/MyKad PII survives across 400 Parquet snapshots, Kafka, RAG vectors, and US backups"
+        },
+        "sectionsCount": 4,
+        "visualsCount": 2,
+        "quizCount": 5,
+        "unlocksFlashcardIds": [
+          "fc-priv-01",
+          "fc-priv-02",
+          "fc-priv-03",
+          "fc-priv-04"
+        ],
+        "relatedDrillIds": [
+          "priv-lakehouse-crypto-shredding",
+          "priv-cross-border-residency-leak"
+        ],
+        "relatedLabTrack": "git-cloud",
+        "relatedExercisePath": "exercises/privacy",
+        "roleCoreTracks": [
+          "data-engineer",
+          "mlops",
+          "applied-genai",
+          "platform-sre"
+        ]
       }
     ]
   },
@@ -2308,6 +2345,47 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "WeightedRouter",
           "asof_binary_search"
         ],
+        "roleCoreTracks": [
+          "data-engineer",
+          "mlops",
+          "applied-genai",
+          "platform-sre"
+        ]
+      },
+      {
+        "id": "ch-7-7",
+        "actId": "act-7",
+        "number": "7.7",
+        "title": "Global & SEA Data Privacy Laws -- Indonesia UU PDP / PP 33/2026, Malaysia PDPA 2024, GDPR & AI Governance",
+        "subtitle": "Indonesia UU PDP (Law 27/2022) + PP 33/2026 (eff. Jan 16, 2027), Malaysia PDPA Amendment 2024, EU GDPR, Singapore PDPA, US CCPA/CPRA, HIPAA, EU AI Act & Privacy-by-Design Engineering",
+        "estimatedMinutes": 40,
+        "professions": [
+          "systems",
+          "gcp",
+          "de",
+          "mlops",
+          "genai"
+        ],
+        "painFirst": {
+          "headline": "An 11-Day Unreported Bucket Leak & PII-Contaminated LLM Fine-Tune Triggers Simultaneous Exposure Under Indonesia PP 33/2026, Malaysia PDPA 2024 & EU GDPR"
+        },
+        "sectionsCount": 4,
+        "visualsCount": 3,
+        "quizCount": 5,
+        "unlocksFlashcardIds": [
+          "fc-priv-05",
+          "fc-priv-06",
+          "fc-priv-07",
+          "fc-priv-08",
+          "fc-priv-09",
+          "fc-priv-10"
+        ],
+        "relatedDrillIds": [
+          "priv-id-pp33-72h-breach-triage",
+          "priv-my-pdpa-biometric-dpo"
+        ],
+        "relatedLabTrack": "git-cloud",
+        "relatedExercisePath": "exercises/privacy",
         "roleCoreTracks": [
           "data-engineer",
           "mlops",

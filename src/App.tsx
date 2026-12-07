@@ -143,7 +143,7 @@ const LABS: LabMeta[] = [
   {
     id: 'git-cloud',
     title: 'Git, GCP & K8s',
-    subtitle: 'Commit DAGs, Vertex AI, GKE, $10/mo GDP & $300 credit budget',
+    subtitle: 'Commit DAGs, GCP FinOps, IAM/VPC & Data Privacy Laws / Residency (ID/MY/GDPR)',
     shortcut: '7',
     accent: '#14b8a6',
   },
@@ -172,10 +172,11 @@ const REGISTERED_LAB_ACTIVITY_IDS = [
   'spark-dag-lab',
   'scala-types-lab',
   'distributed-systems-lab',
-  // GitCloudLab (3)
+  // GitCloudLab (4)
   'git-dag-visualizer',
   'gcp-cloud-blueprint',
   'gcp-net-iam',
+  'privacy-residency-lab',
 ] as const;
 
 const REGISTERED_LAB_ACTIVITY_SET = new Set<string>(REGISTERED_LAB_ACTIVITY_IDS);
@@ -190,7 +191,7 @@ const VALID_MLOPS_TABS = new Set<MlOpsTab>([
   'drift-slo',
   'rag-eval',
 ]);
-const VALID_GIT_CLOUD_TABS = new Set<GitCloudTab>(['git', 'gcp', 'net-iam']);
+const VALID_GIT_CLOUD_TABS = new Set<GitCloudTab>(['git', 'gcp', 'net-iam', 'privacy']);
 const VALID_RUST_GO_TABS = new Set<SystemsTab>(['rust', 'go', 'memory']);
 const VALID_SCALA_SPARK_TABS = new Set<ScalaSparkTab>(['spark', 'scala', 'theory']);
 
