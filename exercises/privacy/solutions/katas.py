@@ -3,9 +3,10 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import math
 import re
 import secrets
-from typing import Any
+from typing import Any, Literal, TypedDict
 
 LARGE_SCALE_RECORD_THRESHOLD = 100_000
 
@@ -18,13 +19,21 @@ VALID_BREACH_JURISDICTIONS = frozenset(
 VALID_DSAR_STORES = frozenset(
     {"oltp-postgres", "iceberg-lakehouse", "kafka-stream", "rag-vector-db", "immutable-backups"}
 )
-_VALID_SECTORS = frozenset({"private", "public", "fintech", "banking", "healthcare", "edtech"})
-_VALID_SENSITIVITIES = frozenset(
+VALID_SECTORS = frozenset({"private", "public", "fintech", "banking", "healthcare", "edtech"})
+VALID_SENSITIVITIES = frozenset(
     {"general", "specific", "sensitive", "biometric", "financial", "children"}
 )
+DSAR_STORE_ORDER: tuple[str, ...] = (
+    "rag-vector-db",
+    "oltp-postgres",
+    "kafka-stream",
+    "iceberg-lakehouse",
+    "immutable-backups",
+)
+
 _HIGH_SENSITIVITIES = frozenset({"specific", "sensitive", "biometric", "financial", "children"})
 
-# Valid Indonesian BPS/Kemendagri 2-digit province prefixes
+# Official 38 Indonesian BPS/Kemendagri 2-digit province codes (incl. 2022 Papua splits 93..96)
 _VALID_ID_PROVINCES = frozenset(
     {
         11, 12, 13, 14, 15, 16, 17, 18, 19,
@@ -38,6 +47,85 @@ _VALID_ID_PROVINCES = frozenset(
     }
 )
 
+# Official Malaysian JPN MyKad Place-of-Birth (PB) state and foreign-birth codes
+_VALID_MYKAD_PB_CODES = frozenset(
+    set(range(1, 17))
+    | set(range(21, 69))
+    | {71, 72, 74, 75, 76, 77, 78, 79}
+    | set(range(82, 94))
+    | {98, 99}
+)
+
+
+class CrossBorderTransferResult(TypedDict):
+    allowed: bool
+    decision: Literal["allow", "allow-with-conditions", "block"]
+    source_jurisdiction: str
+    target_region: str
+    is_domestic: bool
+    legal_basis: str
+    required_safeguards: list[str]
+    violations: list[str]
+    citations: list[str]
+
+
+class JurisdictionBreachEntry(TypedDict):
+    regulator: str
+    regulator_deadline_hours: float
+    subject_notification_rule: str
+    hours_remaining: float
+    status: Literal["overdue", "critical", "action-required", "exempt-encrypted"]
+    notify_regulator: bool
+    notify_subjects: bool
+    notify_controller: bool
+    direct_processor_liability: bool
+    notes: str
+
+
+class BreachTriageResult(TypedDict):
+    overall_status: Literal["overdue", "critical", "action-required", "exempt-encrypted"]
+    strictest_jurisdiction: str | None
+    min_hours_remaining: float | None
+    direct_processor_liability_jurisdictions: list[str]
+    per_jurisdiction: dict[str, JurisdictionBreachEntry]
+
+
+class DsarStoreStep(TypedDict):
+    store: str
+    priority: int
+    action: str
+    uses_crypto_shredding: bool
+    emits_tombstone: bool
+    revokes_acl: bool
+    retention_split: bool
+    verification_check: str
+
+
+class DsarErasurePlan(TypedDict):
+    subject_id: str
+    has_tax_retention_hold: bool
+    overall_strategy: Literal["full-erasure", "pseudonymized-retention-split"]
+    requires_kms_crypto_shred: bool
+    requires_kafka_tombstones: bool
+    requires_rag_acl_revoke: bool
+    audit_receipt_fields: list[str]
+    steps: list[DsarStoreStep]
+    store_actions: dict[str, DsarStoreStep]
+
+
+class DpiaConsentResult(TypedDict):
+    processing_purpose: str
+    purpose_allowed: bool
+    dpia_required: bool
+    dpo_signoff_required: bool
+    eu_ai_act_high_risk: bool
+    risk_level: Literal["blocked", "high", "medium", "low"]
+    dpia_triggers: list[str]
+    applicable_frameworks: list[str]
+    required_controls: list[str]
+    violations: list[str]
+    can_proceed: bool
+
 
 class SubjectKeyShreddedError(RuntimeError):
     """Raised when reading or writing a record whose per-subject encryption key was shredded."""
@@ -46,17 +134,34 @@ class SubjectKeyShreddedError(RuntimeError):
 # ---------------------------------------------------------------------------
 # 1. Multi-country SEA + global ingress PII scrubber
 # ---------------------------------------------------------------------------
-_PAN_CANDIDATE_RE = re.compile(r"(?<![\w+-])(?<!\d\.)\d(?:[ -]?\d){12,18}(?![\w-])(?!\.\d)")
-_NIK_CANDIDATE_RE = re.compile(r"(?<![\w+-])(?<!\d\.)\d{16}(?![\w-])(?!\.\d)")
-_NPWP_RE = re.compile(r"(?<![\w-])(?<!\d\.)\d{2}\.\d{3}\.\d{3}\.\d-\d{3}\.\d{3}(?![\w-])(?!\.\d)")
+# ISO/IEC 7812 payment card IIN prefixes (Visa, Mastercard, Amex, Discover, JCB, UnionPay)
+_PAYMENT_CARD_IIN_RE = re.compile(
+    r"^(?:4\d{12}(?:\d{3})?(?:\d{3})?"
+    r"|5[1-5]\d{14}"
+    r"|2(?:22[1-9]|2[3-9]\d|[3-6]\d{2}|7[01]\d|720)\d{12}"
+    r"|3[47]\d{13}"
+    r"|6(?:011|5\d{2}|4[4-9]\d)\d{12}"
+    r"|35(?:2[89]|[3-8]\d)\d{12}"
+    r"|62\d{14,17})$"
+)
+
+# Negative lookaheads preserve sentence-ending periods (e.g. "NIK is 3171011508920001.")
+# while preventing matches inside decimals (\.\d) or email local parts (@ / .local@).
+_TAIL_GUARD = r"(?![\w@-])(?!\.\d)(?!\.[A-Za-z0-9._%+-]+@)"
+
+_PAN_CANDIDATE_RE = re.compile(rf"(?<![\w+@-])(?<!\d\.)\d(?:[ -]?\d){{12,18}}{_TAIL_GUARD}")
+_NIK_CANDIDATE_RE = re.compile(rf"(?<![\w+@-])(?<!\d\.)\d{{16}}{_TAIL_GUARD}")
+_NPWP_RE = re.compile(
+    rf"(?<![\w@-])(?<!\d\.)\d{{2}}\.\d{{3}}\.\d{{3}}\.\d-\d{{3}}\.\d{{3}}{_TAIL_GUARD}"
+)
 _MYKAD_RE = re.compile(
-    r"(?<![\w+-])(?<!\d\.)(?:(\d{6})-(\d{2})-(\d{4})|(\d{6})(\d{2})(\d{4}))(?![\w-])(?!\.\d)"
+    rf"(?<![\w+@-])(?<!\d\.)(?:(\d{{6}})-(\d{{2}})-(\d{{4}})|(\d{{6}})(\d{{2}})(\d{{4}})){_TAIL_GUARD}"
 )
 _EMAIL_RE = re.compile(
     r"(?<![\w.+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}(?![\w-])(?!\.\d)"
 )
 _PHONE_RE = re.compile(
-    r"(?<![\w-])(?<!\d\.)(?:"
+    r"(?<![\w@-])(?<!\d\.)(?:"
     r"\+\d{1,3}(?:[ -]*\(?\d{1,4}\)?){2,5}"
     r"|"
     r"\(\d{2,4}\)[ -]?\d{3,4}[ -]?\d{3,4}"
@@ -66,7 +171,7 @@ _PHONE_RE = re.compile(
     r"0[1-9]\d{8,11}"
     r"|"
     r"\d{3}[ -]\d{3}[ -]\d{4}"
-    r")(?![\w-])(?!\.\d)"
+    rf"){_TAIL_GUARD}"
 )
 _ISO_DATE_RE = re.compile(r"^\d{4}[-/]\d{2}[-/]\d{2}$")
 
@@ -122,31 +227,33 @@ def _is_valid_indonesian_nik(digits: str) -> bool:
     return _is_valid_calendar_day(year_2d, month, day)
 
 
-def _is_valid_mykad(yymmdd: str, pb: str, serial: str) -> bool:
+def _is_valid_mykad(yymmdd: str, pb: str, serial: str, *, hyphenated: bool) -> bool:
     if len(yymmdd) != 6 or len(pb) != 2 or len(serial) != 4:
+        return False
+    if not hyphenated and yymmdd.startswith(("08", "01", "60")):
         return False
     year_2d = int(yymmdd[0:2])
     month = int(yymmdd[2:4])
     day = int(yymmdd[4:6])
     pb_num = int(pb)
-    if pb_num == 0 or (17 <= pb_num <= 20):
+    if pb_num not in _VALID_MYKAD_PB_CODES:
         return False
     return _is_valid_calendar_day(year_2d, month, day)
 
 
 def scrub_sea_pii(text: str) -> str:
     """Redact SEA and global PII with strict precedence without corrupting non-PII IDs."""
-    # 1. Payment PAN (Luhn-validated) strictly BEFORE 16-digit Indonesian NIK
+    # 1. Payment PAN (ISO/IEC 7812 IIN + Luhn) strictly BEFORE 16-digit Indonesian NIK
     def _replace_pan(match: re.Match[str]) -> str:
         raw = match.group(0)
         digits = re.sub(r"\D", "", raw)
-        if _luhn_valid(digits):
+        if _PAYMENT_CARD_IIN_RE.match(digits) and _luhn_valid(digits):
             return "[REDACTED_PAN]"
         return raw
 
     redacted = _PAN_CANDIDATE_RE.sub(_replace_pan, text)
 
-    # 2. 16-digit Indonesian NIK (valid region + plausible DDMMYY incl. female +40 day offset)
+    # 2. 16-digit Indonesian NIK (official BPS province + real calendar DDMMYY incl. female +40)
     def _replace_nik(match: re.Match[str]) -> str:
         raw = match.group(0)
         if _is_valid_indonesian_nik(raw):
@@ -158,12 +265,13 @@ def scrub_sea_pii(text: str) -> str:
     # 3. Indonesian NPWP (XX.XXX.XXX.X-XXX.XXX)
     redacted = _NPWP_RE.sub("[REDACTED_ID_NPWP]", redacted)
 
-    # 4. Malaysian MyKad (YYMMDD-PB-#### hyphenated or hyphenless)
+    # 4. Malaysian MyKad (YYMMDD-PB-#### hyphenated or hyphenless with SEA phone/PB guards)
     def _replace_mykad(match: re.Match[str]) -> str:
+        hyphenated = match.group(1) is not None
         yymmdd = match.group(1) or match.group(4)
         pb = match.group(2) or match.group(5)
         serial = match.group(3) or match.group(6)
-        if yymmdd and pb and serial and _is_valid_mykad(yymmdd, pb, serial):
+        if yymmdd and pb and serial and _is_valid_mykad(yymmdd, pb, serial, hyphenated=hyphenated):
             return "[REDACTED_MYKAD]"
         return match.group(0)
 
@@ -208,6 +316,10 @@ def _xor_bytes(left: bytes, right: bytes) -> bytes:
     return bytes(a ^ b for a, b in zip(left, right, strict=True))
 
 
+def _build_aad(subject_id: str, record_id: str) -> bytes:
+    return f"{len(subject_id)}:{subject_id}|{len(record_id)}:{record_id}".encode("utf-8")
+
+
 class CryptoShredVault:
     """Per-subject envelope encryption vault proving immutable-ciphertext crypto-shredding."""
 
@@ -249,7 +361,7 @@ class CryptoShredVault:
 
         keystream = _derive_keystream(enc_key, nonce, len(plaintext))
         ciphertext = _xor_bytes(plaintext, keystream)
-        aad = f"{subject_id}:{record_id}".encode("utf-8")
+        aad = _build_aad(subject_id, record_id)
         tag = hmac.new(mac_key, aad + b"|" + nonce + ciphertext, hashlib.sha256).digest()
 
         self._records[record_id] = nonce + tag + ciphertext
@@ -259,15 +371,15 @@ class CryptoShredVault:
         if record_id not in self._records:
             raise KeyError(f"Unknown record_id: {record_id!r}")
         owner = self._record_owners[record_id]
-        if subject_id in self._shredded_subjects or (
-            owner == subject_id and subject_id not in self._subject_keys
-        ):
-            raise SubjectKeyShreddedError(
-                f"Subject '{subject_id}' DEK was cryptographically shredded; record '{record_id}' is unrecoverable"
-            )
+        # Enforce ownership ACL BEFORE checking shredded-key status so a shredded caller
+        # trying to access another subject's live record always receives PermissionError.
         if owner != subject_id:
             raise PermissionError(
                 f"Subject '{subject_id}' is not authorized to read record '{record_id}'"
+            )
+        if subject_id in self._shredded_subjects or subject_id not in self._subject_keys:
+            raise SubjectKeyShreddedError(
+                f"Subject '{subject_id}' DEK was cryptographically shredded; record '{record_id}' is unrecoverable"
             )
 
         dek = self._subject_keys[subject_id]
@@ -281,7 +393,7 @@ class CryptoShredVault:
 
         enc_key = hmac.new(dek, b"enc:" + nonce, hashlib.sha256).digest()
         mac_key = hmac.new(dek, b"mac:" + nonce, hashlib.sha256).digest()
-        aad = f"{subject_id}:{record_id}".encode("utf-8")
+        aad = _build_aad(subject_id, record_id)
         expected_tag = hmac.new(mac_key, aad + b"|" + nonce + ciphertext, hashlib.sha256).digest()
         if not hmac.compare_digest(stored_tag, expected_tag):
             raise ValueError(f"Ciphertext authentication failed for record '{record_id}'")
@@ -305,6 +417,14 @@ class CryptoShredVault:
             raise KeyError(f"Unknown record_id: {record_id!r}")
         return self._records[record_id]
 
+    def corrupt_ciphertext_for_test(self, record_id: str) -> None:
+        """Flip a byte in the stored ciphertext for record_id to verify tamper detection."""
+        if record_id not in self._records:
+            raise KeyError(f"Unknown record_id: {record_id!r}")
+        raw = bytearray(self._records[record_id])
+        raw[-1] ^= 0xFF
+        self._records[record_id] = bytes(raw)
+
 
 # ---------------------------------------------------------------------------
 # 3. Cross-border personal data transfer compliance evaluator
@@ -313,19 +433,40 @@ _DOMESTIC_REGIONS: dict[str, frozenset[str]] = {
     "id-uu-pdp": frozenset({"asia-southeast2", "id-jakarta"}),
     "my-pdpa-2024": frozenset({"asia-southeast3", "my-kl", "malaysia"}),
     "eu-gdpr": frozenset(
-        {"eu-west1", "eu-west3", "eu-west4", "eu-central1", "eu-north1", "eea"}
+        {
+            "europe-west1",
+            "europe-west3",
+            "europe-west4",
+            "europe-west8",
+            "europe-west9",
+            "europe-west10",
+            "europe-west12",
+            "europe-north1",
+            "europe-central2",
+            "europe-southwest1",
+            "eu-west1",
+            "eu-west3",
+            "eu-west4",
+            "eu-central1",
+            "eu-north1",
+            "eea",
+        }
     ),
     "sg-pdpa": frozenset({"asia-southeast1", "sg"}),
     "us-ccpa-cpra": frozenset({"us-central1", "us-east1", "us-east4", "us-west1", "us-west2"}),
 }
+_NON_EEA_EUROPE_REGIONS = frozenset({"europe-west2", "europe-west6"})
 
 
 def _is_domestic_region(jurisdiction: str, target_region: str) -> bool:
     reg = target_region.strip().lower()
     if reg in _DOMESTIC_REGIONS[jurisdiction]:
         return True
-    if jurisdiction == "eu-gdpr" and reg.startswith("eu-"):
-        return True
+    if jurisdiction == "eu-gdpr":
+        if reg in _NON_EEA_EUROPE_REGIONS:
+            return False
+        if reg.startswith("europe-") or reg.startswith("eu-"):
+            return True
     if jurisdiction == "us-ccpa-cpra" and reg.startswith("us-"):
         return True
     return False
@@ -339,7 +480,7 @@ def evaluate_cross_border_transfer(
     has_adequacy_or_scc: bool,
     has_explicit_consent: bool,
     has_dpia_and_tia: bool,
-) -> dict[str, Any]:
+) -> CrossBorderTransferResult:
     """Evaluate cross-border personal data transfer legality across SEA, EU, and US regimes."""
     jurisdiction = source_jurisdiction.strip().lower()
     region = target_region.strip().lower()
@@ -352,11 +493,11 @@ def evaluate_cross_border_transfer(
         )
     if not region:
         raise ValueError("target_region must be non-empty")
-    if sec not in _VALID_SECTORS:
-        raise ValueError(f"Unsupported sector {sector!r}; expected one of {sorted(_VALID_SECTORS)}")
-    if sens not in _VALID_SENSITIVITIES:
+    if sec not in VALID_SECTORS:
+        raise ValueError(f"Unsupported sector {sector!r}; expected one of {sorted(VALID_SECTORS)}")
+    if sens not in VALID_SENSITIVITIES:
         raise ValueError(
-            f"Unsupported data_sensitivity {data_sensitivity!r}; expected one of {sorted(_VALID_SENSITIVITIES)}"
+            f"Unsupported data_sensitivity {data_sensitivity!r}; expected one of {sorted(VALID_SENSITIVITIES)}"
         )
 
     is_domestic = _is_domestic_region(jurisdiction, region)
@@ -365,7 +506,7 @@ def evaluate_cross_border_transfer(
     citations: list[str] = []
     legal_basis = "blocked"
     allowed = False
-    decision = "block"
+    decision: Literal["allow", "allow-with-conditions", "block"] = "block"
 
     if jurisdiction == "id-uu-pdp":
         citations.append("ID UU PDP No. 27/2022 Art. 56")
@@ -544,11 +685,24 @@ def evaluate_cross_border_transfer(
 
         if not violations:
             allowed = True
-            decision = "allow" if (is_domestic or has_adequacy_or_scc) else "allow-with-conditions"
+            decision = "allow"
             legal_basis = "domestic-residency" if is_domestic else "service-provider-dpa"
             required_safeguards.append(
                 "Honor Global Privacy Control (GPC) opt-out and Limit Use of Sensitive Personal Information signals"
             )
+
+    # Cross-cutting Healthcare PHI / HIPAA overlay
+    if sec == "healthcare":
+        citations.append("US HIPAA Privacy & Security Rules (45 CFR 164)")
+        required_safeguards.append(
+            "Execute signed HIPAA Business Associate Agreement (BAA) and restrict storage/inference to HIPAA-eligible encrypted tiers"
+        )
+        if not has_dpia_and_tia:
+            required_safeguards.append(
+                "Complete HIPAA Security Risk Analysis and strip 18 Safe Harbor identifiers prior to ML/RAG ingestion"
+            )
+            if allowed and decision == "allow":
+                decision = "allow-with-conditions"
 
     return {
         "allowed": allowed,
@@ -572,6 +726,7 @@ _BREACH_RULES: dict[str, dict[str, Any]] = {
         "deadline_hours": 72.0,
         "subject_rule": "Within 72h (3x24h) written notice to affected data subjects alongside regulator",
         "direct_processor_liability": True,
+        "supports_blanket_encryption_opt_out": False,
         "processor_note": "Processor must notify controller immediately and bears statutory security duties under UU PDP Art. 51 / PP 33/2026.",
         "controller_note": "UU PDP Art. 46 & PP 33/2026 mandate 3x24h (72h) written notice to both regulator and affected subjects.",
     },
@@ -580,7 +735,8 @@ _BREACH_RULES: dict[str, dict[str, Any]] = {
         "deadline_hours": 72.0,
         "subject_rule": "Without unnecessary delay (within 72h when significant harm threshold is met)",
         "direct_processor_liability": True,
-        "processor_note": "MY PDPA Amendment 2024 imposes direct statutory security and breach liability on data processors.",
+        "supports_blanket_encryption_opt_out": True,
+        "processor_note": "MY PDPA Amendment 2024 imposes direct statutory security liability on data processors; notify the data controller immediately so the controller files with JPDP within 72h.",
         "controller_note": "MY PDPA Amendment 2024 mandates 72h notification to JPDP for notifiable breaches.",
     },
     "eu-gdpr": {
@@ -588,6 +744,7 @@ _BREACH_RULES: dict[str, dict[str, Any]] = {
         "deadline_hours": 72.0,
         "subject_rule": "Without undue delay when breach poses high risk to rights and freedoms (Art. 34)",
         "direct_processor_liability": True,
+        "supports_blanket_encryption_opt_out": True,
         "processor_note": "GDPR Art. 33(2) requires processor to notify controller without undue delay.",
         "controller_note": "GDPR Art. 33 requires notification within 72h unless unlikely to result in risk.",
     },
@@ -596,6 +753,7 @@ _BREACH_RULES: dict[str, dict[str, Any]] = {
         "deadline_hours": 72.0,
         "subject_rule": "As soon as practicable if significant harm or significant scale (>= 500 individuals)",
         "direct_processor_liability": False,
+        "supports_blanket_encryption_opt_out": True,
         "processor_note": "Data intermediary must notify organization without undue delay (SG PDPA Sec. 26C(3)).",
         "controller_note": "SG PDPA mandates PDPC notification within 3 calendar days (72h) once assessed as notifiable.",
     },
@@ -604,6 +762,7 @@ _BREACH_RULES: dict[str, dict[str, Any]] = {
         "deadline_hours": 1440.0,
         "subject_rule": "Without unreasonable delay and no later than 60 calendar days (1440h)",
         "direct_processor_liability": True,
+        "supports_blanket_encryption_opt_out": True,
         "processor_note": "Business Associate has direct HIPAA Security Rule liability and must notify Covered Entity within 60 days.",
         "controller_note": "HIPAA Breach Notification Rule (45 CFR 164.404/408) sets a 60-day (1440h) ceiling.",
     },
@@ -622,12 +781,17 @@ def triage_breach_deadlines(
     hours_since_discovery: float,
     encrypted_with_safe_key: bool,
     is_processor: bool,
-) -> dict[str, Any]:
+) -> BreachTriageResult:
     """Compute regulator and subject breach deadlines and severity flags across jurisdictions."""
     if not jurisdictions:
         raise ValueError("jurisdictions must be a non-empty list")
-    if hours_since_discovery < 0:
-        raise ValueError("hours_since_discovery must be >= 0")
+    if (
+        isinstance(hours_since_discovery, bool)
+        or not isinstance(hours_since_discovery, (int, float))
+        or not math.isfinite(hours_since_discovery)
+        or hours_since_discovery < 0
+    ):
+        raise ValueError("hours_since_discovery must be a finite number >= 0")
 
     normalized: list[str] = []
     seen: set[str] = set()
@@ -641,9 +805,11 @@ def triage_breach_deadlines(
             seen.add(j)
             normalized.append(j)
 
-    per_jurisdiction: dict[str, dict[str, Any]] = {}
+    per_jurisdiction: dict[str, JurisdictionBreachEntry] = {}
     direct_processor_liability_jurisdictions: list[str] = []
-    overall_status = "exempt-encrypted"
+    overall_status: Literal["overdue", "critical", "action-required", "exempt-encrypted"] = (
+        "exempt-encrypted"
+    )
     strictest_jurisdiction: str | None = None
     min_hours_remaining: float | None = None
 
@@ -655,13 +821,35 @@ def triage_breach_deadlines(
         if direct_proc:
             direct_processor_liability_jurisdictions.append(j)
 
-        if encrypted_with_safe_key:
-            status = "exempt-encrypted"
+        if encrypted_with_safe_key and rule["supports_blanket_encryption_opt_out"]:
+            status: Literal["overdue", "critical", "action-required", "exempt-encrypted"] = (
+                "exempt-encrypted"
+            )
             notify_regulator = False
             notify_subjects = False
             notes = (
                 "Ciphertext protected with uncompromised key; encryption safe harbor applies. "
                 + ("Still notify controller of security incident." if is_processor else "Log incident internally.")
+            )
+        elif encrypted_with_safe_key:
+            # Indonesia UU PDP Art. 35/46 & PP 33/2026: encryption mitigates data-subject harm
+            # but is a baseline safeguard rather than a blanket HIPAA-style regulator opt-out.
+            if hours_remaining <= 0.0:
+                status = "overdue"
+            elif hours_remaining <= 24.0:
+                status = "critical"
+            else:
+                status = "action-required"
+            notify_regulator = not is_processor
+            notify_subjects = False
+            notes = (
+                "Encryption with uncompromised key mitigates data-subject harm under ID UU PDP Art. 35/46 & PP 33/2026 "
+                "but does NOT grant a blanket HIPAA-style regulator opt-out; "
+                + (
+                    "notify controller immediately to support precautionary 72h regulator brief."
+                    if is_processor
+                    else "file a precautionary 72h (3x24h) brief with PDP Authority documenting key integrity."
+                )
             )
         else:
             if hours_remaining <= 0.0:
@@ -670,14 +858,16 @@ def triage_breach_deadlines(
                 status = "critical"
             else:
                 status = "action-required"
-            notify_regulator = not is_processor or j == "my-pdpa-2024"
+            notify_regulator = not is_processor
             notify_subjects = not is_processor
             notes = str(rule["processor_note"] if is_processor else rule["controller_note"])
 
         if _STATUS_SEVERITY[status] > _STATUS_SEVERITY[overall_status]:
             overall_status = status
 
-        if min_hours_remaining is None or hours_remaining < min_hours_remaining:
+        if status != "exempt-encrypted" and (
+            min_hours_remaining is None or hours_remaining < min_hours_remaining
+        ):
             min_hours_remaining = hours_remaining
             strictest_jurisdiction = j
 
@@ -707,11 +897,7 @@ def triage_breach_deadlines(
 # 5. Multi-store DSAR erasure and tax-retention planner
 # ---------------------------------------------------------------------------
 _STORE_EXECUTION_ORDER: dict[str, int] = {
-    "rag-vector-db": 1,
-    "oltp-postgres": 2,
-    "kafka-stream": 3,
-    "iceberg-lakehouse": 4,
-    "immutable-backups": 5,
+    store: idx for idx, store in enumerate(DSAR_STORE_ORDER, start=1)
 }
 
 
@@ -719,7 +905,7 @@ def plan_dsar_erasure(
     subject_id: str,
     stores: list[str],
     has_tax_retention_hold: bool,
-) -> dict[str, Any]:
+) -> DsarErasurePlan:
     """Generate a deterministic DSAR erasure orchestration plan across heterogeneous data stores."""
     if not isinstance(subject_id, str) or not subject_id.strip():
         raise ValueError("subject_id must be a non-empty string")
@@ -740,10 +926,11 @@ def plan_dsar_erasure(
 
     ordered_stores = sorted(deduped, key=lambda s: _STORE_EXECUTION_ORDER[s])
 
-    steps: list[dict[str, Any]] = []
-    store_actions: dict[str, dict[str, Any]] = {}
+    steps: list[DsarStoreStep] = []
+    store_actions: dict[str, DsarStoreStep] = {}
 
     for idx, store in enumerate(ordered_stores, start=1):
+        entry: DsarStoreStep
         if store == "rag-vector-db":
             entry = {
                 "store": store,
@@ -868,7 +1055,7 @@ def validate_dpia_and_consent(
     uses_automated_ai_scoring: bool,
     affects_minors: bool,
     record_count: int,
-) -> dict[str, Any]:
+) -> DpiaConsentResult:
     """Enforce Purpose Limitation and evaluate mandatory DPIA & EU AI Act high-risk triggers."""
     if not isinstance(processing_purpose, str) or not processing_purpose.strip():
         raise ValueError("processing_purpose must be a non-empty string")
@@ -930,6 +1117,7 @@ def validate_dpia_and_consent(
     if dpia_required:
         _add_unique(required_controls, "Complete formal DPIA with DPO sign-off prior to production launch")
 
+    risk_level: Literal["blocked", "high", "medium", "low"]
     if not purpose_allowed:
         risk_level = "blocked"
         _add_unique(

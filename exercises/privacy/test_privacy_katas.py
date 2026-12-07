@@ -38,44 +38,75 @@ else:
 # ---------------------------------------------------------------------------
 # Kata 1: scrub_sea_pii
 # ---------------------------------------------------------------------------
-def test_kata_01_scrub_sea_pii_precedence_pan_before_nik() -> None:
-    # 3171011508920018 is both valid Luhn AND structurally valid Jakarta male NIK;
-    # strict precedence MUST classify it as [REDACTED_PAN].
-    text = "card=4532-0151-1283-0366 spaced=4111 1111 1111 1111 overlap=3171011508920018."
+def test_kata_01_scrub_sea_pii_precedence_pan_iin_before_nik() -> None:
+    # 3578011508920009 (JCB 35xx) and 5171011508920005 (Mastercard 51xx) pass BOTH
+    # ISO/IEC 7812 IIN + Luhn AND NIK structure -> strict precedence classifies as [REDACTED_PAN].
+    # 3171011508920018 (Jakarta 31xx) passes Luhn but is NOT a payment card IIN -> [REDACTED_ID_NIK].
+    # 1234567890123452 passes Luhn but is neither a payment card IIN nor a valid NIK -> untouched.
+    text = (
+        "card=4532-0151-1283-0366 spaced=4111 1111 1111 1111 "
+        "jcb_overlap=3578011508920009 mc_overlap=5171011508920005 "
+        "jakarta_luhn_nik=3171011508920018 non_iin_ref=1234567890123452."
+    )
     out = solutions.scrub_sea_pii(text)
-    assert out == "card=[REDACTED_PAN] spaced=[REDACTED_PAN] overlap=[REDACTED_PAN]."
+    assert out == (
+        "card=[REDACTED_PAN] spaced=[REDACTED_PAN] "
+        "jcb_overlap=[REDACTED_PAN] mc_overlap=[REDACTED_PAN] "
+        "jakarta_luhn_nik=[REDACTED_ID_NIK] non_iin_ref=1234567890123452."
+    )
 
 
-def test_kata_01_scrub_sea_pii_indonesian_nik_male_and_female_offset() -> None:
-    # Male NIK (day=15, non-Luhn) and Female NIK (day=15+40=55, non-Luhn)
-    text = "male_nik=3171011508920001 female_nik=3273015508920002 npwp=09.254.294.3-407.000."
+def test_kata_01_scrub_sea_pii_indonesian_nik_bps_provinces_and_calendar() -> None:
+    # Valid: Jakarta male, Bandung female (+40), leap-year Feb 29 female (69/02/92), Papua Selatan split (93)
+    text = (
+        "NIK is 3171011508920001. female_nik=3273015508920002 "
+        "leap_female=3171016902920001 papua_split=9371011508920001 "
+        "npwp=09.254.294.3-407.000."
+    )
     out = solutions.scrub_sea_pii(text)
-    assert out == "male_nik=[REDACTED_ID_NIK] female_nik=[REDACTED_ID_NIK] npwp=[REDACTED_ID_NPWP]."
+    assert out == (
+        "NIK is [REDACTED_ID_NIK]. female_nik=[REDACTED_ID_NIK] "
+        "leap_female=[REDACTED_ID_NIK] papua_split=[REDACTED_ID_NIK] "
+        "npwp=[REDACTED_ID_NPWP]."
+    )
+
+    # Invalid BPS province (25), invalid Feb 31 (71/02/95), invalid non-leap Feb 29 (69/02/95)
+    invalid = (
+        "bad_prov=2571011508920001 bad_feb31=3171017102950001 "
+        "bad_nonleap_feb29=3171016902950001"
+    )
+    assert solutions.scrub_sea_pii(invalid) == invalid
 
 
 def test_kata_01_scrub_sea_pii_mykad_email_and_phones() -> None:
     text = (
         "mykad_h=900101-14-5678 mykad_plain=951231081234 "
-        "email=siti08123456789@fintech.co.id "
+        "email=siti08123456789@fintech.co.id numeric_email=3171011508920001@fintech.co.id "
+        "dotted_email=3171011508920001.ops@fintech.co.id "
         "id_phone=+62 812-3456-7890 my_phone=+60 12-345 6789 sg_phone=+65 9123 4567 "
-        "local_id=0812-3456-7890 local_plain=081234567890."
+        "local_id=0812-3456-7890 local_plain=081215145678 my_mobile=011205145678 "
+        "my_noplus=601205145678."
     )
     out = solutions.scrub_sea_pii(text)
     assert "mykad_h=[REDACTED_MYKAD]" in out
     assert "mykad_plain=[REDACTED_MYKAD]" in out
     assert "email=[REDACTED_EMAIL]" in out
+    assert "numeric_email=[REDACTED_EMAIL]" in out
+    assert "dotted_email=[REDACTED_EMAIL]" in out
     assert "id_phone=[REDACTED_PHONE]" in out
     assert "my_phone=[REDACTED_PHONE]" in out
     assert "sg_phone=[REDACTED_PHONE]" in out
     assert "local_id=[REDACTED_PHONE]" in out
-    assert "local_plain=[REDACTED_PHONE]." in out
+    assert "local_plain=[REDACTED_PHONE]" in out
+    assert "my_mobile=[REDACTED_PHONE]" in out
+    assert "my_noplus=[REDACTED_MYKAD]" not in out
 
 
 def test_kata_01_scrub_sea_pii_preserves_order_ids_dates_and_non_luhn_codes() -> None:
     text = (
         "order=ORD-2026-00012345 inv=INV-3171011508920001 "
         "date=2027-01-16 ref=9988776655443322 bad_nik=3171017208920001 "
-        "bad_mykad=901345-00-1234"
+        "bad_mykad=901345-00-1234 bad_mykad_pb=900101-73-1234"
     )
     assert solutions.scrub_sea_pii(text) == text
 
@@ -125,6 +156,10 @@ def test_kata_02_crypto_shred_vault_shredding_and_isolation() -> None:
     with pytest.raises(solutions.SubjectKeyShreddedError):
         vault.put_record("subj-a", "lake-row-3", {"new": "data"})
 
+    # Shredded subject attempting to read another subject's live record MUST raise PermissionError
+    with pytest.raises(PermissionError):
+        vault.read_record("subj-a", "lake-row-2")
+
     # Subject B remains completely unaffected
     assert vault.read_record("subj-b", "lake-row-2") == {"mykad": "900101-14-5678", "tier": "silver"}
 
@@ -136,13 +171,19 @@ def test_kata_02_crypto_shred_vault_acl_and_tamper_detection() -> None:
     with pytest.raises(PermissionError):
         vault.read_record("subj-intruder", "rec-sec")
 
-    # Simulate bit flip in stored ciphertext
-    raw = bytearray(vault._records["rec-sec"])  # noqa: SLF001
-    raw[-1] ^= 0xFF
-    vault._records["rec-sec"] = bytes(raw)  # noqa: SLF001
+    # Length-prefixed AAD framing prevents delimiter collisions like ("a:b", "c") vs ("a", "b:c")
+    vault.put_record("a:b", "c", {"v": 1})
+    vault.put_record("a", "b:c", {"v": 2})
+    assert vault.read_record("a:b", "c") == {"v": 1}
+    assert vault.read_record("a", "b:c") == {"v": 2}
 
+    # Public tamper helper verifies authenticated decryption rejects bit flips
+    vault.corrupt_ciphertext_for_test("rec-sec")
     with pytest.raises(ValueError, match="authentication"):
         vault.read_record("subj-owner", "rec-sec")
+
+    with pytest.raises(KeyError):
+        vault.corrupt_ciphertext_for_test("rec-missing")
 
 
 # ---------------------------------------------------------------------------
@@ -204,7 +245,7 @@ def test_kata_03_indonesia_uu_pdp_pp33_pp71_and_ojk_rules() -> None:
     # Private general fallback explicit consent (UU PDP Art. 56(4))
     private_consent = solutions.evaluate_cross_border_transfer(
         source_jurisdiction="id-uu-pdp",
-        target_region="eu-west1",
+        target_region="europe-west1",
         sector="private",
         data_sensitivity="general",
         has_adequacy_or_scc=False,
@@ -215,7 +256,7 @@ def test_kata_03_indonesia_uu_pdp_pp33_pp71_and_ojk_rules() -> None:
     assert private_consent["legal_basis"] == "explicit-consent"
 
 
-def test_kata_03_my_pdpa_2024_eu_gdpr_sg_pdpa_and_us_ccpa() -> None:
+def test_kata_03_my_pdpa_2024_eu_gdpr_sg_pdpa_us_ccpa_and_hipaa_overlay() -> None:
     # MY PDPA 2024: biometric eKYC without explicit consent MUST block
     my_bio_blocked = solutions.evaluate_cross_border_transfer(
         source_jurisdiction="my-pdpa-2024",
@@ -240,7 +281,32 @@ def test_kata_03_my_pdpa_2024_eu_gdpr_sg_pdpa_and_us_ccpa() -> None:
     )
     assert my_bio_allowed["allowed"] is True
 
-    # EU GDPR: Schrems II requires SCC/adequacy + TIA for non-EEA transfers
+    # EU GDPR: GCP EEA region (europe-west1) is domestic; non-EEA (europe-west2 UK / us-central1) requires SCC + TIA
+    eu_gcp_domestic = solutions.evaluate_cross_border_transfer(
+        source_jurisdiction="eu-gdpr",
+        target_region="europe-west1",
+        sector="private",
+        data_sensitivity="general",
+        has_adequacy_or_scc=False,
+        has_explicit_consent=False,
+        has_dpia_and_tia=False,
+    )
+    assert eu_gcp_domestic["is_domestic"] is True
+    assert eu_gcp_domestic["allowed"] is True
+    assert eu_gcp_domestic["decision"] == "allow"
+
+    eu_uk_non_eea = solutions.evaluate_cross_border_transfer(
+        source_jurisdiction="eu-gdpr",
+        target_region="europe-west2",
+        sector="private",
+        data_sensitivity="general",
+        has_adequacy_or_scc=False,
+        has_explicit_consent=False,
+        has_dpia_and_tia=False,
+    )
+    assert eu_uk_non_eea["is_domestic"] is False
+    assert eu_uk_non_eea["allowed"] is False
+
     eu_no_tia = solutions.evaluate_cross_border_transfer(
         source_jurisdiction="eu-gdpr",
         target_region="us-central1",
@@ -287,6 +353,21 @@ def test_kata_03_my_pdpa_2024_eu_gdpr_sg_pdpa_and_us_ccpa() -> None:
     )
     assert us_bio_blocked["allowed"] is False
 
+    # Healthcare sector triggers cross-cutting HIPAA PHI overlay (BAA + 45 CFR 164)
+    us_health = solutions.evaluate_cross_border_transfer(
+        source_jurisdiction="us-ccpa-cpra",
+        target_region="us-central1",
+        sector="healthcare",
+        data_sensitivity="general",
+        has_adequacy_or_scc=True,
+        has_explicit_consent=True,
+        has_dpia_and_tia=False,
+    )
+    assert us_health["allowed"] is True
+    assert us_health["decision"] == "allow-with-conditions"
+    assert any("HIPAA" in c for c in us_health["citations"])
+    assert any("BAA" in s for s in us_health["required_safeguards"])
+
     with pytest.raises(ValueError):
         solutions.evaluate_cross_border_transfer(
             source_jurisdiction="unknown-law",
@@ -315,6 +396,8 @@ def test_kata_04_triage_breach_deadlines_status_bands_and_processor_liability() 
     assert res_crit["per_jurisdiction"]["id-uu-pdp"]["status"] == "critical"
     assert res_crit["per_jurisdiction"]["id-uu-pdp"]["regulator_deadline_hours"] == 72.0
     assert res_crit["per_jurisdiction"]["my-pdpa-2024"]["direct_processor_liability"] is True
+    assert res_crit["per_jurisdiction"]["my-pdpa-2024"]["notify_controller"] is True
+    assert res_crit["per_jurisdiction"]["my-pdpa-2024"]["notify_regulator"] is False
     assert "my-pdpa-2024" in res_crit["direct_processor_liability_jurisdictions"]
     assert res_crit["per_jurisdiction"]["us-hipaa"]["regulator_deadline_hours"] == 1440.0
     assert res_crit["per_jurisdiction"]["us-hipaa"]["status"] == "action-required"
@@ -336,22 +419,45 @@ def test_kata_04_triage_breach_deadlines_status_bands_and_processor_liability() 
 
 
 def test_kata_04_triage_breach_deadlines_encrypted_safe_harbor_and_validation() -> None:
+    # Safe-harbor regimes return exempt-encrypted with min_hours_remaining=None
     res_safe = solutions.triage_breach_deadlines(
-        jurisdictions=["id-uu-pdp", "eu-gdpr", "my-pdpa-2024"],
+        jurisdictions=["eu-gdpr", "my-pdpa-2024", "sg-pdpa", "us-hipaa"],
         hours_since_discovery=90.0,
         encrypted_with_safe_key=True,
         is_processor=False,
     )
     assert res_safe["overall_status"] == "exempt-encrypted"
+    assert res_safe["min_hours_remaining"] is None
+    assert res_safe["strictest_jurisdiction"] is None
     for info in res_safe["per_jurisdiction"].values():
         assert info["status"] == "exempt-encrypted"
         assert info["notify_regulator"] is False
         assert info["notify_subjects"] is False
 
+    # ID UU PDP / PP 33/2026: encryption mitigates harm (notify_subjects=False) but does NOT
+    # grant a blanket HIPAA-style regulator opt-out (precautionary 72h filing still tracked)
+    res_id_enc = solutions.triage_breach_deadlines(
+        jurisdictions=["id-uu-pdp", "us-hipaa"],
+        hours_since_discovery=52.0,
+        encrypted_with_safe_key=True,
+        is_processor=False,
+    )
+    assert res_id_enc["per_jurisdiction"]["us-hipaa"]["status"] == "exempt-encrypted"
+    assert res_id_enc["per_jurisdiction"]["id-uu-pdp"]["status"] == "critical"
+    assert res_id_enc["per_jurisdiction"]["id-uu-pdp"]["notify_regulator"] is True
+    assert res_id_enc["per_jurisdiction"]["id-uu-pdp"]["notify_subjects"] is False
+    assert res_id_enc["overall_status"] == "critical"
+    assert res_id_enc["strictest_jurisdiction"] == "id-uu-pdp"
+    assert res_id_enc["min_hours_remaining"] == pytest.approx(20.0)
+
     with pytest.raises(ValueError):
         solutions.triage_breach_deadlines([], 10.0, False, False)
     with pytest.raises(ValueError):
         solutions.triage_breach_deadlines(["id-uu-pdp"], -1.0, False, False)
+    with pytest.raises(ValueError):
+        solutions.triage_breach_deadlines(["id-uu-pdp"], float("nan"), False, False)
+    with pytest.raises(ValueError):
+        solutions.triage_breach_deadlines(["id-uu-pdp"], float("inf"), False, False)
     with pytest.raises(ValueError):
         solutions.triage_breach_deadlines(["unknown-law"], 5.0, False, False)
 

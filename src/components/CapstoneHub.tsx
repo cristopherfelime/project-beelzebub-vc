@@ -3,6 +3,7 @@ import { AlertTriangleIcon, ArrowLeftIcon, CheckIcon } from './UiIcons';
 import { AiStudioTip } from './AiStudioTip';
 import { ColabGpuTip } from './ColabGpuTip';
 import { InlineText } from './InlineText';
+import { useTablistKeyboardNav } from '../hooks/useTablistKeyboardNav';
 import type { CapstoneDefinition } from '../curriculum/types';
 import { getColabLabsForCapstone } from '../curriculum/colabLabsIndex';
 import { validateCapstoneGradeJson, validateCloudAuditJson } from '../state/progressStore';
@@ -131,6 +132,16 @@ export function CapstoneHub({
 
   const effectiveCollabMode: 'local' | 'github' | 'cloud' =
     collabMode === 'cloud' && !activeCloudLab ? 'local' : collabMode;
+
+  const collabModeTabs = useMemo<readonly ('local' | 'github' | 'cloud')[]>(
+    () => (activeCloudLab ? ['local', 'github', 'cloud'] : ['local', 'github']),
+    [activeCloudLab],
+  );
+  const { getTabProps: getCollabTabProps } = useTablistKeyboardNav(
+    collabModeTabs,
+    effectiveCollabMode,
+    setCollabMode,
+  );
 
   const triggerToast = (kind: 'ok' | 'warn', message: string) => {
     setCopyToast({ kind, text: message });
@@ -504,6 +515,7 @@ export function CapstoneHub({
                   aria-controls="capstone-mode-panel-local"
                   className={`mode-btn ${effectiveCollabMode === 'local' ? 'active' : ''}`}
                   onClick={() => setCollabMode('local')}
+                  {...getCollabTabProps('local')}
                 >
                   Mode A: Offline Bare-Remote Sim
                 </button>
@@ -515,6 +527,7 @@ export function CapstoneHub({
                   aria-controls="capstone-mode-panel-github"
                   className={`mode-btn ${effectiveCollabMode === 'github' ? 'active' : ''}`}
                   onClick={() => setCollabMode('github')}
+                  {...getCollabTabProps('github')}
                 >
                   Mode B: Private GitHub PRs
                 </button>
@@ -527,6 +540,7 @@ export function CapstoneHub({
                     aria-controls="capstone-mode-panel-cloud"
                     className={`mode-btn ${effectiveCollabMode === 'cloud' ? 'active' : ''}`}
                     onClick={() => setCollabMode('cloud')}
+                    {...getCollabTabProps('cloud')}
                   >
                     Mode C: Live GCP ($10/mo Optional)
                   </button>

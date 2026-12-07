@@ -55,6 +55,7 @@ export const ROLE_TRACKS: Record<RoleTrackId, RoleTrackMeta> = {
       'inc-08-airflow-backfill-idempotency',
       'inc-09-db-deadlock-migration-lock',
       'inc-10-docker-dns-split-listener',
+      'inc-11-privacy-pii-erasure-leak',
     ],
   },
   'data-engineer': {
@@ -80,6 +81,7 @@ export const ROLE_TRACKS: Record<RoleTrackId, RoleTrackMeta> = {
       'inc-08-airflow-backfill-idempotency',
       'inc-09-db-deadlock-migration-lock',
       'inc-10-docker-dns-split-listener',
+      'inc-11-privacy-pii-erasure-leak',
     ],
   },
   mlops: {
@@ -98,7 +100,12 @@ export const ROLE_TRACKS: Record<RoleTrackId, RoleTrackMeta> = {
       'ch-7-1', 'ch-7-2', 'ch-7-3', 'ch-7-4', 'ch-7-5', 'ch-7-6', 'ch-7-7',
     ],
     coreCapstones: ['cap-01', 'cap-04', 'cap-05', 'cap-07'],
-    keyIncidents: ['inc-01-oom-exit137', 'inc-04-pit-leakage-ttl', 'inc-06-k8s-rolling-502'],
+    keyIncidents: [
+      'inc-01-oom-exit137',
+      'inc-04-pit-leakage-ttl',
+      'inc-06-k8s-rolling-502',
+      'inc-11-privacy-pii-erasure-leak',
+    ],
   },
   'applied-genai': {
     id: 'applied-genai',
@@ -116,7 +123,11 @@ export const ROLE_TRACKS: Record<RoleTrackId, RoleTrackMeta> = {
       'ch-7-1', 'ch-7-2', 'ch-7-3', 'ch-7-4', 'ch-7-5', 'ch-7-6', 'ch-7-7',
     ],
     coreCapstones: ['cap-03', 'cap-05', 'cap-06', 'cap-07'],
-    keyIncidents: ['inc-05-rag-injection-mrl', 'inc-06-k8s-rolling-502'],
+    keyIncidents: [
+      'inc-05-rag-injection-mrl',
+      'inc-06-k8s-rolling-502',
+      'inc-11-privacy-pii-erasure-leak',
+    ],
   },
   'platform-sre': {
     id: 'platform-sre',
@@ -140,6 +151,7 @@ export const ROLE_TRACKS: Record<RoleTrackId, RoleTrackMeta> = {
       'inc-07-iac-wif-drift',
       'inc-09-db-deadlock-migration-lock',
       'inc-10-docker-dns-split-listener',
+      'inc-11-privacy-pii-erasure-leak',
     ],
   },
 };

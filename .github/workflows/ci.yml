@@ -4,6 +4,9 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -58,10 +61,19 @@ jobs:
                 throw new Error(`Network call forbidden in pure module ${file}`);
               }
             }
+            for (const file of [...walk("src/components"), ...walk("src/labs")]) {
+              const src = fs.readFileSync(file, "utf8");
+              if (/\b(?:fetch|XMLHttpRequest|WebSocket|sendBeacon)\s*\(/.test(src)) {
+                throw new Error(`Network call forbidden in offline UI module ${file}`);
+              }
+            }
             if (!fs.existsSync("dist/sql-wasm.wasm")) {
               throw new Error("Missing bundled dist/sql-wasm.wasm");
             }
           '
+
+      - name: Check shell script syntax
+        run: bash -n cloud-labs/tools/teardown_lab.sh cloud-labs/lab-05-ephemeral-burst/dataproc/submit_batch.sh scripts/bootstrap_wsl_toolchains.sh
 
   verify-python-offline:
     runs-on: ubuntu-latest

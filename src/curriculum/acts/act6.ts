@@ -283,7 +283,7 @@ export const ACT_6: ActDefinition = {
           steps: [
             {
               title: 'Step 1: Subword Tokenization & Fertility Expansion',
-              activeNodeIds: ['bpe-tok'],
+              activeNodeIds: ['bpe-tok', 'prefill-gemm'],
               activeEdgeIndices: [0],
               caption:
                 'BPE converts input text into token IDs. Numbers and Manglish slang expand token count N before GPU execution starts.',
@@ -834,7 +834,7 @@ llama_bytes = 2 * 32 * 8 * 128 * 8192 * 2`,
             },
             {
               title: 'Step 3: Page Optimizer Spikes to 32 GB RAM or Burst to Spot L4',
-              activeNodeIds: ['act-ckpt', 'paged-adam', 'spot-l4'],
+              activeNodeIds: ['lora-ab', 'act-ckpt', 'paged-adam', 'spot-l4'],
               activeEdgeIndices: [2, 3, 4],
               caption:
                 'Paged AdamW gracefully spills memory spikes into 32 GB host RAM; jobs needing 14B/8k contexts burst to ephemeral Vertex AI Spot L4 (24 GB).',
@@ -1399,7 +1399,7 @@ model = get_peft_model(model, lora_cfg)
             },
             {
               title: 'Step 4: Cross-Encoder Reranking Delivers Cited Top-5',
-              activeNodeIds: ['rrf-merge', 'cross-rerank'],
+              activeNodeIds: ['user-query', 'rrf-merge', 'cross-rerank'],
               activeEdgeIndices: [5, 6],
               caption:
                 'Full cross-attention scores top-40 candidates down to 5 high-precision cited chunks before LLM generation.',
@@ -1834,7 +1834,7 @@ CREATE INDEX idx_chunks_hnsw ON kb_chunks USING hnsw (embedding vector_cosine_op
           steps: [
             {
               title: 'Step 1: Tag Untrusted Context & Arm Budget Guardrails',
-              activeNodeIds: ['untrusted-ctx', 'policy-router'],
+              activeNodeIds: ['untrusted-ctx', 'policy-router', 'cfg-decoder'],
               activeEdgeIndices: [0, 1],
               caption:
                 'Untrusted user queries and RAG passages are explicitly fenced and bounded by max_steps=5 and wall-clock timeout before reaching the LLM.',
@@ -1848,7 +1848,7 @@ CREATE INDEX idx_chunks_hnsw ON kb_chunks USING hnsw (embedding vector_cosine_op
             },
             {
               title: 'Step 3: Zero-Trust MCP Capability & Confirmation Gate',
-              activeNodeIds: ['pydantic-gate', 'mcp-server'],
+              activeNodeIds: ['policy-router', 'pydantic-gate', 'mcp-server'],
               activeEdgeIndices: [4, 5],
               caption:
                 'The MCP server validates server-side tenant RBAC and halts any financial/write tool call for out-of-band human approval.',
@@ -2810,7 +2810,7 @@ def cohens_kappa(y_human: list[int], y_judge: list[int]) -> float:
           steps: [
             {
               title: 'Step 1: Parse Layouts Cleanly & Align Post-Training',
-              activeNodeIds: ['layout-parse', 'post-train'],
+              activeNodeIds: ['layout-parse', 'post-train', 'durable-fsm'],
               activeEdgeIndices: [0, 1],
               caption:
                 'Preserve tables with structural parent-child contextual chunks and align models via verified SFT, DPO, or GRPO.',

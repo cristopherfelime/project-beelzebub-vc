@@ -23,7 +23,7 @@
     "ghcr.io/devcontainers-extra/features/opentofu:1": {},
     "ghcr.io/devcontainers/features/common-utils:2": {}
   },
-  "postCreateCommand": "bash -lc 'curl -LsSf https://astral.sh/uv/install.sh | sh && export PATH=\"$HOME/.local/bin:$PATH\" && npm ci && (cd exercises/python && uv sync) && bash scripts/bootstrap_wsl_toolchains.sh'",
+  "postCreateCommand": "bash -lc 'curl -LsSf https://astral.sh/uv/install.sh | sh && export PATH=\"$HOME/.local/bin:$PATH\" && npm ci && (cd exercises/python && uv sync --frozen) && bash scripts/bootstrap_wsl_toolchains.sh'",
   "customizations": {
     "vscode": {
       "extensions": [

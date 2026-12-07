@@ -52,6 +52,12 @@ All labs default to `region = "us-central1"`:
 - **Artifact Registry:** `0.5 GB/month` free storage across repositories -> stay safely under `450 MiB` via `keep-2` + delete older versions (`tag_state = "ANY"`) after 1 day.
 - **Cloud Run Ingress vs. `$18/mo` LB:** Use `INGRESS_TRAFFIC_ALL` paired with IAM `roles/run.invoker` (authenticated callers pass OIDC identity tokens directly to `*.run.app` at `$0` fixed cost) instead of `INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER`, which requires a forwarding rule / Cloud Load Balancer starting around `$18/mo+`.
 
+### Synthetic Zero-PII Sandbox (`us-central1`) vs. Regulated Residency (`asia-southeast2` / `asia-southeast1` / `europe-west1`)
+
+Per Beelzebub `ch-1-9` and `ch-7-7`, **`us-central1` is strictly reserved for 100% synthetic, zero-PII learning sandboxes**. Never ingest real customer PII, production MyKad/KTP/NRIC identifiers, payment PANs, or regulated financial logs into a US sandbox project:
+- For regulated production or regional data-residency workloads (Indonesia PDP Law / OJK, Singapore PDPA, Malaysia PDPA, EU GDPR), pin compute and storage to compliant regions such as **`asia-southeast2`** (Jakarta), **`asia-southeast1`** (Singapore), or **`europe-west1`** (Belgium) and enforce the GCP Organization Policy **`constraints/gcp.resourceLocations`** so resources cannot be provisioned outside approved jurisdictions.
+- `tools/cloud_audit.py` and `tools/teardown_lab.sh` include `asia-southeast2` alongside `us-central1`, `us-east1`, `us-west1`, and `asia-southeast1` in their default regional sweep (and accept `--locations` for additional regions such as `europe-west1`) so accidental regional deployments are caught during teardown.
+
 ---
 
 ## 4. HARD NO Credit-Nuke Table (Do NOT Provision Unbounded)

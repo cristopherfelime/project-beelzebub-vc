@@ -34,6 +34,7 @@ INCIDENT_CATALOG: tuple[tuple[str, str], ...] = (
     ("inc-08-airflow-backfill-idempotency", "Revenue Backfill Corruption & Pool Starvation"),
     ("inc-09-db-deadlock-migration-lock", "Ledger Transfer Failures & Migration Traffic Stall"),
     ("inc-10-docker-dns-split-listener", "Containerized Consumer Unreachable & Compose Errors"),
+    ("inc-11-privacy-pii-erasure-leak", "SEA Fintech RAG PII Leak, DSAR Zombie Data & Residency Drift"),
 )
 
 

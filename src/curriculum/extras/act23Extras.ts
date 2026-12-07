@@ -126,9 +126,9 @@ export const ACT_23_EXTRAS: ExtraContentPack = {
       id: 'fc-rust-11',
       tag: 'rust',
       prompt: 'How do PyO3 extensions maximize throughput for Python data/ML callers without blocking other Python threads?',
-      hint: 'Combine `py.allow_threads` with Apache Arrow C Data Interface.',
+      hint: 'Combine `py.detach` (PyO3 0.26+; legacy `allow_threads`) with Apache Arrow C Data Interface.',
       answer:
-        'Extract Rust/Arrow slices first, drop/detach from `Python<\'py>` inside `py.allow_threads(|| ...)` so other Python threads run freely while Rust executes multi-threaded Rayon/Tokio work, and pass tabular data via the zero-copy Arrow C Data Interface instead of copying Python lists.',
+        'Extract Rust/Arrow slices first, detach from the GIL inside `py.detach(|| ...)` (called `py.allow_threads(|| ...)` prior to PyO3 0.26) so other Python threads run freely while Rust executes multi-threaded Rayon/Tokio work, and pass tabular data via the zero-copy Arrow C Data Interface instead of copying Python lists.',
       pitfall:
         'Holding the GIL during heavy CPU/IO work inside a Rust PyO3 `#[pyfunction]` freezes the entire FastAPI/Python async event loop.',
     },
@@ -198,9 +198,9 @@ export const ACT_23_EXTRAS: ExtraContentPack = {
       id: 'git-rebase-conflict-drop',
       track: 'git',
       severity: 'critical',
-      title: 'G3: Blind `git checkout --ours` During Rebase Silently Deletes Teammate Guard',
+      title: 'G3: Blind `git checkout --ours` During Rebase Silently Wipes Your Feature Edits',
       symptom:
-        'Developer runs `git pull --rebase origin main` after a teammate merged a `schema_version` partition-key fix, hits a conflict in `src/schema.py`, runs `git checkout --ours src/schema.py`, and pushes--reintroducing production out-of-order overwrites.',
+        'Developer runs `git pull --rebase origin main` after a teammate merged a `schema_version` partition-key fix, hits a conflict in `src/schema.py`, assumes `--ours` keeps their branch, runs `git checkout --ours src/schema.py`, and pushes--silently wiping their own `feat/aggregator-metrics` schema changes (while blind `--theirs` would have erased the teammate\'s guard).',
       artifactTitle: 'terminal_rebase_log.txt',
       artifactCode: `$ git pull --rebase origin main
 CONFLICT (content): Merge conflict in src/schema.py
@@ -209,7 +209,7 @@ $ git checkout --ours src/schema.py
 $ git add src/schema.py && git rebase --continue
 $ git push --force-with-lease origin feat/aggregator-metrics`,
       question:
-        'Why did `git checkout --ours` wipe out part of the work, and what went wrong conceptually during `git rebase`?',
+        'Why did `git checkout --ours` wipe out your feature branch changes, and what went wrong conceptually during `git rebase`?',
       options: [
         {
           id: 'a',

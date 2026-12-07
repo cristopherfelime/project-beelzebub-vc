@@ -1,0 +1,245 @@
+2026-12-06T01:30:11Z INFO  [rag-worker] query_id=qry-84001 top_k=5 recall_proxy=0.93 latency_ms=21 cache_hit=false
+2026-12-06T01:30:22Z INFO  [healthz] service=sea-fintech-rag-pipeline release=v3.1.4 ready=true rss_mib=144
+2026-12-06T01:30:33Z INFO  [iceberg-sync] snapshot_id=snap-2026-12-06-84003 rows_appended=159 storage=US
+2026-12-06T01:30:44Z INFO  [kafka-consumer] topic=support.tickets.v1 partition=0 offset=912020 lag=0
+2026-12-06T01:30:55Z INFO  [ingest-api] ticket_id=tkt-84005 status=200 latency_ms=49 chunks=2 region=us-central1
+2026-12-06T01:31:06Z INFO  [rag-worker] query_id=qry-84006 top_k=5 recall_proxy=0.93 latency_ms=15 cache_hit=true
+2026-12-06T01:31:17Z INFO  [healthz] service=sea-fintech-rag-pipeline release=v3.1.4 ready=true rss_mib=149
+2026-12-06T01:31:28Z INFO  [iceberg-sync] snapshot_id=snap-2026-12-06-84008 rows_appended=224 storage=US
+2026-12-06T01:31:39Z INFO  [kafka-consumer] topic=support.tickets.v1 partition=1 offset=912045 lag=0
+2026-12-06T01:31:50Z INFO  [ingest-api] ticket_id=tkt-84010 status=200 latency_ms=43 chunks=2 region=us-central1
+2026-12-06T01:32:01Z INFO  [rag-worker] query_id=qry-84011 top_k=5 recall_proxy=0.93 latency_ms=50 cache_hit=false
+2026-12-06T01:32:12Z INFO  [healthz] service=sea-fintech-rag-pipeline release=v3.1.4 ready=true rss_mib=154
+2026-12-06T01:32:23Z INFO  [iceberg-sync] snapshot_id=snap-2026-12-06-84013 rows_appended=289 storage=US
+2026-12-06T01:32:34Z INFO  [kafka-consumer] topic=support.tickets.v1 partition=2 offset=912070 lag=0
+2026-12-06T01:32:45Z INFO  [ingest-api] ticket_id=tkt-84015 status=200 latency_ms=37 chunks=2 region=us-central1
+2026-12-06T01:32:56Z INFO  [rag-worker] query_id=qry-84016 top_k=5 recall_proxy=0.93 latency_ms=44 cache_hit=false
+2026-12-06T01:33:07Z INFO  [healthz] service=sea-fintech-rag-pipeline release=v3.1.4 ready=true rss_mib=159
+2026-12-06T01:33:18Z INFO  [iceberg-sync] snapshot_id=snap-2026-12-06-84018 rows_appended=354 storage=US
+2026-12-06T01:33:29Z INFO  [kafka-consumer] topic=support.tickets.v1 partition=3 offset=912095 lag=0
+2026-12-06T01:33:40Z INFO  [ingest-api] ticket_id=tkt-84020 status=200 latency_ms=31 chunks=2 region=us-central1
+2026-12-06T01:33:51Z INFO  [rag-worker] query_id=qry-84021 top_k=5 recall_proxy=0.93 latency_ms=38 cache_hit=true
+2026-12-06T01:34:02Z INFO  [healthz] service=sea-fintech-rag-pipeline release=v3.1.4 ready=true rss_mib=145
+2026-12-06T01:34:13Z INFO  [iceberg-sync] snapshot_id=snap-2026-12-06-84023 rows_appended=419 storage=US
+2026-12-06T01:34:24Z INFO  [kafka-consumer] topic=support.tickets.v1 partition=0 offset=912120 lag=0
+2026-12-06T01:34:35Z INFO  [ingest-api] ticket_id=tkt-84025 status=200 latency_ms=25 chunks=2 region=us-central1
+2026-12-06T01:34:46Z INFO  [rag-worker] query_id=qry-84026 top_k=5 recall_proxy=0.93 latency_ms=32 cache_hit=false
+2026-12-06T01:34:57Z INFO  [healthz] service=sea-fintech-rag-pipeline release=v3.1.4 ready=true rss_mib=150
+2026-12-06T01:35:08Z WARN  [deploy-guard] residency_drift env=production jurisdiction=id-uu-pdp gcp_region=us-central1 storage=US expected=asia-southeast2
+2026-12-06T01:35:19Z INFO  [kafka-consumer] topic=support.tickets.v1 partition=1 offset=912145 lag=0
+2026-12-06T01:35:30Z INFO  [ingest-api] ticket_id=tkt-84030 status=200 latency_ms=19 chunks=2 region=us-central1
+2026-12-06T01:35:41Z INFO  [rag-worker] query_id=qry-84031 top_k=5 recall_proxy=0.93 latency_ms=26 cache_hit=false
+2026-12-06T01:35:52Z INFO  [healthz] service=sea-fintech-rag-pipeline release=v3.1.4 ready=true rss_mib=155
+2026-12-06T01:36:03Z INFO  [iceberg-sync] snapshot_id=snap-2026-12-06-84033 rows_appended=549 storage=US
+2026-12-06T01:36:14Z INFO  [kafka-consumer] topic=support.tickets.v1 partition=2 offset=912170 lag=0
+2026-12-06T01:36:25Z INFO  [ingest-api] ticket_id=tkt-84035 status=200 latency_ms=54 chunks=2 region=us-central1
+2026-12-06T01:36:36Z INFO  [rag-worker] query_id=qry-84036 top_k=5 recall_proxy=0.93 latency_ms=20 cache_hit=true
+2026-12-06T01:36:47Z INFO  [healthz] service=sea-fintech-rag-pipeline release=v3.1.4 ready=true rss_mib=160
+2026-12-06T01:36:58Z INFO  [iceberg-sync] snapshot_id=snap-2026-12-06-84038 rows_appended=134 storage=US
+2026-12-06T01:37:09Z INFO  [kafka-consumer] topic=support.tickets.v1 partition=3 offset=912195 lag=0
+2026-12-06T01:37:20Z INFO  [ingest-api] ticket_id=tkt-84040 status=200 latency_ms=48 chunks=2 region=us-central1
+2026-12-06T01:37:31Z INFO  [rag-worker] query_id=qry-84041 top_k=5 recall_proxy=0.93 latency_ms=14 cache_hit=false
+2026-12-06T01:37:42Z INFO  [healthz] service=sea-fintech-rag-pipeline release=v3.1.4 ready=true rss_mib=146
+2026-12-06T01:37:53Z INFO  [iceberg-sync] snapshot_id=snap-2026-12-06-84043 rows_appended=199 storage=US
+2026-12-06T01:38:04Z INFO  [kafka-consumer] topic=support.tickets.v1 partition=0 offset=912220 lag=0
+2026-12-06T01:38:15Z INFO  [ingest-api] ticket_id=tkt-84045 status=200 latency_ms=42 chunks=2 region=us-central1
+2026-12-06T01:38:26Z INFO  [rag-worker] query_id=qry-84046 top_k=5 recall_proxy=0.93 latency_ms=49 cache_hit=false
+2026-12-06T01:38:37Z INFO  [healthz] service=sea-fintech-rag-pipeline release=v3.1.4 ready=true rss_mib=151
+2026-12-06T01:38:48Z INFO  [iceberg-sync] snapshot_id=snap-2026-12-06-84048 rows_appended=264 storage=US
+2026-12-06T01:38:59Z INFO  [kafka-consumer] topic=support.tickets.v1 partition=1 offset=912245 lag=0
+2026-12-06T01:39:10Z INFO  [ingest-api] ticket_id=tkt-84050 status=200 latency_ms=36 chunks=2 region=us-central1
+2026-12-06T01:39:21Z INFO  [rag-worker] query_id=qry-84051 top_k=5 recall_proxy=0.93 latency_ms=43 cache_hit=true
+2026-12-06T01:39:32Z INFO  [healthz] service=sea-fintech-rag-pipeline release=v3.1.4 ready=true rss_mib=156
+2026-12-06T01:39:43Z INFO  [iceberg-sync] snapshot_id=snap-2026-12-06-84053 rows_appended=329 storage=US
+2026-12-06T01:39:54Z INFO  [kafka-consumer] topic=support.tickets.v1 partition=2 offset=912270 lag=0
+2026-12-06T01:40:05Z INFO  [ingest-api] ticket_id=tkt-84055 status=200 latency_ms=30 chunks=2 region=us-central1
+2026-12-06T01:40:16Z INFO  [rag-worker] query_id=qry-84056 top_k=5 recall_proxy=0.93 latency_ms=37 cache_hit=false
+2026-12-06T01:40:27Z WARN  [dlp-sampler] dlp_hit store=rag_index ticket_id=tkt-84102 kind=ID_NIK pattern=16_digit_ktp redacted=false
+2026-12-06T01:40:38Z INFO  [iceberg-sync] snapshot_id=snap-2026-12-06-84058 rows_appended=394 storage=US
+2026-12-06T01:40:49Z INFO  [kafka-consumer] topic=support.tickets.v1 partition=3 offset=912295 lag=0
+2026-12-06T01:41:00Z INFO  [ingest-api] ticket_id=tkt-84060 status=200 latency_ms=24 chunks=2 region=us-central1
+2026-12-06T01:41:11Z INFO  [rag-worker] query_id=qry-84061 top_k=5 recall_proxy=0.93 latency_ms=31 cache_hit=false
+2026-12-06T01:41:22Z INFO  [healthz] service=sea-fintech-rag-pipeline release=v3.1.4 ready=true rss_mib=147
+2026-12-06T01:41:33Z INFO  [iceberg-sync] snapshot_id=snap-2026-12-06-84063 rows_appended=459 storage=US
+2026-12-06T01:41:44Z INFO  [kafka-consumer] topic=support.tickets.v1 partition=0 offset=912320 lag=0
+2026-12-06T01:41:55Z INFO  [ingest-api] ticket_id=tkt-84065 status=200 latency_ms=18 chunks=2 region=us-central1
+2026-12-06T01:42:06Z INFO  [rag-worker] query_id=qry-84066 top_k=5 recall_proxy=0.93 latency_ms=25 cache_hit=true
+2026-12-06T01:42:17Z INFO  [healthz] service=sea-fintech-rag-pipeline release=v3.1.4 ready=true rss_mib=152
+2026-12-06T01:42:28Z INFO  [iceberg-sync] snapshot_id=snap-2026-12-06-84068 rows_appended=524 storage=US
+2026-12-06T01:42:39Z INFO  [kafka-consumer] topic=support.tickets.v1 partition=1 offset=912345 lag=0
+2026-12-06T01:42:50Z INFO  [ingest-api] ticket_id=tkt-84070 status=200 latency_ms=53 chunks=2 region=us-central1
+2026-12-06T01:43:01Z INFO  [rag-worker] query_id=qry-84071 top_k=5 recall_proxy=0.93 latency_ms=19 cache_hit=false
+2026-12-06T01:43:12Z INFO  [healthz] service=sea-fintech-rag-pipeline release=v3.1.4 ready=true rss_mib=157
+2026-12-06T01:43:23Z INFO  [iceberg-sync] snapshot_id=snap-2026-12-06-84073 rows_appended=589 storage=US
+2026-12-06T01:43:34Z INFO  [kafka-consumer] topic=support.tickets.v1 partition=2 offset=912370 lag=0
+2026-12-06T01:43:45Z INFO  [ingest-api] ticket_id=tkt-84075 status=200 latency_ms=47 chunks=2 region=us-central1
+2026-12-06T01:43:56Z INFO  [rag-worker] query_id=qry-84076 top_k=5 recall_proxy=0.93 latency_ms=54 cache_hit=false
+2026-12-06T01:44:07Z INFO  [healthz] service=sea-fintech-rag-pipeline release=v3.1.4 ready=true rss_mib=143
+2026-12-06T01:44:18Z INFO  [iceberg-sync] snapshot_id=snap-2026-12-06-84078 rows_appended=174 storage=US
+2026-12-06T01:44:29Z INFO  [kafka-consumer] topic=support.tickets.v1 partition=3 offset=912395 lag=0
+2026-12-06T01:44:40Z INFO  [ingest-api] ticket_id=tkt-84080 status=200 latency_ms=41 chunks=2 region=us-central1
+2026-12-06T01:44:51Z INFO  [rag-worker] query_id=qry-84081 top_k=5 recall_proxy=0.93 latency_ms=48 cache_hit=true
+2026-12-06T01:45:02Z INFO  [healthz] service=sea-fintech-rag-pipeline release=v3.1.4 ready=true rss_mib=148
+2026-12-06T01:45:13Z INFO  [iceberg-sync] snapshot_id=snap-2026-12-06-84083 rows_appended=239 storage=US
+2026-12-06T01:45:24Z INFO  [kafka-consumer] topic=support.tickets.v1 partition=0 offset=912420 lag=0
+2026-12-06T01:45:35Z INFO  [ingest-api] ticket_id=tkt-84085 status=200 latency_ms=35 chunks=2 region=us-central1
+2026-12-06T01:45:46Z INFO  [rag-worker] query_id=qry-84086 top_k=5 recall_proxy=0.93 latency_ms=42 cache_hit=false
+2026-12-06T01:45:57Z INFO  [healthz] service=sea-fintech-rag-pipeline release=v3.1.4 ready=true rss_mib=153
+2026-12-06T01:46:08Z INFO  [iceberg-sync] snapshot_id=snap-2026-12-06-84088 rows_appended=304 storage=US
+2026-12-06T01:46:19Z WARN  [dlp-sampler] dlp_hit store=rag_index ticket_id=tkt-84134 kind=MY_MYKAD pattern=yymmdd_pb_serial redacted=false
+2026-12-06T01:46:30Z INFO  [ingest-api] ticket_id=tkt-84090 status=200 latency_ms=29 chunks=2 region=us-central1
+2026-12-06T01:46:41Z INFO  [rag-worker] query_id=qry-84091 top_k=5 recall_proxy=0.93 latency_ms=36 cache_hit=false
+2026-12-06T01:46:52Z INFO  [healthz] service=sea-fintech-rag-pipeline release=v3.1.4 ready=true rss_mib=158
+2026-12-06T01:47:03Z INFO  [iceberg-sync] snapshot_id=snap-2026-12-06-84093 rows_appended=369 storage=US
+2026-12-06T01:47:14Z INFO  [kafka-consumer] topic=support.tickets.v1 partition=2 offset=912470 lag=0
+2026-12-06T01:47:25Z INFO  [ingest-api] ticket_id=tkt-84095 status=200 latency_ms=23 chunks=2 region=us-central1
+2026-12-06T01:47:36Z INFO  [rag-worker] query_id=qry-84096 top_k=5 recall_proxy=0.93 latency_ms=30 cache_hit=true
+2026-12-06T01:47:47Z INFO  [healthz] service=sea-fintech-rag-pipeline release=v3.1.4 ready=true rss_mib=144
+2026-12-06T01:47:58Z INFO  [iceberg-sync] snapshot_id=snap-2026-12-06-84098 rows_appended=434 storage=US
+2026-12-06T01:48:09Z INFO  [kafka-consumer] topic=support.tickets.v1 partition=3 offset=912495 lag=0
+2026-12-06T01:48:20Z INFO  [ingest-api] ticket_id=tkt-84100 status=200 latency_ms=17 chunks=2 region=us-central1
+2026-12-06T01:48:31Z INFO  [rag-worker] query_id=qry-84101 top_k=5 recall_proxy=0.93 latency_ms=24 cache_hit=false
+2026-12-06T01:48:42Z INFO  [healthz] service=sea-fintech-rag-pipeline release=v3.1.4 ready=true rss_mib=149
+2026-12-06T01:48:53Z INFO  [iceberg-sync] snapshot_id=snap-2026-12-06-84103 rows_appended=499 storage=US
+2026-12-06T01:49:04Z INFO  [kafka-consumer] topic=support.tickets.v1 partition=0 offset=912520 lag=0
+2026-12-06T01:49:15Z INFO  [ingest-api] ticket_id=tkt-84105 status=200 latency_ms=52 chunks=2 region=us-central1
+2026-12-06T01:49:26Z INFO  [rag-worker] query_id=qry-84106 top_k=5 recall_proxy=0.93 latency_ms=18 cache_hit=false
+2026-12-06T01:49:37Z INFO  [healthz] service=sea-fintech-rag-pipeline release=v3.1.4 ready=true rss_mib=154
+2026-12-06T01:49:48Z INFO  [iceberg-sync] snapshot_id=snap-2026-12-06-84108 rows_appended=564 storage=US
+2026-12-06T01:49:59Z INFO  [kafka-consumer] topic=support.tickets.v1 partition=1 offset=912545 lag=0
+2026-12-06T01:50:10Z INFO  [ingest-api] ticket_id=tkt-84110 status=200 latency_ms=46 chunks=2 region=us-central1
+2026-12-06T01:50:21Z INFO  [rag-worker] query_id=qry-84111 top_k=5 recall_proxy=0.93 latency_ms=53 cache_hit=true
+2026-12-06T01:50:32Z INFO  [healthz] service=sea-fintech-rag-pipeline release=v3.1.4 ready=true rss_mib=159
+2026-12-06T01:50:43Z INFO  [iceberg-sync] snapshot_id=snap-2026-12-06-84113 rows_appended=149 storage=US
+2026-12-06T01:50:54Z ERROR [dsar-audit] dsar_request=dsar-99104 subject_hash=8c41a9e2 oltp_rows=0 iceberg_plaintext_leak=true snapshot=snap-2026-11-18-04
+2026-12-06T01:51:05Z INFO  [ingest-api] ticket_id=tkt-84115 status=200 latency_ms=40 chunks=2 region=us-central1
+2026-12-06T01:51:16Z INFO  [rag-worker] query_id=qry-84116 top_k=5 recall_proxy=0.93 latency_ms=47 cache_hit=false
+2026-12-06T01:51:27Z INFO  [healthz] service=sea-fintech-rag-pipeline release=v3.1.4 ready=true rss_mib=145
+2026-12-06T01:51:38Z INFO  [iceberg-sync] snapshot_id=snap-2026-12-06-84118 rows_appended=214 storage=US
+2026-12-06T01:51:49Z INFO  [kafka-consumer] topic=support.tickets.v1 partition=3 offset=912595 lag=0
+2026-12-06T01:52:00Z INFO  [ingest-api] ticket_id=tkt-84120 status=200 latency_ms=34 chunks=2 region=us-central1
+2026-12-06T01:52:11Z INFO  [rag-worker] query_id=qry-84121 top_k=5 recall_proxy=0.93 latency_ms=41 cache_hit=false
+2026-12-06T01:52:22Z INFO  [healthz] service=sea-fintech-rag-pipeline release=v3.1.4 ready=true rss_mib=150
+2026-12-06T01:52:33Z INFO  [iceberg-sync] snapshot_id=snap-2026-12-06-84123 rows_appended=279 storage=US
+2026-12-06T01:52:44Z INFO  [kafka-consumer] topic=support.tickets.v1 partition=0 offset=912620 lag=0
+2026-12-06T01:52:55Z INFO  [ingest-api] ticket_id=tkt-84125 status=200 latency_ms=28 chunks=2 region=us-central1
+2026-12-06T01:53:06Z INFO  [rag-worker] query_id=qry-84126 top_k=5 recall_proxy=0.93 latency_ms=35 cache_hit=true
+2026-12-06T01:53:17Z INFO  [healthz] service=sea-fintech-rag-pipeline release=v3.1.4 ready=true rss_mib=155
+2026-12-06T01:53:28Z INFO  [iceberg-sync] snapshot_id=snap-2026-12-06-84128 rows_appended=344 storage=US
+2026-12-06T01:53:39Z WARN  [dlp-sampler] dlp_hit store=rag_index ticket_id=tkt-84174 kind=PAN pattern=luhn_iin_16 redacted=false
+2026-12-06T01:53:50Z INFO  [ingest-api] ticket_id=tkt-84130 status=200 latency_ms=22 chunks=2 region=us-central1
+2026-12-06T01:54:01Z INFO  [rag-worker] query_id=qry-84131 top_k=5 recall_proxy=0.93 latency_ms=29 cache_hit=false
+2026-12-06T01:54:12Z INFO  [healthz] service=sea-fintech-rag-pipeline release=v3.1.4 ready=true rss_mib=160
+2026-12-06T01:54:23Z INFO  [iceberg-sync] snapshot_id=snap-2026-12-06-84133 rows_appended=409 storage=US
+2026-12-06T01:54:34Z INFO  [kafka-consumer] topic=support.tickets.v1 partition=2 offset=912670 lag=0
+2026-12-06T01:54:45Z INFO  [ingest-api] ticket_id=tkt-84135 status=200 latency_ms=16 chunks=2 region=us-central1
+2026-12-06T01:54:56Z INFO  [rag-worker] query_id=qry-84136 top_k=5 recall_proxy=0.93 latency_ms=23 cache_hit=false
+2026-12-06T01:55:07Z INFO  [healthz] service=sea-fintech-rag-pipeline release=v3.1.4 ready=true rss_mib=146
+2026-12-06T01:55:18Z INFO  [iceberg-sync] snapshot_id=snap-2026-12-06-84138 rows_appended=474 storage=US
+2026-12-06T01:55:29Z INFO  [kafka-consumer] topic=support.tickets.v1 partition=3 offset=912695 lag=0
+2026-12-06T01:55:40Z INFO  [ingest-api] ticket_id=tkt-84140 status=200 latency_ms=51 chunks=2 region=us-central1
+2026-12-06T01:55:51Z INFO  [rag-worker] query_id=qry-84141 top_k=5 recall_proxy=0.93 latency_ms=17 cache_hit=true
+2026-12-06T01:56:02Z INFO  [healthz] service=sea-fintech-rag-pipeline release=v3.1.4 ready=true rss_mib=151
+2026-12-06T01:56:13Z INFO  [iceberg-sync] snapshot_id=snap-2026-12-06-84143 rows_appended=539 storage=US
+2026-12-06T01:56:24Z INFO  [kafka-consumer] topic=support.tickets.v1 partition=0 offset=912720 lag=0
+2026-12-06T01:56:35Z INFO  [ingest-api] ticket_id=tkt-84145 status=200 latency_ms=45 chunks=2 region=us-central1
+2026-12-06T01:56:46Z INFO  [rag-worker] query_id=qry-84146 top_k=5 recall_proxy=0.93 latency_ms=52 cache_hit=false
+2026-12-06T01:56:57Z ERROR [dsar-audit] zombie_pii dsar_request=dsar-99106 subject_hash=d107e4a8 rag_chunks_remaining=4 rag_acl_revoked=false
+2026-12-06T01:57:08Z INFO  [iceberg-sync] snapshot_id=snap-2026-12-06-84148 rows_appended=124 storage=US
+2026-12-06T01:57:19Z INFO  [kafka-consumer] topic=support.tickets.v1 partition=1 offset=912745 lag=0
+2026-12-06T01:57:30Z INFO  [ingest-api] ticket_id=tkt-84150 status=200 latency_ms=39 chunks=2 region=us-central1
+2026-12-06T01:57:41Z INFO  [rag-worker] query_id=qry-84151 top_k=5 recall_proxy=0.93 latency_ms=46 cache_hit=false
+2026-12-06T01:57:52Z INFO  [healthz] service=sea-fintech-rag-pipeline release=v3.1.4 ready=true rss_mib=142
+2026-12-06T01:58:03Z INFO  [iceberg-sync] snapshot_id=snap-2026-12-06-84153 rows_appended=189 storage=US
+2026-12-06T01:58:14Z INFO  [kafka-consumer] topic=support.tickets.v1 partition=2 offset=912770 lag=0
+2026-12-06T01:58:25Z INFO  [ingest-api] ticket_id=tkt-84155 status=200 latency_ms=33 chunks=2 region=us-central1
+2026-12-06T01:58:36Z INFO  [rag-worker] query_id=qry-84156 top_k=5 recall_proxy=0.93 latency_ms=40 cache_hit=true
+2026-12-06T01:58:47Z INFO  [healthz] service=sea-fintech-rag-pipeline release=v3.1.4 ready=true rss_mib=147
+2026-12-06T01:58:58Z INFO  [iceberg-sync] snapshot_id=snap-2026-12-06-84158 rows_appended=254 storage=US
+2026-12-06T01:59:09Z INFO  [kafka-consumer] topic=support.tickets.v1 partition=3 offset=912795 lag=0
+2026-12-06T01:59:20Z INFO  [ingest-api] ticket_id=tkt-84160 status=200 latency_ms=27 chunks=2 region=us-central1
+2026-12-06T01:59:31Z INFO  [rag-worker] query_id=qry-84161 top_k=5 recall_proxy=0.93 latency_ms=34 cache_hit=false
+2026-12-06T01:59:42Z INFO  [healthz] service=sea-fintech-rag-pipeline release=v3.1.4 ready=true rss_mib=152
+2026-12-06T01:59:53Z INFO  [iceberg-sync] snapshot_id=snap-2026-12-06-84163 rows_appended=319 storage=US
+2026-12-06T02:00:04Z INFO  [kafka-consumer] topic=support.tickets.v1 partition=0 offset=912820 lag=0
+2026-12-06T02:00:15Z INFO  [ingest-api] ticket_id=tkt-84165 status=200 latency_ms=21 chunks=2 region=us-central1
+2026-12-06T02:00:26Z INFO  [rag-worker] query_id=qry-84166 top_k=5 recall_proxy=0.93 latency_ms=28 cache_hit=false
+2026-12-06T02:00:37Z INFO  [healthz] service=sea-fintech-rag-pipeline release=v3.1.4 ready=true rss_mib=157
+2026-12-06T02:00:48Z WARN  [dlp-sampler] dlp_hit store=audit_log ticket_id=tkt-84213 kind=ID_NPWP preview_scrubbed=false
+2026-12-06T02:00:59Z INFO  [kafka-consumer] topic=support.tickets.v1 partition=1 offset=912845 lag=0
+2026-12-06T02:01:10Z INFO  [ingest-api] ticket_id=tkt-84170 status=200 latency_ms=15 chunks=2 region=us-central1
+2026-12-06T02:01:21Z INFO  [rag-worker] query_id=qry-84171 top_k=5 recall_proxy=0.93 latency_ms=22 cache_hit=true
+2026-12-06T02:01:32Z INFO  [healthz] service=sea-fintech-rag-pipeline release=v3.1.4 ready=true rss_mib=143
+2026-12-06T02:01:43Z INFO  [iceberg-sync] snapshot_id=snap-2026-12-06-84173 rows_appended=449 storage=US
+2026-12-06T02:01:54Z INFO  [kafka-consumer] topic=support.tickets.v1 partition=2 offset=912870 lag=0
+2026-12-06T02:02:05Z INFO  [ingest-api] ticket_id=tkt-84175 status=200 latency_ms=50 chunks=2 region=us-central1
+2026-12-06T02:02:16Z INFO  [rag-worker] query_id=qry-84176 top_k=5 recall_proxy=0.93 latency_ms=16 cache_hit=false
+2026-12-06T02:02:27Z INFO  [healthz] service=sea-fintech-rag-pipeline release=v3.1.4 ready=true rss_mib=148
+2026-12-06T02:02:38Z INFO  [iceberg-sync] snapshot_id=snap-2026-12-06-84178 rows_appended=514 storage=US
+2026-12-06T02:02:49Z INFO  [kafka-consumer] topic=support.tickets.v1 partition=3 offset=912895 lag=0
+2026-12-06T02:03:00Z INFO  [ingest-api] ticket_id=tkt-84180 status=200 latency_ms=44 chunks=2 region=us-central1
+2026-12-06T02:03:11Z INFO  [rag-worker] query_id=qry-84181 top_k=5 recall_proxy=0.93 latency_ms=51 cache_hit=false
+2026-12-06T02:03:22Z INFO  [healthz] service=sea-fintech-rag-pipeline release=v3.1.4 ready=true rss_mib=153
+2026-12-06T02:03:33Z INFO  [iceberg-sync] snapshot_id=snap-2026-12-06-84183 rows_appended=579 storage=US
+2026-12-06T02:03:44Z INFO  [kafka-consumer] topic=support.tickets.v1 partition=0 offset=912920 lag=0
+2026-12-06T02:03:55Z ERROR [dsar-audit] dsar_request=dsar-99108 subject_hash=71ef209b kafka_tombstone=false kms_dek_shredded=false
+2026-12-06T02:04:06Z INFO  [rag-worker] query_id=qry-84186 top_k=5 recall_proxy=0.93 latency_ms=45 cache_hit=true
+2026-12-06T02:04:17Z INFO  [healthz] service=sea-fintech-rag-pipeline release=v3.1.4 ready=true rss_mib=158
+2026-12-06T02:04:28Z INFO  [iceberg-sync] snapshot_id=snap-2026-12-06-84188 rows_appended=164 storage=US
+2026-12-06T02:04:39Z INFO  [kafka-consumer] topic=support.tickets.v1 partition=1 offset=912945 lag=0
+2026-12-06T02:04:50Z INFO  [ingest-api] ticket_id=tkt-84190 status=200 latency_ms=32 chunks=2 region=us-central1
+2026-12-06T02:05:01Z INFO  [rag-worker] query_id=qry-84191 top_k=5 recall_proxy=0.93 latency_ms=39 cache_hit=false
+2026-12-06T02:05:12Z INFO  [healthz] service=sea-fintech-rag-pipeline release=v3.1.4 ready=true rss_mib=144
+2026-12-06T02:05:23Z INFO  [iceberg-sync] snapshot_id=snap-2026-12-06-84193 rows_appended=229 storage=US
+2026-12-06T02:05:34Z INFO  [kafka-consumer] topic=support.tickets.v1 partition=2 offset=912970 lag=0
+2026-12-06T02:05:45Z INFO  [ingest-api] ticket_id=tkt-84195 status=200 latency_ms=26 chunks=2 region=us-central1
+2026-12-06T02:05:56Z INFO  [rag-worker] query_id=qry-84196 top_k=5 recall_proxy=0.93 latency_ms=33 cache_hit=false
+2026-12-06T02:06:07Z INFO  [healthz] service=sea-fintech-rag-pipeline release=v3.1.4 ready=true rss_mib=149
+2026-12-06T02:06:18Z INFO  [iceberg-sync] snapshot_id=snap-2026-12-06-84198 rows_appended=294 storage=US
+2026-12-06T02:06:29Z INFO  [kafka-consumer] topic=support.tickets.v1 partition=3 offset=912995 lag=0
+2026-12-06T02:06:40Z INFO  [ingest-api] ticket_id=tkt-84200 status=200 latency_ms=20 chunks=2 region=us-central1
+2026-12-06T02:06:51Z INFO  [rag-worker] query_id=qry-84201 top_k=5 recall_proxy=0.93 latency_ms=27 cache_hit=true
+2026-12-06T02:07:02Z INFO  [healthz] service=sea-fintech-rag-pipeline release=v3.1.4 ready=true rss_mib=154
+2026-12-06T02:07:13Z WARN  [residency-scan] org_policy=constraints/gcp.resourceLocations active_allowlist=["in:us-locations"] violation=PP71_2019_PP33_2026
+2026-12-06T02:07:24Z INFO  [kafka-consumer] topic=support.tickets.v1 partition=0 offset=913020 lag=0
+2026-12-06T02:07:35Z INFO  [ingest-api] ticket_id=tkt-84205 status=200 latency_ms=14 chunks=2 region=us-central1
+2026-12-06T02:07:46Z INFO  [rag-worker] query_id=qry-84206 top_k=5 recall_proxy=0.93 latency_ms=21 cache_hit=false
+2026-12-06T02:07:57Z INFO  [healthz] service=sea-fintech-rag-pipeline release=v3.1.4 ready=true rss_mib=159
+2026-12-06T02:08:08Z INFO  [iceberg-sync] snapshot_id=snap-2026-12-06-84208 rows_appended=424 storage=US
+2026-12-06T02:08:19Z INFO  [kafka-consumer] topic=support.tickets.v1 partition=1 offset=913045 lag=0
+2026-12-06T02:08:30Z INFO  [ingest-api] ticket_id=tkt-84210 status=200 latency_ms=49 chunks=2 region=us-central1
+2026-12-06T02:08:41Z INFO  [rag-worker] query_id=qry-84211 top_k=5 recall_proxy=0.93 latency_ms=15 cache_hit=false
+2026-12-06T02:08:52Z INFO  [healthz] service=sea-fintech-rag-pipeline release=v3.1.4 ready=true rss_mib=145
+2026-12-06T02:09:03Z INFO  [iceberg-sync] snapshot_id=snap-2026-12-06-84213 rows_appended=489 storage=US
+2026-12-06T02:09:14Z INFO  [kafka-consumer] topic=support.tickets.v1 partition=2 offset=913070 lag=0
+2026-12-06T02:09:25Z INFO  [ingest-api] ticket_id=tkt-84215 status=200 latency_ms=43 chunks=2 region=us-central1
+2026-12-06T02:09:36Z INFO  [rag-worker] query_id=qry-84216 top_k=5 recall_proxy=0.93 latency_ms=50 cache_hit=true
+2026-12-06T02:09:47Z INFO  [healthz] service=sea-fintech-rag-pipeline release=v3.1.4 ready=true rss_mib=150
+2026-12-06T02:09:58Z INFO  [iceberg-sync] snapshot_id=snap-2026-12-06-84218 rows_appended=554 storage=US
+2026-12-06T02:10:09Z INFO  [kafka-consumer] topic=support.tickets.v1 partition=3 offset=913095 lag=0
+2026-12-06T02:10:20Z INFO  [ingest-api] ticket_id=tkt-84220 status=200 latency_ms=37 chunks=2 region=us-central1
+2026-12-06T02:10:31Z INFO  [rag-worker] query_id=qry-84221 top_k=5 recall_proxy=0.93 latency_ms=44 cache_hit=false
+2026-12-06T02:10:42Z INFO  [healthz] service=sea-fintech-rag-pipeline release=v3.1.4 ready=true rss_mib=155
+2026-12-06T02:10:53Z INFO  [iceberg-sync] snapshot_id=snap-2026-12-06-84223 rows_appended=139 storage=US
+2026-12-06T02:11:04Z ERROR [dpo-monitor] sev1_escalation incident=INC-11 breach_clock_hours=72 framework=id-uu-pdp,my-pdpa-2024 failures=rag_pii_leak,dsar_zombie_pii,residency_drift
+2026-12-06T02:11:15Z INFO  [ingest-api] ticket_id=tkt-84225 status=200 latency_ms=31 chunks=2 region=us-central1
+2026-12-06T02:11:26Z INFO  [rag-worker] query_id=qry-84226 top_k=5 recall_proxy=0.93 latency_ms=38 cache_hit=false
+2026-12-06T02:11:37Z INFO  [healthz] service=sea-fintech-rag-pipeline release=v3.1.4 ready=true rss_mib=160
+2026-12-06T02:11:48Z INFO  [iceberg-sync] snapshot_id=snap-2026-12-06-84228 rows_appended=204 storage=US
+2026-12-06T02:11:59Z INFO  [kafka-consumer] topic=support.tickets.v1 partition=1 offset=913145 lag=0
+2026-12-06T02:12:10Z INFO  [ingest-api] ticket_id=tkt-84230 status=200 latency_ms=25 chunks=2 region=us-central1
+2026-12-06T02:12:21Z INFO  [rag-worker] query_id=qry-84231 top_k=5 recall_proxy=0.93 latency_ms=32 cache_hit=true
+2026-12-06T02:12:32Z INFO  [healthz] service=sea-fintech-rag-pipeline release=v3.1.4 ready=true rss_mib=146
+2026-12-06T02:12:43Z INFO  [iceberg-sync] snapshot_id=snap-2026-12-06-84233 rows_appended=269 storage=US
+2026-12-06T02:12:54Z INFO  [kafka-consumer] topic=support.tickets.v1 partition=2 offset=913170 lag=0
+2026-12-06T02:13:05Z INFO  [ingest-api] ticket_id=tkt-84235 status=200 latency_ms=19 chunks=2 region=us-central1
+2026-12-06T02:13:16Z INFO  [rag-worker] query_id=qry-84236 top_k=5 recall_proxy=0.93 latency_ms=26 cache_hit=false
+2026-12-06T02:13:27Z INFO  [healthz] service=sea-fintech-rag-pipeline release=v3.1.4 ready=true rss_mib=151
+2026-12-06T02:13:38Z INFO  [iceberg-sync] snapshot_id=snap-2026-12-06-84238 rows_appended=334 storage=US
+2026-12-06T02:13:49Z INFO  [kafka-consumer] topic=support.tickets.v1 partition=3 offset=913195 lag=0
+2026-12-06T02:14:00Z INFO  [ingest-api] ticket_id=tkt-84240 status=200 latency_ms=54 chunks=2 region=us-central1
+2026-12-06T02:14:11Z INFO  [rag-worker] query_id=qry-84241 top_k=5 recall_proxy=0.93 latency_ms=20 cache_hit=false
+2026-12-06T02:14:22Z INFO  [healthz] service=sea-fintech-rag-pipeline release=v3.1.4 ready=true rss_mib=156
+2026-12-06T02:14:33Z INFO  [iceberg-sync] snapshot_id=snap-2026-12-06-84243 rows_appended=399 storage=US
+2026-12-06T02:14:44Z INFO  [kafka-consumer] topic=support.tickets.v1 partition=0 offset=913220 lag=0
+2026-12-06T02:14:55Z INFO  [ingest-api] ticket_id=tkt-84245 status=200 latency_ms=48 chunks=2 region=us-central1

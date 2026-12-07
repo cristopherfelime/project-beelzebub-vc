@@ -1,0 +1,17 @@
+{
+  "service": "sea-fintech-rag-pipeline",
+  "environment": "production",
+  "jurisdiction": "id-uu-pdp",
+  "sector": "public-fintech-pse",
+  "contains_real_pii": true,
+  "gcp_region": "asia-southeast2",
+  "storage_location": "asia-southeast2",
+  "kms_keyring_location": "asia-southeast2",
+  "org_policy_constraint": "constraints/gcp.resourceLocations",
+  "allowed_resource_locations": [
+    "in:asia-southeast2-locations"
+  ],
+  "synthetic_dev_only_regions": [
+    "us-central1"
+  ]
+}

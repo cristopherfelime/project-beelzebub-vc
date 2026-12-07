@@ -5,11 +5,11 @@ export const ACT_7: ActDefinition = {
   number: 7,
   title: 'Staff System Design, Cloud FinOps, Security, Tech Leadership & Interview Playbook',
   subtitle:
-    'Back-of-the-envelope capacity math (binary GiB/TiB), FinOps circuit breakers & graceful degradation, Workload Identity & PII hygiene, Staff ADRs, distributed primitives, and engineering interview playbook',
+    'Back-of-the-envelope capacity math (binary GiB/TiB), FinOps circuit breakers & graceful degradation, Workload Identity & PII hygiene, Staff ADRs, distributed primitives, interview playbook, and Global & SEA Data Privacy Laws (ID UU PDP / PP 33/2026, MY PDPA 2024, EU GDPR)',
   accent: '#ec4899',
   professions: ['systems', 'gcp', 'k8s', 'de', 'mlops', 'genai', 'git'],
   summary:
-    'Tie every earlier layer together into production-ready Staff engineering: derive QPS, storage, Redis read working-set RAM, shards, and vector index sizing in consistent binary units; protect cloud budgets with FinOps circuit breakers and tiered routing; eliminate static JSON keys via Workload Identity Federation and Luhn/MyKad PII scrubbing; defend 10x trade-offs in ADRs; master rate limiters, outbox/sagas, L4 vs L7 load balancing, idempotency, and burn-rate incident command; and execute crisp 45-minute Staff system designs, STAR+M behavioral stories, and live SQL/DSA sprints.',
+    'Tie every earlier layer together into production-ready Staff engineering: derive QPS, storage, Redis read working-set RAM, shards, and vector index sizing in consistent binary units; protect cloud budgets with FinOps circuit breakers and tiered routing; eliminate static JSON keys via Workload Identity Federation and Luhn/MyKad PII scrubbing; defend 10x trade-offs in ADRs; master rate limiters, outbox/sagas, L4 vs L7 load balancing, idempotency, and burn-rate incident command; execute crisp 45-minute Staff system designs, STAR+M behavioral stories, and live SQL/DSA sprints; and architect Global & SEA Privacy-by-Design systems compliant with Indonesia UU PDP / PP 33/2026, Malaysia PDPA 2024, and EU GDPR.',
   prerequisites: ['Act 6: GenAI Internals, Hybrid RAG, Agents & Evals'],
   capstoneId: 'cap-07',
   chapters: [
@@ -1473,7 +1473,7 @@ import re
 
 PAN_RE = re.compile(r"\\b(?:\\d[ -]*?){13,19}\\b")
 MYKAD_RE = re.compile(r"\\b\\d{6}-?\\d{2}-?\\d{4}\\b")
-PHONE_RE = re.compile(r"(?:\\+?60|0)1\\d-?\\d{3,4}-?\\d{4}\\b")
+PHONE_RE = re.compile(r"(?<!\\w)(?:\\+?60|0)1\\d-?\\d{3,4}-?\\d{4}\\b")
 EMAIL_RE = re.compile(r"\\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}\\b")
 
 def is_valid_luhn(digits: str) -> bool:
@@ -1530,7 +1530,7 @@ def scrub_pii(text: str) -> str:
         {
           id: 'q-7-3-1',
           question:
-            'Review the PII scrubber below. Which two sensitive leaks slip past `scrub_pii("IC 940102145521 card 4111-1111-1111-1111 tel 0123456789")`?',
+            'Review the PII scrubber below. Which three sensitive leaks slip past `scrub_pii("IC 940102145521 card 4111-1111-1111-1111 tel 0123456789")`?',
           codeSnippet: `MYKAD_RE = re.compile(r"\\b\\d{6}-\\d{2}-\\d{4}\\b")
 EMAIL_RE = re.compile(r"\\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}\\b")
 
@@ -1856,7 +1856,7 @@ def scrub_pii(text: str) -> str:
             },
             {
               title: 'Step 3: Adversarial Peer RFC Stress-Testing in PR Comments',
-              activeNodeIds: ['door-gate', 'rfc-dissent'],
+              activeNodeIds: ['option-matrix', 'door-gate', 'rfc-dissent'],
               activeEdgeIndices: [2, 3],
               caption:
                 'Teammates challenge single points of failure, $300 credit assumptions, and 10x sharding cliffs before approval.',
@@ -2265,7 +2265,7 @@ The platform will handle future big-data AI growth cleanly.`,
             },
             {
               title: 'Step 4: Triage P1s via traceparent & Multi-Window Burn Rates',
-              activeNodeIds: ['otel-burn', 'contain-fix'],
+              activeNodeIds: ['l7-envoy', 'saga-relay', 'otel-burn', 'contain-fix'],
               activeEdgeIndices: [3, 4, 5],
               caption:
                 'Multi-window burn-rate alerts + `traceparent` spans pinpoint the broken plane fast while containment protects customer SLOs.',
@@ -2288,15 +2288,18 @@ db.execute("UPDATE accounts SET bal = bal - %s WHERE id = %s", (amt, acct))
 db.commit()
 kafka.send("ledger.debited", {"acct": acct, "amt": amt})  # Lost if pod crashes right here!`,
           goodLabel: 'Atomic Redis Lua Token Bucket + Postgres Idempotency & Outbox in 1 ACID TX',
-          goodCode: `TOKEN_BUCKET_LUA = """
+          goodCode: `import json
+
+TOKEN_BUCKET_LUA = """
 local key = KEYS[1]
 local cap, rate, now_ms = tonumber(ARGV[1]), tonumber(ARGV[2]), tonumber(ARGV[3])
 local data = redis.call("HMGET", key, "tokens", "ts")
 local tokens = tonumber(data[1]) or cap
 local last_ts = tonumber(data[2]) or now_ms
-tokens = math.min(cap, tokens + ((now_ms - last_ts) / 1000.0) * rate)
+local elapsed_ms = math.max(0, now_ms - last_ts)
+tokens = math.min(cap, tokens + (elapsed_ms / 1000.0) * rate)
 if tokens < 1.0 then return {0, 0} end
-redis.call("HMSET", key, "tokens", tokens - 1.0, "ts", now_ms)
+redis.call("HMSET", key, "tokens", tokens - 1.0, "ts", math.max(last_ts, now_ms))
 redis.call("PEXPIRE", key, math.ceil((cap / rate) * 1000))
 return {1, math.floor(tokens - 1.0)}
 """
@@ -2312,11 +2315,17 @@ def debit_idempotent_with_outbox(conn, idemp_key: str, req_hash: str, acct: str,
             row = conn.execute("SELECT payload_hash, response_json FROM idempotency_keys WHERE key = %s", (idemp_key,)).fetchone()
             if row.payload_hash != req_hash:
                 raise ConflictError("Idempotency-Key reused with mismatched payload")
-            return row.response_json
+            return json.loads(row.response_json) if isinstance(row.response_json, str) else row.response_json
         conn.execute("UPDATE accounts SET bal = bal - %s WHERE id = %s", (amt, acct))
-        conn.execute("INSERT INTO outbox_events (topic, payload) VALUES ('ledger.debited', %s)", (f'{{"acct":"{acct}","amt":{amt}}}',))
+        conn.execute(
+            "INSERT INTO outbox_events (topic, payload) VALUES ('ledger.debited', %s)",
+            (json.dumps({"acct": acct, "amt": amt}),),
+        )
         resp = {"status": "debited", "acct": acct, "amt": amt}
-        conn.execute("UPDATE idempotency_keys SET response_json = %s WHERE key = %s", (resp, idemp_key))
+        conn.execute(
+            "UPDATE idempotency_keys SET response_json = %s WHERE key = %s",
+            (json.dumps(resp), idemp_key),
+        )
         return resp`,
           explanation:
             'Running the Token Bucket inside one atomic Redis Lua script eliminates boundary spikes and race conditions, while co-committing `idempotency_keys`, account balances, and `outbox_events` in one local ACID transaction prevents both duplicate client debits and lost broker events.',
@@ -2712,7 +2721,7 @@ kafka.send("ledger.debited", {"acct": acct, "amt": amt})`,
             },
             {
               title: 'Step 4 (40-45m): Close With SPOFs, FinOps & Pushback Defense',
-              activeNodeIds: ['deep-dive', 'bottleneck-finops', 'pushback-loop'],
+              activeNodeIds: ['core-arch', 'deep-dive', 'bottleneck-finops', 'pushback-loop'],
               activeEdgeIndices: [3, 4, 5],
               caption:
                 'Summarize single points of failure, OTel burn-rate alerts, $0-idle budgets, and 1x/10x ADR crossover triggers.',
@@ -3017,18 +3026,18 @@ Candidate: We had a database lock issue and an IAM key leak, so we fixed the mig
           heading:
             '2. Malaysia PDPA Amendment Act 2024 (2025-2026 Active JPDP Enforcement)',
           paragraphs: [
-            'Malaysia overhauled its Personal Data Protection Act 2010 through the **PDPA (Amendment) Act 2024**, rolled out in phased statutory milestones across **2025** (including security principles, direct processor duties, mandatory DPO appointment, breach notification, and data portability) and transitioning into proactive **2026 JPDP (Personal Data Protection Department / Commissioner)** audits across fintech, telecom, e-commerce, and SaaS operators. First, statutory terminology modernized from "data user" to **Data Controller**, aligning with global frameworks while introducing **direct statutory liability on Data Processors** -- meaning cloud SaaS vendors, managed analytics shops, and AI inference subcontractors can now be prosecuted directly for failing to enforce security standards rather than hiding behind controller contracts.',
-            'Second, the 2024 Amendment significantly raises engineering obligations for identity, security, and lifecycle systems. **Biometric data** (facial geometry embeddings, voiceprints, fingerprint minutiae) is explicitly reclassified as **Sensitive Personal Data**, directly impacting Malaysian eKYC liveness verification and biometric login workflows by requiring explicit consent and hardened encryption/access controls. Organizations exceeding processing volume or sensitive-data thresholds must appoint and register a **locally resident Data Protection Officer (DPO)** with JPDP (resident in Malaysia or easily contactable per JPDP guidelines) and implement **mandatory 72-hour data breach notification** to the Commissioner (and affected individuals when significant harm is likely).',
+            'Malaysia overhauled its Personal Data Protection Act 2010 through the **PDPA (Amendment) Act 2024**, enacted across three **2025 phased commencement milestones** -- **January 1, 2025** (administrative and preliminary provisions), **April 1, 2025** (direct Data Processor security duties, biometric Sensitive Personal Data, RM 1M / 3-year penalties, and TIA cross-border transfer rules), and **June 1, 2025** (mandatory DPO appointment, 72-hour breach notification, and Right to Data Portability) -- transitioning into proactive **2026 JPDP (Personal Data Protection Department / Commissioner)** audits across fintech, telecom, e-commerce, and SaaS operators. Statutory terminology modernized from "data user" to **Data Controller**, aligning with global frameworks while introducing **direct statutory liability on Data Processors** -- meaning cloud SaaS vendors, managed analytics shops, and AI inference subcontractors can now be prosecuted directly for failing to enforce security standards rather than hiding behind controller contracts.',
+            'Second, the 2024 Amendment sets concrete engineering and governance thresholds for identity, security, and lifecycle systems. **Biometric data** (facial geometry embeddings, voiceprints, fingerprint minutiae) is explicitly reclassified as **Sensitive Personal Data**, directly impacting Malaysian eKYC liveness verification and biometric login workflows by requiring explicit consent and hardened encryption/access controls. Under JPDP guidelines, organizations must appoint and register a **locally resident Data Protection Officer (DPO)** with JPDP within **21 days** of appointment (ordinarily resident in Malaysia >= 180 days/year or easily contactable, proficient in Bahasa Melayu and English) whenever processing exceeds **`>20,000` general data subjects**, **`>10,000` sensitive/biometric/financial data subjects**, or involves **regular and systematic large-scale monitoring** -- paired with **mandatory 72-hour data breach notification** to the Commissioner (and affected individuals when significant harm is likely).',
             'Third, cross-border governance and user rights matured substantially. The Amendment introduces a statutory **Right to Data Portability** (subject to technical feasibility and compatible machine-readable export formats such as JSON/CSV), and replaces the long-inactive Ministerial country whitelist with an accountability-based **Transfer Impact Assessment (TIA)** and "substantially similar level of protection" test (plus binding safeguards/consent exceptions). Maximum statutory penalties jumped sharply to **RM 1,000,000 fine and/or 3 years imprisonment**, accompanied by personal liability for directors, CEOs, and officers where non-compliance stems from consent, connivance, or neglect.',
           ],
           bullets: [
-            'Direct Data Processor liability: cloud/AI subcontractors bear independent statutory security obligations under JPDP enforcement.',
-            'Biometric data = Sensitive Personal Data: eKYC face templates and voiceprints require explicit consent, strict isolation, and CMEK encryption.',
-            'Mandatory locally resident DPO registered with JPDP + mandatory 72-hour breach reporting for significant harm + Right to Data Portability.',
-            'TIAs & equivalent-protection tests replace the defunct country whitelist; penalties escalated to RM 1,000,000 and/or 3 years prison.',
+            '2025 phased commencement: Jan 1 (admin), Apr 1 (direct Processor liability, biometric Sensitive Data, RM 1M/3y penalties, TIA), Jun 1 (DPO, 72h breach notice, portability).',
+            'Concrete JPDP DPO triggers: >20,000 general data subjects, >10,000 sensitive/biometric/financial subjects, or large-scale systematic monitoring (register with JPDP within 21 days).',
+            'Biometric data = Sensitive Personal Data: eKYC face templates and voiceprints require explicit consent, strict isolation, and CMEK encryption; direct Processor liability applies.',
+            'Mandatory 72-hour breach reporting for significant harm + Right to Data Portability + TIA-backed cross-border transfers; penalties up to RM 1,000,000 and/or 3 years prison.',
           ],
           takeaway:
-            'Treat Malaysian biometric eKYC, vendor/processor security, JPDP DPO registration, 72h breach telemetry, and TIA-backed transfers as first-class production gates.',
+            'Treat Malaysian biometric eKYC, direct processor security, JPDP DPO volume thresholds (>20k general / >10k sensitive, 21-day registration), 72h breach telemetry, and TIA-backed transfers as first-class production gates.',
         },
         {
           heading:
@@ -3157,7 +3166,7 @@ Candidate: We had a database lock issue and an IAM key leak, so we fixed the mig
                   accent: 'orange',
                   valueLabel: 'Local JPDP',
                   detail:
-                    'Mandatory locally resident DPO registered with JPDP when exceeding processing volume or sensitive-data thresholds; direct Processor liability applies.',
+                    'Mandatory locally resident DPO registered with JPDP within 21 days when processing >20,000 general subjects, >10,000 sensitive/biometric/financial subjects, or large-scale systematic monitoring (eff. Jun 1, 2025).',
                 },
                 {
                   row: 1,
@@ -3859,6 +3868,15 @@ Candidate: We had a database lock issue and an IAM key leak, so we fixed the mig
             },
           ],
         },
+        {
+          id: 'vis-ch-7-7-privacy-sim',
+          kind: 'embedded-sim',
+          simId: 'gcp-privacy',
+          targetTrack: 'git-cloud',
+          title: 'Interactive Global & SEA Privacy Laws, 72h Breach & PII Scrubber Lab',
+          subtitle:
+            'Explore all 7 jurisdictions, simulate 72h breach clocks under ID PP 33/2026, MY PDPA 2024 & GDPR, and test live SEA PII redaction.',
+        },
       ],
       codeComparisons: [
         {
@@ -3874,14 +3892,29 @@ MYKAD_RE = re.compile(r"\\b\\d{6}-\\d{2}-\\d{4}\\b")
 
 def scrub_sea_pii_unsafe(text: str) -> str:
     return MYKAD_RE.sub("[REDACTED_MYKAD]", text)`,
-          goodLabel: 'Precedence-Safe SEA Redactor (Luhn PAN -> ID NIK -> ID NPWP -> MY MyKad -> Phone -> Email)',
+          goodLabel: 'Precedence-Safe SEA Redactor (IIN+Luhn PAN -> ID NIK -> ID NPWP -> MY MyKad -> +62/+60/+65 Phone -> Email)',
           goodCode: `import re
 
 PAN_RE = re.compile(r"\\b(?:\\d[ -]*?){13,19}\\b")
-ID_NIK_RE = re.compile(r"\\b(?:1[1-9]|21|[37][1-6]|5[1-3]|6[1-5]|[89][12])\\d{14}\\b")
+PAYMENT_CARD_IIN_RE = re.compile(
+    r"^(?:4\\d{12}(?:\\d{3})?(?:\\d{3})?"
+    r"|5[1-5]\\d{14}"
+    r"|2(?:22[1-9]|2[3-9]\\d|[3-6]\\d{2}|7[01]\\d|720)\\d{12}"
+    r"|3[47]\\d{13}"
+    r"|3(?:0[0-5]|[68]\\d)\\d{11}"
+    r"|6(?:011|5\\d{2})\\d{12}"
+    r"|35(?:2[89]|[3-8]\\d)\\d{12})$"
+)
+ID_NIK_RE = re.compile(r"\\b(?:1[1-9]|21|[37][1-6]|5[1-3]|6[1-5]|(?:8[12]|9[1-6]))\\d{14}\\b")
 ID_NPWP_RE = re.compile(r"\\b\\d{2}\\.\\d{3}\\.\\d{3}\\.\\d-\\d{3}\\.\\d{3}\\b")
-MY_MYKAD_RE = re.compile(r"\\b\\d{6}-?\\d{2}-?\\d{4}\\b")
-SEA_PHONE_RE = re.compile(r"(?:\\+?62|0)8\\d{8,11}\\b|(?:\\+?60|0)1\\d-?\\d{3,4}-?\\d{4}\\b")
+MY_MYKAD_RE = re.compile(r"\\b\\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\\d|3[01])-?\\d{2}-?\\d{4}\\b")
+SEA_PHONE_RE = re.compile(
+    r"(?<!\\w)(?:"
+    r"(?:\\+?62|0)[ -]?8\\d{2,3}(?:[ -]?\\d{3,4}){2}"
+    r"|(?:\\+?60|0)[ -]?1\\d[ -]?\\d{3,4}[ -]?\\d{4}"
+    r"|\\+?65[ -]?[689]\\d{3}[ -]?\\d{4}"
+    r")\\b"
+)
 EMAIL_RE = re.compile(r"\\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}\\b")
 
 def is_valid_luhn(digits: str) -> bool:
@@ -3891,17 +3924,19 @@ def is_valid_luhn(digits: str) -> bool:
 
 def _mask_pan(match: re.Match[str]) -> str:
     digits = re.sub(r"\\D", "", match.group(0))
-    return "[REDACTED_PAN]" if is_valid_luhn(digits) else match.group(0)
+    if PAYMENT_CARD_IIN_RE.match(digits) and is_valid_luhn(digits):
+        return "[REDACTED_PAN]"
+    return match.group(0)
 
 def scrub_sea_pii(text: str) -> str:
-    text = PAN_RE.sub(_mask_pan, text)                # 1. Luhn-verified 13-19 digit PANs first
-    text = ID_NIK_RE.sub("[REDACTED_ID_NIK]", text)   # 2. 16-digit Indonesian NIK (province prefix)
+    text = PAN_RE.sub(_mask_pan, text)                # 1. IIN/BIN + Luhn-verified 13-19 digit PANs first
+    text = ID_NIK_RE.sub("[REDACTED_ID_NIK]", text)   # 2. 16-digit Indonesian NIK (incl. 93-96 Papua split)
     text = ID_NPWP_RE.sub("[REDACTED_ID_NPWP]", text) # 3. Punctuated 15-digit Indonesian NPWP
-    text = MY_MYKAD_RE.sub("[REDACTED_MYKAD]", text)  # 4. Malaysian MyKad (hyphenated & hyphenless)
-    text = SEA_PHONE_RE.sub("[REDACTED_PHONE]", text) # 5. Indonesian (+62/08) & Malaysian (+60/01) phones
+    text = MY_MYKAD_RE.sub("[REDACTED_MYKAD]", text)  # 4. Malaysian MyKad (valid YYMMDD, hyphenated & hyphenless)
+    text = SEA_PHONE_RE.sub("[REDACTED_PHONE]", text) # 5. ID (+62/08), MY (+60/01) & SG (+65) phones
     return EMAIL_RE.sub("[REDACTED_EMAIL]", text)     # 6. Email addresses last`,
           explanation:
-            'Strict precedence runs Luhn-validated payment PANs and 16-digit Indonesian NIK/NPWP patterns BEFORE 12-digit Malaysian MyKad (`-?`) and mobile phones, ensuring zero partial-slice leaks across multi-country SEA logs, RAG chunks, and LLM prompts.',
+            'Strict precedence gates payment PANs with IIN/BIN prefixes + Luhn (preventing ~10% of valid 16-digit Indonesian NIKs from being mislabeled `[REDACTED_PAN]`), covers 2022 Papua split NIK prefixes (`93-96`), uses valid `YYMMDD` bounds on MyKad, and anchors `+62`/`+60`/`+65` phones with `(?<!\\w)` so alphanumeric IDs like `ORD10812345678` stay intact.',
         },
         {
           title: 'Automated 72h Multi-Jurisdiction Breach Deadline & Purpose-Bound Consent Gate',
@@ -3929,17 +3964,50 @@ JURISDICTION_SLA_HOURS: dict[str, int] = {
 def compute_breach_deadline(
     discovered_at: datetime,
     jurisdictions: list[str],
+    is_encrypted_at_rest: bool,
     cmek_keys_compromised: bool,
 ) -> dict:
-    if not cmek_keys_compromised:
-        return {"safe_harbor_eligible": True, "action": "verify_kms_zero_decrypt_and_log_register"}
-    tightest_sla = min(JURISDICTION_SLA_HOURS[j] for j in jurisdictions)
+    if not jurisdictions:
+        raise ValueError("At least one jurisdiction is required")
+    unknown = [j for j in jurisdictions if j not in JURISDICTION_SLA_HOURS]
+    if unknown:
+        raise ValueError(f"Unsupported jurisdictions: {unknown}")
+
+    uncompromised_cmek = is_encrypted_at_rest and not cmek_keys_compromised
+    # Statutory Safe Harbor is strictly per-jurisdiction (HIPAA 45 CFR 164.402;
+    # EU GDPR Art. 34(3)(a) subject notice). ID UU PDP Art. 35/46 + PP 33/2026
+    # treats CMEK as a mandatory safeguard/harm mitigator, NOT a blanket regulator opt-out.
+    hipaa_safe_harbor = "US_HIPAA" in jurisdictions and uncompromised_cmek
+    gdpr_art34_exempt = "EU_GDPR" in jurisdictions and uncompromised_cmek
+
+    active_regulators = [
+        j for j in jurisdictions
+        if not (j == "US_HIPAA" and hipaa_safe_harbor)
+    ]
+    if not active_regulators:
+        return {
+            "hipaa_safe_harbor": True,
+            "gdpr_art34_subject_exempt": gdpr_art34_exempt,
+            "active_regulators": [],
+            "notify_subjects_for": [],
+            "action": "verify_kms_zero_decrypt_and_log_register",
+        }
+
+    tightest_sla = min(JURISDICTION_SLA_HOURS[j] for j in active_regulators)
     deadline_utc = discovered_at.astimezone(timezone.utc) + timedelta(hours=tightest_sla)
+    notify_subjects_for = [
+        j for j in active_regulators
+        if j == "ID_PP33_2026"
+        or (not uncompromised_cmek and j in {"MY_PDPA_2024", "EU_GDPR", "US_HIPAA"})
+    ]
     return {
-        "safe_harbor_eligible": False,
+        "hipaa_safe_harbor": hipaa_safe_harbor,
+        "gdpr_art34_subject_exempt": gdpr_art34_exempt,
+        "active_regulators": active_regulators,
         "tightest_sla_hours": tightest_sla,
         "hard_deadline_utc": deadline_utc.isoformat(),
-        "notify_subjects_mandatory": "ID_PP33_2026" in jurisdictions,
+        "notify_subjects_for": notify_subjects_for,
+        "id_cmek_precautionary_brief": "ID_PP33_2026" in active_regulators and uncompromised_cmek,
     }
 
 def enforce_purpose_gate(consent_record: dict, requested_purpose: str) -> None:
@@ -3948,7 +4016,7 @@ def enforce_purpose_gate(consent_record: dict, requested_purpose: str) -> None:
     if requested_purpose not in consent_record.get("granted_purposes", set()):
         raise PermissionError(f"Purpose '{requested_purpose}' denied: no active lawful basis")`,
           explanation:
-            'Encoding statutory SLAs (`min(JURISDICTION_SLA_HOURS)`) and fail-closed `enforce_purpose_gate()` directly in application code guarantees every incident immediately surfaces its tightest 72-hour cliff (and mandatory Indonesian dual subject notice) while blocking unauthorized ML/analytics reads before data moves.',
+            'Encoding statutory SLAs (`min(JURISDICTION_SLA_HOURS)`) with an explicit `is_encrypted_at_rest` check prevents plaintext leaks from falsely triggering Safe Harbor, scopes statutory encryption exemptions strictly to `US_HIPAA` (45 CFR 164.402) and `EU_GDPR` Art. 34 subject notice while keeping Indonesia UU PDP Art. 35/46 + PP 33/2026 on a precautionary 72h brief, and tracks MY PDPA 2024 significant-harm, EU Art. 34, and HIPAA subject-notice triggers accurately.',
         },
       ],
       internalsCallouts: [
@@ -4000,9 +4068,9 @@ def enforce_purpose_gate(consent_record: dict, requested_purpose: str) -> None:
         {
           id: 'q-7-7-1',
           question:
-            'Inspect the SEA ingress PII scrubber below. What critical defect occurs when processing `"NIK 3171051408950002 MyKad 940102145521"`?',
+            'Inspect the SEA ingress PII scrubber below. What critical defect occurs when processing `"NIK 3171051408950002 NPWP 09.254.294.3-407.000 PAN 4111-1111-1111-1111 MyKad 940102145521"`?',
           codeSnippet: `MYKAD_RE = re.compile(r"\\b\\d{6}-?\\d{2}-?\\d{4}\\b")
-ID_NIK_RE = re.compile(r"\\b(?:1[1-9]|21|[37][1-6]|5[1-3]|6[1-5]|[89][12])\\d{14}\\b")
+ID_NIK_RE = re.compile(r"\\b(?:1[1-9]|21|[37][1-6]|5[1-3]|6[1-5]|(?:8[12]|9[1-6]))\\d{14}\\b")
 
 def scrub_buggy(text: str) -> str:
     text = MYKAD_RE.sub("[REDACTED_MYKAD]", text)
@@ -4013,7 +4081,7 @@ def scrub_buggy(text: str) -> str:
               id: 'a',
               label: 'Python `re.compile` raises a fatal regex syntax error whenever `-?` precedes a 16-digit Indonesian NIK pattern in the same module.',
               explanation:
-                'Incorrect: `-?` is valid regex syntax and compiles cleanly; the bug is pattern ordering plus missing PAN/NPWP coverage.',
+                'Incorrect: `-?` is valid regex syntax and compiles cleanly; the bug is missing PAN/NPWP rules plus weak pattern ordering.',
             },
             {
               id: 'b',
@@ -4023,9 +4091,9 @@ def scrub_buggy(text: str) -> str:
             },
             {
               id: 'c',
-              label: 'Missing Luhn PAN/NPWP rules and putting 12-digit MyKad first invites mis-ordered leaks.',
+              label: 'Missing Luhn PAN/NPWP rules leak the card and NPWP, and putting 12-digit MyKad first invites mis-ordered leaks.',
               explanation:
-                'Correct! Always run Luhn-validated 13-19 digit PANs, 16-digit Indonesian NIKs, and punctuated NPWPs BEFORE shorter 12-digit MyKad and phone rules.',
+                'Correct! Both the Visa PAN (`4111-1111-1111-1111`) and Indonesian NPWP (`09.254.294.3-407.000`) pass straight through unmasked; always run IIN+Luhn-validated 13-19 digit PANs, 16-digit Indonesian NIKs, and punctuated NPWPs BEFORE shorter 12-digit MyKad and phone rules.',
             },
             {
               id: 'd',
@@ -4181,8 +4249,10 @@ def scrub_buggy(text: str) -> str:
       ],
       relatedDrillIds: ['priv-id-pp33-72h-breach-triage', 'priv-my-pdpa-biometric-dpo'],
       relatedExercisePath: 'exercises/privacy',
+      relatedIncidentPaths: ['incidents/inc-11-privacy-pii-erasure-leak'],
       roleCoreTracks: ['data-engineer', 'mlops', 'applied-genai', 'platform-sre'],
       relatedLabTrack: 'git-cloud',
+      relatedLabTab: 'privacy',
     },
   ],
 };

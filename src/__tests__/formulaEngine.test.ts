@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   DEFAULT_RRF_CANDIDATES,
+  FORMULA_EQUATION_SPECS,
   FORMULA_METADATA,
   calcBigQueryScanCost,
   calcK8sPodSizing,
@@ -103,6 +104,35 @@ describe('formulaEngine all 9 interactive formula calculators', () => {
     expect(microOver.budgetBurnPct).toBe(250);
     expect(microOver.creditRunwayMonths).toBe(0.4);
     expect(microOver.creditRunwayDays).toBe(12);
+  });
+
+  it('guards calcBigQueryScanCost against NaN, Infinity, and negative inputs', () => {
+    const guarded = calcBigQueryScanCost({
+      tableSizeTb: Number.NaN,
+      totalColumns: Number.POSITIVE_INFINITY,
+      selectedColumns: Number.NEGATIVE_INFINITY,
+      selectStar: false,
+      partitionDaysTotal: Number.NaN,
+      partitionDaysQueried: Number.POSITIVE_INFINITY,
+      partitionFilterApplied: true,
+      queriesPerMonth: Number.NaN,
+      creditBudgetUsd: Number.NaN,
+    });
+    expect(Number.isFinite(guarded.unoptimizedTbPerQuery)).toBe(true);
+    expect(Number.isFinite(guarded.optimizedTbPerQuery)).toBe(true);
+    expect(Number.isFinite(guarded.effectiveTbPerQuery)).toBe(true);
+    expect(Number.isFinite(guarded.monthlyScannedTb)).toBe(true);
+    expect(Number.isFinite(guarded.billableTb)).toBe(true);
+    expect(Number.isFinite(guarded.monthlyCostUsd)).toBe(true);
+    expect(Number.isFinite(guarded.savingsPct)).toBe(true);
+    expect(guarded.creditBudgetUsd).toBe(300);
+    expect(guarded.creditRunwayMonths).toBeNull();
+    expect(guarded.creditRunwayDays).toBeNull();
+  });
+
+  it('aligns kv-cache-memory equation spec denominator with binary GiB (1024^3)', () => {
+    expect(FORMULA_EQUATION_SPECS['kv-cache-memory'].expression).toContain('/ 1024^3');
+    expect(FORMULA_EQUATION_SPECS['kv-cache-memory'].expression).not.toContain('/ 1e9');
   });
 
   it('computes Transformer KV-Cache memory with GQA and FP8 quantization scaling', () => {

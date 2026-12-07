@@ -1,0 +1,16 @@
+dsar_request_id,subject_hash_prefix,requested_at_utc,oltp_rows,lakehouse_snapshots,lakehouse_plaintext_leak,rag_chunks_remaining,kafka_tombstone,dek_shredded,audit_status
+dsar-99104,8c41a9e2,2026-11-22T09:10:00Z,0,4,true,3,false,false,FAIL_ZOMBIE_PII
+dsar-99105,3f90b7c1,2026-11-22T11:45:00Z,0,2,true,1,false,false,FAIL_ZOMBIE_PII
+dsar-99106,d107e4a8,2026-11-23T08:02:00Z,0,5,true,4,false,false,FAIL_ZOMBIE_PII
+dsar-99107,a552c190,2026-11-23T14:22:00Z,0,3,true,2,false,false,FAIL_ZOMBIE_PII
+dsar-99108,71ef209b,2026-11-24T06:15:00Z,0,6,true,5,false,false,FAIL_ZOMBIE_PII
+dsar-99109,9b2d08f4,2026-11-24T19:40:00Z,0,2,true,2,false,false,FAIL_ZOMBIE_PII
+dsar-99110,4e18a6d3,2026-11-25T10:05:00Z,0,3,true,1,false,false,FAIL_ZOMBIE_PII
+dsar-99111,c033f912,2026-11-26T16:33:00Z,0,4,true,3,false,false,FAIL_ZOMBIE_PII
+dsar-99112,6a74e2b9,2026-11-27T07:50:00Z,0,5,true,2,false,false,FAIL_ZOMBIE_PII
+dsar-99113,1d89c4e7,2026-11-28T13:12:00Z,0,2,true,1,false,false,FAIL_ZOMBIE_PII
+dsar-99114,e540b1a6,2026-11-29T09:27:00Z,0,3,true,4,false,false,FAIL_ZOMBIE_PII
+dsar-99115,2b68d3f0,2026-11-30T18:04:00Z,0,4,true,2,false,false,FAIL_ZOMBIE_PII
+dsar-99116,f812a5c4,2026-12-01T11:19:00Z,0,3,true,3,false,false,FAIL_ZOMBIE_PII
+dsar-99117,5c97e0d1,2026-12-02T15:42:00Z,0,5,true,2,false,false,FAIL_ZOMBIE_PII
+dsar-99118,0a3e76b8,2026-12-03T08:55:00Z,0,3,true,1,false,false,FAIL_ZOMBIE_PII

@@ -123,7 +123,10 @@ resource "google_service_account_iam_member" "ci_deployer_act_as_runtime" {
 }
 
 resource "google_cloud_run_v2_service" "ml_serving" {
-  depends_on = [google_project_service.apis]
+  depends_on = [
+    google_project_service.apis,
+    google_secret_manager_secret_iam_member.runtime_secret_access,
+  ]
 
   name                = "lab03-ml-serving"
   location            = var.region

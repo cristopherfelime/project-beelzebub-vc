@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AiStudioTip } from '../components/AiStudioTip';
+import { useTablistKeyboardNav } from '../hooks/useTablistKeyboardNav';
 import {
   POLYGLOT_IDIOMS,
   RUST_PRESETS,
@@ -9,6 +10,8 @@ import {
 import type { GoSimConfig, IdiomCategory } from '../engines/systemsEngine';
 
 export type SystemsTab = 'rust' | 'go' | 'memory';
+
+const SYSTEMS_TABS: readonly SystemsTab[] = ['rust', 'go', 'memory'];
 
 const DEFAULT_GO_CONFIG: GoSimConfig = {
   goroutines: 4,
@@ -38,6 +41,7 @@ export function RustGoLab({
   initialTab?: SystemsTab;
 }) {
   const [activeTab, setActiveTab] = useState<SystemsTab>(initialTab ?? 'rust');
+  const { getTabProps } = useTablistKeyboardNav(SYSTEMS_TABS, activeTab, setActiveTab);
 
   useEffect(() => {
     if (initialTab) {
@@ -139,6 +143,7 @@ export function RustGoLab({
               aria-controls="rust-go-panel-rust"
               className={`tab-btn ${activeTab === 'rust' ? 'active' : ''}`}
               onClick={() => setActiveTab('rust')}
+              {...getTabProps('rust')}
             >
               Rust Ownership
             </button>
@@ -150,6 +155,7 @@ export function RustGoLab({
               aria-controls="rust-go-panel-go"
               className={`tab-btn ${activeTab === 'go' ? 'active' : ''}`}
               onClick={() => setActiveTab('go')}
+              {...getTabProps('go')}
             >
               Go Concurrency
             </button>
@@ -161,6 +167,7 @@ export function RustGoLab({
               aria-controls="rust-go-panel-memory"
               className={`tab-btn ${activeTab === 'memory' ? 'active' : ''}`}
               onClick={() => setActiveTab('memory')}
+              {...getTabProps('memory')}
             >
               Python &lt;-&gt; Rust &lt;-&gt; Go
             </button>
@@ -746,6 +753,7 @@ export function RustGoLab({
       )}
 
       <AiStudioTip
+        key={activeTab}
         title={`Rust & Go Systems Tutor (${activeTab.toUpperCase()} Tab)`}
         why="Google AI Studio sees exercises/rust/, exercises/go/, and systemsEngine.ts — let it explain borrow-checker lifetimes, Send/Sync bounds, bounded channel backpressure, or zero-copy slicing interactively while saving Antigravity quota."
         guardrail="Explicitly instruct AI Studio never to show code from exercises/rust/solutions/ or exercises/go/solutions/. Compile and run cargo test / go test -race locally in WSL2."

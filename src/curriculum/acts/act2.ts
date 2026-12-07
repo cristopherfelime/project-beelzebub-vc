@@ -1037,7 +1037,7 @@ if pending >= 100:
           heading: '2. Windows, Allowed Lateness & Late Panes vs Late-Data Side Outputs',
           paragraphs: [
             'Even well-tuned watermarks cannot wait hours for one disconnected phone without exploding in-memory window buffers. Streaming engines bound state with `allowed_lateness` and handle late records in two distinct regimes depending on the engine.',
-            'When W reaches `window_end`, the window fires its `ON_TIME` pane. For slightly tardy records arriving **within** `allowed_lateness` (e.g., 10 minutes), Apache Beam `AfterWatermark(late=AfterProcessingTime(30))` updates the retained window state and fires `Timing.LATE` correction panes (which a downstream `ParDo` can inspect via `pane_info.timing` and route or upsert). Events arriving **beyond** `window_end + allowed_lateness` expire: Apache Flink explicitly captures those evicted ultra-late records via `.sideOutputLateData(lateTag)` for audit/backfill while purging main state, whereas standard Apache Beam drops expired post-lateness records unless you route raw events before windowing or increase `allowed_lateness`.',
+            'When W reaches `window_end`, the window fires its `ON_TIME` pane. For slightly tardy records arriving **within** `allowed_lateness` (e.g., 10 minutes), Apache Beam `AfterWatermark(late=AfterProcessingTime(30))` updates the retained window state and fires `PaneInfoTiming.LATE` correction panes (which a downstream `ParDo` can inspect via `pane_info.timing` and route or upsert). Events arriving **beyond** `window_end + allowed_lateness` expire: Apache Flink explicitly captures those evicted ultra-late records via `.sideOutputLateData(lateTag)` for audit/backfill while purging main state, whereas standard Apache Beam drops expired post-lateness records unless you route raw events before windowing or increase `allowed_lateness`.',
           ],
           bullets: [
             'Tumbling/Fixed windows: non-overlapping slices (e.g., 5 min). Sliding/Hopping windows: overlapping moving aggregates (e.g., 10 min size, 1 min slide).',
@@ -1045,7 +1045,7 @@ if pending >= 100:
             'In Apache Beam Python, `TimestampedValue(element, timestamp)` MUST wrap the entire `(key, value)` element tuple, not just the inner value!',
           ],
           takeaway:
-            'Pair bounded `allowed_lateness` with Beam `Timing.LATE` pane handling (for in-window tardy updates) and Flink `.sideOutputLateData()` (for expired ultra-late backfill) so state expires deterministically.',
+            'Pair bounded `allowed_lateness` with Beam `PaneInfoTiming.LATE` pane handling (for in-window tardy updates) and Flink `.sideOutputLateData()` (for expired ultra-late backfill) so state expires deterministically.',
         },
         {
           heading: '3. RocksDB Incremental Checkpoints & GCP Dataflow Streaming Engine',
@@ -1055,7 +1055,7 @@ if pending >= 100:
           ],
           bullets: [
             'Configure Flink State TTL on keyed join/dedup state so cold historical keys expire automatically.',
-            'In Beam/Dataflow, inspect `pane_info.timing` (`ON_TIME` vs `LATE`) when writing correction streams to GCS/BigQuery.',
+            'In Beam/Dataflow, inspect `pane_info.timing` (`PaneInfoTiming.ON_TIME` vs `PaneInfoTiming.LATE`) when writing correction streams to GCS/BigQuery.',
           ],
           takeaway:
             'Use RocksDB incremental checkpoints in Flink (or Dataflow Streaming Engine on GCP) plus State TTL to keep terabyte streaming state recoverable and bounded.',
@@ -1351,7 +1351,7 @@ if pending >= 100:
               badge: 'PRIMARY OUT',
               accent: 'green',
               detail:
-                'Receives timely window outputs and Beam Timing.LATE correction panes within allowed_lateness via idempotent upsert.',
+                'Receives timely window outputs and Beam PaneInfoTiming.LATE correction panes within allowed_lateness via idempotent upsert.',
             },
             {
               id: 'late_side',
@@ -1432,7 +1432,7 @@ if pending >= 100:
           goodLabel: 'Full-element TimestampedValue + AfterWatermark late panes within allowed_lateness',
           goodCode: `from apache_beam.transforms.window import FixedWindows, TimestampedValue
 from apache_beam.transforms.trigger import AccumulationMode, AfterWatermark, AfterProcessingTime
-from apache_beam.transforms.util import Timing
+from apache_beam.utils.windowed_value import PaneInfoTiming
 
 def attach_event_ts(raw: bytes) -> TimestampedValue:
     rec = json.loads(raw.decode("utf-8"))
@@ -1441,7 +1441,7 @@ def attach_event_ts(raw: bytes) -> TimestampedValue:
 
 class RouteByPaneTiming(beam.DoFn):
     def process(self, kv, pane_info=beam.DoFn.PaneInfoParam):
-        if pane_info.timing == Timing.LATE:
+        if pane_info.timing == PaneInfoTiming.LATE:
             yield beam.pvalue.TaggedOutput("late_panes", kv)  # Fired by AfterProcessingTime(30)
         else:
             yield kv
@@ -1460,7 +1460,7 @@ events = (
     | "SplitLatePanes" >> beam.ParDo(RouteByPaneTiming()).with_outputs("late_panes", main="on_time")
 )`,
           explanation:
-            'Beam requires `TimestampedValue((key, val), ts)` around the whole element. `AfterWatermark(late=AfterProcessingTime(30))` emits `Timing.LATE` correction panes for tardy events arriving *within* `allowed_lateness=600` (whereas Flink `.sideOutputLateData(tag)` captures expired records arriving *beyond* `allowed_lateness`).',
+            'Beam requires `TimestampedValue((key, val), ts)` around the whole element. `AfterWatermark(late=AfterProcessingTime(30))` emits `PaneInfoTiming.LATE` correction panes for tardy events arriving *within* `allowed_lateness=600` (whereas Flink `.sideOutputLateData(tag)` captures expired records arriving *beyond* `allowed_lateness`).',
         },
       ],
       internalsCallouts: [
@@ -1561,7 +1561,7 @@ events = (
             },
             {
               id: 'b',
-              label: 'Beam fires `Timing.LATE` panes for records within `allowed_lateness`; Flink side output catches expired records past it.',
+              label: 'Beam fires `PaneInfoTiming.LATE` panes for records within `allowed_lateness`; Flink side output catches expired records past it.',
               explanation:
                 'Correct! Beam late triggers emit correction panes while window state stays alive inside `allowed_lateness`; Flink side outputs rescue evicted records after `allowed_lateness`.',
             },
@@ -2340,7 +2340,7 @@ class OrderPipeline(auditClient: JdbcAuditService, minCents: Long) {
           steps: [
             {
               title: 'Step 1: Catalyst Pushdown & `df.explain("formatted")` Audit',
-              activeNodeIds: ['df-api'],
+              activeNodeIds: ['df-api', 'bcast', 'aqe'],
               activeEdgeIndices: [0, 1],
               caption:
                 'Catalyst eliminates unused Parquet columns and pushes filters before any wide Exchange shuffle runs.',
@@ -3270,11 +3270,11 @@ def get_order_status(order_id: str) -> str:
         ],
       },
       painFirst: {
-        headline: 'A Blind Rebase `--ours` Wipes Out Your Teammate Schema Guard While a 1,400-Line PR Hides Two Data-Loss Bugs',
+        headline: 'A Blind Rebase `--ours` Wipes Out Your Watermark Feature Edits While a 1,400-Line PR Hides Two Data-Loss Bugs',
         scenario:
-          'While you implement watermark metrics on `feat/watermarks`, a teammate merges `schema_version` + partition key normalization onto `main`. Running `git pull --rebase`, you hit a conflict in `src/schema.py`, panic, and run `git checkout --ours src/schema.py`--silently deleting your teammate fix because rebase flips `--ours`! Next day, exhausted by a 1,400-line PR, you skim past an unkeyed CDC dispatch bug and swallowed exception.',
+          'While you implement watermark metrics on `feat/watermarks`, a teammate merges `schema_version` + partition key normalization onto `main`. Running `git pull --rebase`, you hit a conflict in `src/schema.py`, panic thinking `--ours` means your branch, and run `git checkout --ours src/schema.py`--silently wiping your own watermark edits because rebase flips `--ours` to `origin/main` (while blind `--theirs` would have wiped your teammate\'s guard)! Next day, exhausted by a 1,400-line PR, you skim past an unkeyed CDC dispatch bug and swallowed exception.',
         failureCost:
-          'Production main loses schema safeguards silently, giant PRs stall reviews for days while missing race/data-loss defects, and repeated conflicts make syncing branches painful.',
+          'Rebased PRs silently drop your feature edits (or teammate schema safeguards if `--theirs` is run blindly), giant PRs stall reviews for days while missing race/data-loss defects, and repeated conflicts make syncing branches painful.',
       },
       sections: [
         {
@@ -3430,10 +3430,11 @@ def get_order_status(order_id: str) -> str:
         {
           title: 'Blind Rebase `--ours` Wipeout vs `zdiff3` Synthesis, `rerere` & `--force-with-lease`',
           language: 'bash',
-          badLabel: 'Blind pull + --ours silently erases teammate schema guard + unsafe --force',
+          badLabel: 'Blind pull + --ours silently wipes your branch edits + unsafe --force',
           badCode: `git pull --rebase origin main
 # Conflict in src/schema.py! Developer panics thinking "--ours" means "my branch":
-git checkout --ours src/schema.py   # Actually picks origin/main OR drops teammate edits!
+git checkout --ours src/schema.py   # Selects origin/main (HEAD) -> silently wipes YOUR watermark edits!
+# (Running --theirs blindly instead would silently delete your teammate's schema_version guard!)
 git add src/schema.py && git rebase --continue
 git push --force origin feat/watermarks  # Clobbers un-fetched remote commits!`,
           goodLabel: 'Fetch + zdiff3 + rerere + test-verified merge + --force-with-lease',

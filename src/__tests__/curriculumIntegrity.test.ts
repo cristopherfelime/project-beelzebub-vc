@@ -260,6 +260,7 @@ describe('Beelzebub v2 Curriculum, Visual Specs & Capstone Integrity', () => {
           }
 
           for (const step of visual.steps) {
+            const activeNodeSet = new Set(step.activeNodeIds);
             for (const nid of step.activeNodeIds) {
               expect(nodeIds.has(nid), `${chapter.id} step node ${nid}`).toBe(true);
             }
@@ -267,6 +268,15 @@ describe('Beelzebub v2 Curriculum, Visual Specs & Capstone Integrity', () => {
               for (const edgeIdx of step.activeEdgeIndices) {
                 expect(edgeIdx).toBeGreaterThanOrEqual(0);
                 expect(edgeIdx).toBeLessThan(visual.edges.length);
+                const edge = visual.edges[edgeIdx];
+                expect(
+                  activeNodeSet.has(edge.from),
+                  `${chapter.id} ${visual.id} step "${step.title}" active edge[${edgeIdx}] from "${edge.from}" missing from activeNodeIds`,
+                ).toBe(true);
+                expect(
+                  activeNodeSet.has(edge.to),
+                  `${chapter.id} ${visual.id} step "${step.title}" active edge[${edgeIdx}] to "${edge.to}" missing from activeNodeIds`,
+                ).toBe(true);
               }
             }
           }
@@ -483,6 +493,7 @@ describe('Beelzebub v2 Curriculum, Visual Specs & Capstone Integrity', () => {
       expect(idxCh.unlocksFlashcardIds).toEqual(fullCh.unlocksFlashcardIds);
       expect(idxCh.relatedDrillIds).toEqual(fullCh.relatedDrillIds);
       expect(idxCh.relatedLabTrack).toBe(fullCh.relatedLabTrack);
+      expect(idxCh.relatedLabTab).toBe(fullCh.relatedLabTab);
       expect(idxCh.relatedExercisePath).toBe(fullCh.relatedExercisePath);
       expect(idxCh.relatedIncidentPaths).toEqual(fullCh.relatedIncidentPaths);
       expect(idxCh.relatedDsaKatas).toEqual(fullCh.relatedDsaKatas);
@@ -558,7 +569,7 @@ describe('Beelzebub v2 Curriculum, Visual Specs & Capstone Integrity', () => {
       .filter((entry) => entry.isDirectory() && entry.name.startsWith('inc-'))
       .map((entry) => entry.name)
       .sort();
-    expect(incidentDirs.length).toBeGreaterThanOrEqual(10);
+    expect(incidentDirs.length).toBeGreaterThanOrEqual(11);
     for (const dir of incidentDirs) {
       expect(ROLE_TRACKS['full-staff'].keyIncidents).toContain(dir);
     }

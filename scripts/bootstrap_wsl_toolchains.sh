@@ -63,12 +63,41 @@ log "Updating apt index and installing base prerequisites (make, curl, gnupg, ca
 $SUDO apt-get update -y
 $SUDO apt-get install -y make curl gnupg ca-certificates apt-transport-https
 
-# 1. Go toolchain
+# 1. Go 1.23+ toolchain (matches exercises/go/go.mod)
+GO_MIN_MINOR=23
+GO_VERSION="${GO_VERSION:-1.23.6}"
+go_needs_install=1
 if command -v go >/dev/null 2>&1; then
-  log "Go already installed: $(go version)"
-else
-  log "Installing Go..."
-  $SUDO apt-get install -y golang-go
+  go_ver="$(go version | awk '{print $3}' | sed 's/^go//')"
+  go_major="${go_ver%%.*}"
+  go_rest="${go_ver#*.}"
+  go_minor="${go_rest%%.*}"
+  if [[ "$go_major" =~ ^[0-9]+$ && "$go_minor" =~ ^[0-9]+$ ]] && \
+     { (( go_major > 1 )) || (( go_major == 1 && go_minor >= GO_MIN_MINOR )); }; then
+    log "Go already installed: $(go version)"
+    go_needs_install=0
+  else
+    log "Found Go ${go_ver} (< 1.${GO_MIN_MINOR}); installing Go ${GO_VERSION}..."
+  fi
+fi
+if [[ "$go_needs_install" -eq 1 ]]; then
+  arch="$(dpkg --print-architecture)"
+  case "$arch" in
+    amd64|arm64) ;;
+    *)
+      log "ERROR: unsupported architecture for Go tarball: ${arch}" >&2
+      exit 1
+      ;;
+  esac
+  log "Installing Go ${GO_VERSION} (${arch}) to /usr/local/go..."
+  go_tarball="$(mktemp "${TMPDIR:-/tmp}/go-toolchain.XXXXXX.tar.gz")"
+  curl --proto '=https' --tlsv1.2 -fsSL "https://go.dev/dl/go${GO_VERSION}.linux-${arch}.tar.gz" -o "$go_tarball"
+  $SUDO rm -rf /usr/local/go
+  $SUDO tar -C /usr/local -xzf "$go_tarball"
+  rm -f "$go_tarball"
+  $SUDO ln -sf /usr/local/go/bin/go /usr/local/bin/go
+  $SUDO ln -sf /usr/local/go/bin/gofmt /usr/local/bin/gofmt
+  export PATH="/usr/local/go/bin:${PATH}"
 fi
 
 # 2. Rust toolchain via rustup
@@ -118,10 +147,11 @@ if command -v tofu >/dev/null 2>&1; then
   log "OpenTofu already installed: $(tofu version | head -n 1)"
 else
   log "Installing OpenTofu..."
-  curl --proto '=https' --tlsv1.2 -fsSL https://get.opentofu.org/install-opentofu.sh -o /tmp/install-opentofu.sh
-  chmod +x /tmp/install-opentofu.sh
-  $SUDO /tmp/install-opentofu.sh --install-method deb
-  rm -f /tmp/install-opentofu.sh
+  tofu_installer="$(mktemp "${TMPDIR:-/tmp}/install-opentofu.XXXXXX.sh")"
+  curl --proto '=https' --tlsv1.2 -fsSL https://get.opentofu.org/install-opentofu.sh -o "$tofu_installer"
+  chmod +x "$tofu_installer"
+  $SUDO "$tofu_installer" --install-method deb
+  rm -f "$tofu_installer"
 fi
 
 log "Bootstrap complete. Verify all toolchains via: exercises/python/.venv/bin/python exercises/kata.py doctor"

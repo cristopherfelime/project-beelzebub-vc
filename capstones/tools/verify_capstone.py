@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic offline capstone verifier for Beelzebub v2 (cap-00 .. cap-07).
+"""Deterministic offline capstone verifier for Beelzebub v3.1 (cap-00 .. cap-07).
 
 Uses Python 3.12 standard library only (plus `git` CLI via git_audit and optional `pytest`).
 """

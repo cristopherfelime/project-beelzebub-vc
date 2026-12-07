@@ -34,6 +34,7 @@ export default defineConfig({
             normalized.includes('/src/engines/inlineMarkdown.ts') ||
             normalized.includes('/src/engines/mathAstEngine.ts') ||
             normalized.includes('/src/engines/glossaryEngine.ts') ||
+            normalized.includes('/src/hooks/useTablistKeyboardNav.ts') ||
             normalized.includes('/src/state/progressStore.ts')
           ) {
             return 'app-core';

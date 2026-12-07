@@ -12,7 +12,7 @@ Both agents coordinate via tracked context files (`AGENTS/PROJECT_CONTEXT.md`, `
 ## 0. Mandatory Session Boot Read Order
 
 Before modifying files or proposing architectural changes in a new session, read in this exact order:
-1. `AGENTS/PROJECT_CONTEXT.md` — full v3.1 system map (`8` Acts, `54` Chapters, `7` interactive tracks, `10` exercise packs / `11` `kata.py` targets, `10` incidents, `8` capstones, optional Tier-2A `cloud-labs/` + Tier-2B `colab-labs/`), and design invariants.
+1. `AGENTS/PROJECT_CONTEXT.md` — full v3.1 system map (`8` Acts, `54` Chapters, `7` interactive tracks, `10` exercise packs / `11` `kata.py` targets, `11` incidents, `8` capstones, optional Tier-2A `cloud-labs/` + Tier-2B `colab-labs/`), and design invariants.
 2. `AGENTS/STATE.md` — live verification status, module ownership, and open follow-ups.
 3. `AGENTS/HANDOFF.md` — cold-start maintainer brief and resume checklist.
 4. The newest Markdown working log in `AGENTS/AGENTS_LOGS/` (if present on this machine).

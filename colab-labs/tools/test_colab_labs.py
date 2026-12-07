@@ -13,10 +13,10 @@ REPO_ROOT = COLAB_LABS_DIR.parent
 
 EXPECTED_NOTEBOOKS: dict[str, tuple[str, ...]] = {
     "colab-01-gbdt-shap-onnx/lab.ipynb": ("ch-4-2", "ch-4-3", "ch-4-5", "ch-4-6", "cap-04"),
-    "colab-02-pytorch-amp-profiler/lab.ipynb": ("ch-4-7",),
-    "colab-03-vllm-kvcache-bench/lab.ipynb": ("ch-5-2", "ch-6-1", "cap-05"),
-    "colab-04-qlora-sft-dpo-budget/lab.ipynb": ("ch-6-2", "ch-6-6"),
-    "colab-05-hybrid-rag-rerank-docling/lab.ipynb": ("ch-6-3", "ch-6-5", "ch-6-6", "cap-06"),
+    "colab-02-pytorch-amp-profiler/lab.ipynb": ("ch-4-7", "cap-04"),
+    "colab-03-vllm-kvcache-bench/lab.ipynb": ("ch-5-2", "ch-6-1", "cap-05", "cap-07"),
+    "colab-04-qlora-sft-dpo-budget/lab.ipynb": ("ch-6-2", "ch-6-6", "cap-06"),
+    "colab-05-hybrid-rag-rerank-docling/lab.ipynb": ("ch-6-3", "ch-6-5", "ch-6-6", "cap-06", "cap-07"),
 }
 
 NOTEBOOK_PARAMS = [
@@ -88,6 +88,19 @@ def test_colab_readme_policy_and_zero_emojis() -> None:
         r"privacy|zero[\s-]?secret|never\s+upload|\.env|userdata",
         lower,
     ), "colab-labs/README.md must document privacy and Colab Secrets rules"
+    assert "54 chapters" in text and "52 chapters" not in text, (
+        "colab-labs/README.md must reflect v3.1 54 chapters"
+    )
+    assert "privacy" in lower, "colab-labs/README.md must mention Privacy katas"
+    for rel_path, expected_ids in EXPECTED_NOTEBOOKS.items():
+        row_matches = [
+            line for line in text.splitlines() if line.startswith("|") and rel_path in line
+        ]
+        assert row_matches, f"colab-labs/README.md missing catalog row for {rel_path}"
+        for expected_id in expected_ids:
+            assert expected_id in row_matches[0], (
+                f"colab-labs/README.md row for {rel_path} missing mapped ID {expected_id!r}"
+            )
     _assert_no_secrets_or_emojis(text, "colab-labs/README.md")
 
 
@@ -221,6 +234,54 @@ def test_colab_05_hybrid_rag_rerank_docling_domain_contract() -> None:
         assert marker in full_src, f"colab-05 missing required Hybrid RAG/Eval marker {marker!r}"
 
     assert "recall" in full_src.lower() and "mrr" in full_src.lower() and "ndcg" in full_src.lower()
+
+
+def test_colab_audit_runtime_and_metadata_regressions() -> None:
+    # colab-01: refits best_xgb without early_stopping_rounds using exact best_iteration + 1
+    nb01 = _load_notebook("colab-01-gbdt-shap-onnx/lab.ipynb")
+    src01 = "\n".join(_cell_source(c) for c in nb01["cells"])
+    assert "best_iteration" in src01
+    assert "optimal_n_estimators" in src01
+    assert "best_xgb.fit(X_train_np, y_train, verbose=False)" in src01
+
+    # colab-02: device_time_total profiler key, GradScaler in profiler cell, cap-04 summary metadata
+    nb02 = _load_notebook("colab-02-pytorch-amp-profiler/lab.ipynb")
+    src02 = "\n".join(_cell_source(c) for c in nb02["cells"])
+    prof_cell = _cell_source(nb02["cells"][-2])
+    summary02 = _cell_source(nb02["cells"][-1])
+    assert "device_time_total" in prof_cell
+    assert "GradScaler" in prof_cell
+    assert '"cap-04"' in summary02
+
+    # colab-03: single persistent coroutine for AsyncLLMEngine + mem_get_info + shutdown + cap-07
+    nb03 = _load_notebook("colab-03-vllm-kvcache-bench/lab.ipynb")
+    src03 = "\n".join(_cell_source(c) for c in nb03["cells"])
+    summary03 = _cell_source(nb03["cells"][-1])
+    assert "async def run_all_vllm_benchmarks_async" in src03
+    assert "torch.cuda.mem_get_info()" in src03
+    assert "engine.shutdown()" in src03
+    assert '"cap-07"' in summary03
+
+    # colab-04: GiB/GB unit clarity, Colab A100 80 GB target, SFT VRAM cleanup before DPO, cap-06
+    nb04 = _load_notebook("colab-04-qlora-sft-dpo-budget/lab.ipynb")
+    src04 = "\n".join(_cell_source(c) for c in nb04["cells"])
+    summary04 = _cell_source(nb04["cells"][-1])
+    assert "Colab A100 (80 GB VRAM)" in src04
+    assert "full_fp16_adam_gib" in src04
+    assert "del sft_trainer" in src04
+    assert src04.index("del sft_trainer") < src04.index("DPOTrainer(")
+    assert "'cap-06'" in summary04
+
+    # colab-05: CrossEncoder BF16 tensor conversion, dtype= with fallback, deterministic zlib.crc32, cap-07
+    nb05 = _load_notebook("colab-05-hybrid-rag-rerank-docling/lab.ipynb")
+    src05 = "\n".join(_cell_source(c) for c in nb05["cells"])
+    summary05 = _cell_source(nb05["cells"][-1])
+    assert "convert_to_tensor=True" in src05
+    assert ".float().cpu().tolist()" in src05
+    assert "dtype=judge_dtype" in src05
+    assert "zlib.crc32" in src05
+    assert "abs(hash(" not in src05
+    assert "'cap-07'" in summary05
 
 
 def test_cloud_labs_readme_mentions_colab_and_zero_emojis() -> None:

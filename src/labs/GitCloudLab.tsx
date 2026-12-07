@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useState } from 'react';
 import { AiStudioTip } from '../components/AiStudioTip';
+import { useTablistKeyboardNav } from '../hooks/useTablistKeyboardNav';
 import { AlertTriangleIcon, CheckIcon, XMarkIcon } from '../components/UiIcons';
 import {
   ArchNodeGlyph,
@@ -52,6 +53,56 @@ import {
 
 export type GitCloudTab = 'git' | 'gcp' | 'net-iam' | 'privacy';
 
+const GIT_CLOUD_TABS: readonly GitCloudTab[] = ['git', 'gcp', 'net-iam', 'privacy'];
+
+const BREACH_RECORD_PRESETS: readonly number[] = [100, 499, 500, 1000, 12500, 100000];
+
+function formatBreachUrgencyLabel(urgency: string): string {
+  switch (urgency) {
+    case 'not-notifiable':
+      return 'NOT NOTIFIABLE';
+    case 'action-required':
+      return 'ACTION REQUIRED';
+    case 'exempt-encrypted':
+      return 'EXEMPT-ENCRYPTED';
+    default:
+      return urgency.toUpperCase();
+  }
+}
+
+function getBreachUrgencyCalloutClass(urgency: string): string {
+  if (urgency === 'overdue') return 'callout-err';
+  if (urgency === 'exempt-encrypted') return 'callout-ok';
+  if (urgency === 'not-notifiable') return '';
+  return 'callout-warn';
+}
+
+function getBreachUrgencyBadgeClass(urgency: string): string {
+  if (urgency === 'overdue') return 'badge-err';
+  if (urgency === 'exempt-encrypted') return 'badge-ok';
+  if (urgency === 'not-notifiable') return '';
+  return 'badge-warn';
+}
+
+function formatBreachRemainingText(urgency: string, hoursRemaining: number | null): string {
+  if (urgency === 'not-notifiable') {
+    return 'No mandatory filing threshold met';
+  }
+  if (urgency === 'exempt-encrypted') {
+    return 'Safe Harbor Exempt';
+  }
+  if (hoursRemaining !== null) {
+    if (hoursRemaining < 0) {
+      return `${Math.abs(hoursRemaining)}h overdue`;
+    }
+    if (hoursRemaining === 0) {
+      return 'Deadline elapsed (0h left)';
+    }
+    return `${hoursRemaining}h left`;
+  }
+  return 'Assess immediately';
+}
+
 const CROSS_BORDER_SOURCES: ReadonlyArray<{ id: CrossBorderSourceId; label: string }> = [
   { id: 'id-uu-pdp', label: 'Indonesia (UU PDP + PP 33/2026)' },
   { id: 'my-pdpa-2024', label: 'Malaysia (PDPA 2024)' },
@@ -86,7 +137,9 @@ const BREACH_TRIAGE_JURISDICTIONS: ReadonlyArray<{ id: PrivacyJurisdictionId; la
   { id: 'my-pdpa-2024', label: 'Malaysia PDPA 2024' },
   { id: 'eu-gdpr', label: 'EU GDPR' },
   { id: 'sg-pdpa', label: 'Singapore PDPA' },
+  { id: 'us-ccpa-cpra', label: 'US CA CCPA/CPRA' },
   { id: 'us-hipaa', label: 'US HIPAA' },
+  { id: 'eu-ai-act', label: 'EU AI Act' },
 ];
 
 const ERASURE_STORE_OPTIONS: ReadonlyArray<{ id: ErasureStoreId; label: string }> = [
@@ -167,6 +220,7 @@ export function GitCloudLab({
   const uid = rawUid.replace(/:/g, '');
 
   const [tab, setTab] = useState<GitCloudTab>(initialTab);
+  const { getTabProps } = useTablistKeyboardNav(GIT_CLOUD_TABS, tab, setTab);
   const [prefersReducedMotion, setPrefersReducedMotion] = useState<boolean>(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
       return false;
@@ -519,6 +573,7 @@ export function GitCloudLab({
           aria-controls="git-cloud-panel-git"
           className={`tab-btn ${tab === 'git' ? 'active' : ''}`}
           onClick={() => setTab('git')}
+          {...getTabProps('git')}
         >
           <span>1. Interactive Git DAG &amp; Reflog</span>
           {isDone('git-dag-visualizer') && <CheckIcon size={12} />}
@@ -531,6 +586,7 @@ export function GitCloudLab({
           aria-controls="git-cloud-panel-gcp"
           className={`tab-btn ${tab === 'gcp' ? 'active' : ''}`}
           onClick={() => setTab('gcp')}
+          {...getTabProps('gcp')}
         >
           <span>
             2. GCP, Vertex AI &amp; GKE Topology (
@@ -546,18 +602,20 @@ export function GitCloudLab({
           aria-controls="git-cloud-panel-net-iam"
           className={`tab-btn ${tab === 'net-iam' ? 'active' : ''}`}
           onClick={() => setTab('net-iam')}
+          {...getTabProps('net-iam')}
         >
           <span>3. VPC, NetworkPolicy, IAM WIF Tracer &amp; Multi-Cloud Cost</span>
           {isDone('gcp-net-iam') && <CheckIcon size={12} />}
         </button>
         <button
-          id="gitcloud-tab-privacy"
+          id="git-cloud-tab-privacy"
           type="button"
           role="tab"
           aria-selected={tab === 'privacy'}
-          aria-controls="gitcloud-panel-privacy"
+          aria-controls="git-cloud-panel-privacy"
           className={`tab-btn ${tab === 'privacy' ? 'active' : ''}`}
           onClick={() => setTab('privacy')}
+          {...getTabProps('privacy')}
         >
           <span>4. Privacy Laws &amp; Residency (ID/MY/GDPR)</span>
           {isDone('privacy-residency-lab') && <CheckIcon size={12} />}
@@ -2479,9 +2537,9 @@ export function GitCloudLab({
          ==================================================================== */}
       {tab === 'privacy' && (
         <div
-          id="gitcloud-panel-privacy"
+          id="git-cloud-panel-privacy"
           role="tabpanel"
-          aria-labelledby="gitcloud-tab-privacy"
+          aria-labelledby="git-cloud-tab-privacy"
           className="stack"
         >
           {/* A. Global & SEA Jurisdiction Reference Matrix */}
@@ -2855,23 +2913,48 @@ export function GitCloudLab({
                     }))
                   }
                 />
-                <label className="field-label" htmlFor="priv-breach-records">
+                <label className="field-label" htmlFor="privacy-affected-records">
                   Affected Records: {breachInput.affectedRecords.toLocaleString()}
                 </label>
+                <div className="row-wrap" role="group" aria-label="Affected Records Presets">
+                  {BREACH_RECORD_PRESETS.map((presetCount) => {
+                    const active = breachInput.affectedRecords === presetCount;
+                    return (
+                      <button
+                        key={`breach-records-${presetCount}`}
+                        type="button"
+                        aria-pressed={active}
+                        className={`pill ${active ? 'active' : ''}`}
+                        onClick={() =>
+                          setBreachInput((prev) => ({
+                            ...prev,
+                            affectedRecords: presetCount,
+                          }))
+                        }
+                      >
+                        {presetCount.toLocaleString()}
+                      </button>
+                    );
+                  })}
+                </div>
                 <input
-                  id="priv-breach-records"
-                  className="slider"
-                  type="range"
-                  min={50}
-                  max={100000}
-                  step={250}
+                  id="privacy-affected-records"
+                  className="input mono"
+                  type="number"
+                  min={1}
+                  max={10000000}
+                  step={1}
                   value={breachInput.affectedRecords}
-                  onChange={(e) =>
-                    setBreachInput((prev) => ({
-                      ...prev,
-                      affectedRecords: Number(e.target.value),
-                    }))
-                  }
+                  onChange={(e) => {
+                    const parsed = Number.parseInt(e.target.value, 10);
+                    if (Number.isFinite(parsed)) {
+                      const clamped = Math.min(10000000, Math.max(1, parsed));
+                      setBreachInput((prev) => ({
+                        ...prev,
+                        affectedRecords: clamped,
+                      }));
+                    }
+                  }}
                 />
               </div>
 
@@ -2925,7 +3008,7 @@ export function GitCloudLab({
             <div className="metric-grid">
               <div className="metric-card">
                 <span className="metric-value">
-                  {breachReport.overallUrgency.toUpperCase()}
+                  {formatBreachUrgencyLabel(breachReport.overallUrgency)}
                 </span>
                 <span className="metric-label">Overall Breach Status</span>
               </div>
@@ -2953,56 +3036,46 @@ export function GitCloudLab({
             </div>
 
             <div className="grid-2">
-              {breachReport.deadlines.map((item) => (
-                <div
-                  key={item.jurisdictionId}
-                  className={`callout ${
-                    item.urgency === 'overdue'
-                      ? 'callout-err'
-                      : item.urgency === 'exempt-encrypted'
-                        ? 'callout-ok'
-                        : 'callout-warn'
-                  }`}
-                >
-                  <div className="row-wrap">
-                    <strong>{item.jurisdictionName}</strong>
-                    <span
-                      className={`badge ${
-                        item.urgency === 'overdue'
-                          ? 'badge-err'
-                          : item.urgency === 'exempt-encrypted'
-                            ? 'badge-ok'
-                            : 'badge-warn'
-                      }`}
-                    >
-                      {item.urgency.toUpperCase()}
-                    </span>
+              {breachReport.deadlines.map((item) => {
+                const urgencyStr: string = item.urgency;
+                const calloutTone = getBreachUrgencyCalloutClass(urgencyStr);
+                const badgeTone = getBreachUrgencyBadgeClass(urgencyStr);
+                return (
+                  <div
+                    key={item.jurisdictionId}
+                    className={calloutTone ? `callout ${calloutTone}` : 'callout'}
+                  >
+                    <div className="row-wrap">
+                      <strong>{item.jurisdictionName}</strong>
+                      <span className={badgeTone ? `badge ${badgeTone}` : 'badge'}>
+                        {formatBreachUrgencyLabel(urgencyStr)}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }}>
+                      Regulator: {item.regulator} | SLA:{' '}
+                      {item.deadlineHours !== null
+                        ? `${item.deadlineHours}h`
+                        : urgencyStr === 'not-notifiable'
+                          ? 'Below threshold'
+                          : 'Unreasonable delay'}{' '}
+                      | Remaining: {formatBreachRemainingText(urgencyStr, item.hoursRemaining)}
+                    </div>
+                    <div className="row-wrap" style={{ marginTop: 6 }}>
+                      <span
+                        className={`badge ${item.mustNotifyRegulator ? 'badge-warn' : 'badge-ok'}`}
+                      >
+                        Regulator Notice: {item.mustNotifyRegulator ? 'REQUIRED' : 'NOT REQUIRED'}
+                      </span>
+                      <span
+                        className={`badge ${item.mustNotifySubjects ? 'badge-warn' : 'badge-ok'}`}
+                      >
+                        Subject Notice: {item.mustNotifySubjects ? 'REQUIRED' : 'ASSESS/EXEMPT'}
+                      </span>
+                    </div>
+                    <div style={{ marginTop: 6, fontSize: 12.5 }}>{item.actionSummary}</div>
                   </div>
-                  <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }}>
-                    Regulator: {item.regulator} | SLA:{' '}
-                    {item.deadlineHours !== null ? `${item.deadlineHours}h` : 'Unreasonable delay'}{' '}
-                    | Remaining:{' '}
-                    {item.hoursRemaining !== null
-                      ? item.hoursRemaining < 0
-                        ? `${Math.abs(item.hoursRemaining)}h overdue`
-                        : `${item.hoursRemaining}h left`
-                      : 'Assess immediately'}
-                  </div>
-                  <div className="row-wrap" style={{ marginTop: 6 }}>
-                    <span
-                      className={`badge ${item.mustNotifyRegulator ? 'badge-warn' : 'badge-ok'}`}
-                    >
-                      Regulator Notice: {item.mustNotifyRegulator ? 'REQUIRED' : 'NOT REQUIRED'}
-                    </span>
-                    <span
-                      className={`badge ${item.mustNotifySubjects ? 'badge-warn' : 'badge-ok'}`}
-                    >
-                      Subject Notice: {item.mustNotifySubjects ? 'REQUIRED' : 'ASSESS/EXEMPT'}
-                    </span>
-                  </div>
-                  <div style={{ marginTop: 6, fontSize: 12.5 }}>{item.actionSummary}</div>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
             {breachReport.immediatePlaybook.length > 0 && (
@@ -3186,6 +3259,7 @@ export function GitCloudLab({
       )}
 
       <AiStudioTip
+        key={tab}
         title={
           tab === 'git'
             ? 'Git Recovery & Reflog Coach (Live DAG)'

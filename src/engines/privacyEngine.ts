@@ -390,20 +390,21 @@ export function evaluateCrossBorderTransfer(
           'Complete a UU PDP / PP 33/2026 DPIA before running biometric eKYC, payment profiling, or minors processing in asia-southeast2.',
         );
       }
-      if (
-        (input.dataSensitivity === 'biometric-ekyc' || input.dataSensitivity === 'minors') &&
-        !input.hasExplicitConsent
-      ) {
-        forceConditional = true;
-        requiredControls.push(
-          'Capture verifiable explicit consent (or parental consent for minors) under UU PDP.',
-        );
-      }
       if (!input.usesCustomerManagedKms) {
         requiredControls.push(
           'Use Cloud KMS CMEK in asia-southeast2 for envelope encryption and DSAR crypto-shredding.',
         );
       }
+    }
+    // Enforce explicit consent consistently across BOTH domestic and cross-border Indonesia paths
+    if (
+      (input.dataSensitivity === 'biometric-ekyc' || input.dataSensitivity === 'minors') &&
+      !input.hasExplicitConsent
+    ) {
+      forceConditional = true;
+      requiredControls.push(
+        'Capture verifiable explicit consent (or parental consent for minors) under UU PDP.',
+      );
     }
   } else if (input.sourceJurisdiction === 'my-pdpa-2024') {
     requiredControls.push(
@@ -455,15 +456,16 @@ export function evaluateCrossBorderTransfer(
           'Complete an Art. 35 DPIA before processing biometric, payment profiling, or minors data in europe-west1.',
         );
       }
-      if (
-        (input.dataSensitivity === 'biometric-ekyc' || input.dataSensitivity === 'minors') &&
-        !input.hasExplicitConsent
-      ) {
-        forceConditional = true;
-        requiredControls.push(
-          'Capture explicit Art. 9 consent for biometric identification or Art. 8 parental consent for minors.',
-        );
-      }
+    }
+    // Enforce Art. 9 / Art. 8 explicit consent consistently across BOTH domestic and cross-border EEA paths
+    if (
+      (input.dataSensitivity === 'biometric-ekyc' || input.dataSensitivity === 'minors') &&
+      !input.hasExplicitConsent
+    ) {
+      forceConditional = true;
+      requiredControls.push(
+        'Capture explicit Art. 9 consent for biometric identification or Art. 8 parental consent for minors.',
+      );
     }
   } else if (input.sourceJurisdiction === 'sg-pdpa') {
     if (!domestic) {
@@ -559,20 +561,27 @@ export interface BreachTriageInput {
   isProcessorNotController: boolean;
 }
 
+export type BreachUrgency =
+  | 'overdue'
+  | 'critical'
+  | 'action-required'
+  | 'exempt-encrypted'
+  | 'not-notifiable';
+
 export interface BreachDeadlineResult {
   jurisdictionId: PrivacyJurisdictionId;
   jurisdictionName: string;
   regulator: string;
   deadlineHours: number | null;
   hoursRemaining: number | null;
-  urgency: 'overdue' | 'critical' | 'action-required' | 'exempt-encrypted';
+  urgency: BreachUrgency;
   mustNotifyRegulator: boolean;
   mustNotifySubjects: boolean;
   actionSummary: string;
 }
 
 export interface BreachTriageReport {
-  overallUrgency: 'overdue' | 'critical' | 'action-required' | 'exempt-encrypted';
+  overallUrgency: BreachUrgency;
   tightestDeadlineHours: number | null;
   deadlines: BreachDeadlineResult[];
   processorObligationNote: string;
@@ -588,11 +597,12 @@ const JURISDICTION_BY_ID: Record<PrivacyJurisdictionId, JurisdictionProfile> =
     {} as Record<PrivacyJurisdictionId, JurisdictionProfile>,
   );
 
-const URGENCY_RANK: Record<BreachDeadlineResult['urgency'], number> = {
-  'exempt-encrypted': 0,
-  'action-required': 1,
-  critical: 2,
-  overdue: 3,
+const URGENCY_RANK: Record<BreachUrgency, number> = {
+  'not-notifiable': 0,
+  'exempt-encrypted': 1,
+  'action-required': 2,
+  critical: 3,
+  overdue: 4,
 };
 
 export function evaluateBreachTriage(input: BreachTriageInput): BreachTriageReport {
@@ -616,10 +626,19 @@ export function evaluateBreachTriage(input: BreachTriageInput): BreachTriageRepo
 
   const deadlines: BreachDeadlineResult[] = uniqueJurisdictions.map((id) => {
     const profile = JURISDICTION_BY_ID[id];
-    const deadlineHours = profile.breachNotifyRegulatorHours;
+    let deadlineHours = profile.breachNotifyRegulatorHours;
 
-    // Encryption Safe Harbor applies to confidentiality privacy frameworks (not EU AI Act safety incidents)
-    if (input.encryptedWithUncompromisedKey && id !== 'eu-ai-act') {
+    // Encryption Safe Harbor applies to frameworks with statutory encryption opt-out
+    // (NOT EU AI Act safety incidents, and NOT Indonesia UU PDP Art. 35/46 + PP 33/2026 where
+    // encryption is a mandatory baseline safeguard / harm mitigator rather than a blanket 3x24h regulator opt-out)
+    if (input.encryptedWithUncompromisedKey && id !== 'eu-ai-act' && id !== 'id-uu-pdp') {
+      const safeHarborSummary =
+        id === 'eu-gdpr'
+          ? 'EU GDPR Art. 34(3)(a) encryption Safe Harbor exempts data-subject notification (and Art. 33(1) unlikely-risk assessment applies when KMS/DEK keys are uncompromised). Document in the Art. 33(5) internal breach register with forensic KMS logs.'
+          : id === 'us-hipaa'
+            ? 'US HIPAA Breach Notification Rule Safe Harbor (45 CFR 164.402) triggered: encrypted PHI with uncompromised KMS/DEK keys is exempt from HHS OCR and patient notification. Preserve forensic KMS access logs.'
+            : 'Encryption Safe Harbor triggered: ciphertext is unintelligible because KMS/DEK keys were never compromised. Preserve forensic KMS access logs to prove key integrity on audit.';
+
       return {
         jurisdictionId: id,
         jurisdictionName: profile.name,
@@ -629,15 +648,14 @@ export function evaluateBreachTriage(input: BreachTriageInput): BreachTriageRepo
         urgency: 'exempt-encrypted',
         mustNotifyRegulator: false,
         mustNotifySubjects: false,
-        actionSummary:
-          'Encryption Safe Harbor triggered: ciphertext is unintelligible because KMS/DEK keys were never compromised. Preserve forensic KMS access logs to prove key integrity on audit.',
+        actionSummary: safeHarborSummary,
       };
     }
 
-    const hoursRemaining =
+    let hoursRemaining =
       deadlineHours !== null ? Number((deadlineHours - hours).toFixed(1)) : null;
 
-    let urgency: BreachDeadlineResult['urgency'];
+    let urgency: BreachUrgency;
     if (hoursRemaining !== null) {
       if (hoursRemaining <= 0) {
         urgency = 'overdue';
@@ -661,9 +679,15 @@ export function evaluateBreachTriage(input: BreachTriageInput): BreachTriageRepo
     switch (id) {
       case 'id-uu-pdp':
         mustNotifyRegulator = true;
-        mustNotifySubjects = true;
-        actionSummary =
-          'Submit written 3x24h (72h) breach notification to Badan PDP / Komdigi (plus OJK/BI if fintech) AND affected Indonesian data subjects detailing compromised fields, timeline, and remediation.';
+        if (input.encryptedWithUncompromisedKey) {
+          mustNotifySubjects = false;
+          actionSummary =
+            'Precautionary 3x24h (72h) regulator notice still required: unlike US HIPAA Safe Harbor or EU GDPR Art. 34 subject-notice exemption, Indonesia UU PDP Art. 35/46 & PP 33/2026 treat uncompromised KMS encryption as a mandatory baseline safeguard and harm mitigator rather than a blanket regulator opt-out. File precautionary notice with Badan PDP / Komdigi (and OJK/BI if fintech) attaching KMS key-integrity logs.';
+        } else {
+          mustNotifySubjects = true;
+          actionSummary =
+            'Submit written 3x24h (72h) breach notification to Badan PDP / Komdigi (plus OJK/BI if fintech) AND affected Indonesian data subjects detailing compromised fields, timeline, and remediation.';
+        }
         break;
       case 'my-pdpa-2024':
         mustNotifyRegulator = true;
@@ -683,9 +707,14 @@ export function evaluateBreachTriage(input: BreachTriageInput): BreachTriageRepo
         const notifiable = input.includesSensitiveOrBiometric || records >= 500;
         mustNotifyRegulator = notifiable;
         mustNotifySubjects = notifiable;
+        if (!notifiable) {
+          urgency = 'not-notifiable';
+          deadlineHours = null;
+          hoursRemaining = null;
+        }
         actionSummary = notifiable
           ? 'Notifiable breach (significant harm or >= 500 individuals): notify PDPC within 3 calendar days (72h) and notify affected individuals.'
-          : 'Below 500-individual/significant-harm PDPC threshold: document internal assessment with DPO and monitor for scope expansion.';
+          : 'Below 500-individual/significant-harm PDPC threshold: not notifiable under Singapore PDPA. Document internal assessment with DPO and monitor for scope expansion.';
         break;
       }
       case 'us-ccpa-cpra':
@@ -724,15 +753,19 @@ export function evaluateBreachTriage(input: BreachTriageInput): BreachTriageRepo
     };
   });
 
-  let overallUrgency: BreachDeadlineResult['urgency'] =
-    deadlines.length === 0 ? 'action-required' : 'exempt-encrypted';
+  let overallUrgency: BreachUrgency =
+    deadlines.length === 0 ? 'action-required' : deadlines[0].urgency;
   let tightestDeadlineHours: number | null = null;
 
   for (const item of deadlines) {
     if (URGENCY_RANK[item.urgency] > URGENCY_RANK[overallUrgency]) {
       overallUrgency = item.urgency;
     }
-    if (item.urgency !== 'exempt-encrypted' && item.deadlineHours !== null) {
+    if (
+      item.urgency !== 'exempt-encrypted' &&
+      item.urgency !== 'not-notifiable' &&
+      item.deadlineHours !== null
+    ) {
       if (tightestDeadlineHours === null || item.deadlineHours < tightestDeadlineHours) {
         tightestDeadlineHours = item.deadlineHours;
       }
@@ -746,7 +779,9 @@ export function evaluateBreachTriage(input: BreachTriageInput): BreachTriageRepo
   const immediatePlaybook: string[] = [
     '1. Contain blast radius immediately: revoke leaked IAM/API credentials, block public bucket ACLs, and snapshot Cloud Audit Logs.',
     input.encryptedWithUncompromisedKey
-      ? '2. Verify Cloud KMS / HSM audit logs cryptographically to prove DEK/KEK material was never accessed or decrypted (Safe Harbor defense).'
+      ? uniqueJurisdictions.includes('id-uu-pdp')
+        ? '2. Verify Cloud KMS / HSM audit logs cryptographically to prove DEK/KEK material was never accessed (supports US HIPAA/GDPR Safe Harbor and mitigates harm in Indonesia UU PDP Art. 35/46 & PP 33/2026 precautionary 3x24h regulator filing).'
+        : '2. Verify Cloud KMS / HSM audit logs cryptographically to prove DEK/KEK material was never accessed or decrypted (Safe Harbor defense).'
       : '2. Classify exposed PII fields (NIK, MyKad, biometric templates, PAN, PHI) and lock exact discovery timestamp (T0) for statutory clocks.',
     input.isProcessorNotController
       ? '3. Escalate a structured breach packet to the Data Controller within 24h with affected tenant scope and containment proof.'
@@ -1050,42 +1085,108 @@ function isValidLuhn(digits: string): boolean {
 const PAYMENT_CARD_IIN_RE =
   /^(?:4\d{12}(?:\d{3})?(?:\d{3})?|5[1-5]\d{14}|2(?:22[1-9]|2[3-9]\d|[3-6]\d{2}|7[01]\d|720)\d{12}|3[47]\d{13}|6(?:011|5\d{2}|4[4-9]\d)\d{12}|35(?:2[89]|[3-8]\d)\d{12}|62\d{14,17})$/;
 
+// Official 38 Indonesian BPS province codes (including 2022 Papua splits 93..96)
+const INDONESIAN_BPS_PROVINCE_CODES = new Set([
+  11, 12, 13, 14, 15, 16, 17, 18, 19, 21,
+  31, 32, 33, 34, 35, 36,
+  51, 52, 53,
+  61, 62, 63, 64, 65,
+  71, 72, 73, 74, 75, 76,
+  81, 82,
+  91, 92, 93, 94, 95, 96,
+]);
+
+function isValidCalendarMonthDay(yearTwoDigits: number, month: number, day: number): boolean {
+  if (month < 1 || month > 12) {
+    return false;
+  }
+  const maxDayByMonth = [
+    31,
+    yearTwoDigits % 4 === 0 ? 29 : 28,
+    31,
+    30,
+    31,
+    30,
+    31,
+    31,
+    30,
+    31,
+    30,
+    31,
+  ];
+  return day >= 1 && day <= maxDayByMonth[month - 1];
+}
+
 function isValidIndonesianNik(digits: string): boolean {
   if (!/^\d{16}$/.test(digits)) {
     return false;
   }
   const province = Number(digits.slice(0, 2));
-  // Valid Indonesian province codes fall in 11..96 (excluding unused 20)
-  if (province < 11 || province > 96 || province === 20) {
+  if (!INDONESIAN_BPS_PROVINCE_CODES.has(province)) {
     return false;
   }
   const rawDay = Number(digits.slice(6, 8));
   const day = rawDay > 40 ? rawDay - 40 : rawDay;
   const month = Number(digits.slice(8, 10));
-  if (month < 1 || month > 12) {
-    return false;
-  }
-  if (day < 1 || day > 31) {
-    return false;
-  }
-  return true;
+  const yy = Number(digits.slice(10, 12));
+  return isValidCalendarMonthDay(yy, month, day);
+}
+
+// Official Malaysian JPN PB (Place of Birth) state and foreign-country codes
+function isValidMalaysianPbCode(code: number): boolean {
+  return (
+    (code >= 1 && code <= 16) ||
+    (code >= 21 && code <= 59) ||
+    (code >= 60 && code <= 68) ||
+    (code >= 71 && code <= 79) ||
+    (code >= 82 && code <= 93) ||
+    code === 98 ||
+    code === 99
+  );
 }
 
 function isValidMyKadDigits(digits: string): boolean {
   if (!/^\d{12}$/.test(digits)) {
     return false;
   }
+  const yy = Number(digits.slice(0, 2));
   const month = Number(digits.slice(2, 4));
   const day = Number(digits.slice(4, 6));
   const stateCode = Number(digits.slice(6, 8));
-  if (month < 1 || month > 12) {
+  if (!isValidCalendarMonthDay(yy, month, day)) {
     return false;
   }
-  const maxDayByMonth = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-  if (day < 1 || day > maxDayByMonth[month - 1]) {
+  return isValidMalaysianPbCode(stateCode);
+}
+
+function isValidUnformattedNpwp(digits: string, allowBroadTaxpayerPrefix = false): boolean {
+  // Unformatted 15-digit legacy NPWP or 0-prefixed 16-digit corporate NPWP16 (PMK 112/2022)
+  let core15: string;
+  if (/^0\d{15}$/.test(digits)) {
+    core15 = digits.slice(1);
+  } else if (/^\d{15}$/.test(digits)) {
+    core15 = digits;
+  } else {
     return false;
   }
-  if (stateCode < 1 || stateCode > 99) {
+  const taxpayerType = Number(core15.slice(0, 2));
+  const kppCode = Number(core15.slice(9, 12));
+  const branchCode = Number(core15.slice(12, 15));
+  if (allowBroadTaxpayerPrefix) {
+    if (taxpayerType < 1 || taxpayerType > 99) {
+      return false;
+    }
+  } else if (taxpayerType < 1 || taxpayerType > 9) {
+    return false;
+  }
+  if (kppCode < 1 || kppCode > 999) {
+    return false;
+  }
+  if (branchCode < 0 || branchCode > 99) {
+    return false;
+  }
+  // Reject degenerate repeated-digit placeholders (e.g. 011111111111000)
+  if (/^(\d)\1{7,}$/.test(core15.slice(2, 12))) {
     return false;
   }
   return true;
@@ -1105,7 +1206,7 @@ export function scrubSeaAndGlobalPii(rawText: string): PiiScrubResult {
 
   // 1. Luhn-validated payment PAN FIRST (before 16-digit Indonesian NIK)
   text = text.replace(
-    /(?<![+\dA-Za-z._-])(\d(?:[ -]?\d){12,18})(?![\dA-Za-z._-])/g,
+    /(?<![+\dA-Za-z._@-])(\d(?:[ -]?\d){12,18})(?![\dA-Za-z_@-]|\.[A-Za-z0-9])/g,
     (match) => {
       const digits = match.replace(/[ -]/g, '');
       if (PAYMENT_CARD_IIN_RE.test(digits) && isValidLuhn(digits)) {
@@ -1118,7 +1219,7 @@ export function scrubSeaAndGlobalPii(rawText: string): PiiScrubResult {
 
   // 2. 16-digit Indonesian NIK (KTP)
   text = text.replace(
-    /(?<![+\dA-Za-z._-])(\d{16})(?![\dA-Za-z._-])/g,
+    /(?<![+\dA-Za-z._@-])(\d{16})(?![\dA-Za-z_@-]|\.[A-Za-z0-9])/g,
     (match) => {
       if (isValidIndonesianNik(match)) {
         counts.ID_NIK += 1;
@@ -1128,23 +1229,56 @@ export function scrubSeaAndGlobalPii(rawText: string): PiiScrubResult {
     },
   );
 
-  // 3. Indonesian NPWP (XX.XXX.XXX.X-XXX.XXX)
+  // 3a. Formatted Indonesian NPWP (XX.XXX.XXX.X-XXX.XXX)
   text = text.replace(
-    /(?<![\dA-Za-z])(\d{2}\.\d{3}\.\d{3}\.\d-\d{3}\.\d{3})(?![\dA-Za-z])/g,
+    /(?<![+\dA-Za-z._@-])(\d{2}\.\d{3}\.\d{3}\.\d-\d{3}\.\d{3})(?![\dA-Za-z_@-]|\.[A-Za-z0-9])/g,
     () => {
       counts.ID_NPWP += 1;
       return '[REDACTED_ID_NPWP]';
     },
   );
 
+  // 3b. Labeled unformatted 15-digit legacy NPWP or 0-prefixed 16-digit corporate NPWP16
+  text = text.replace(
+    /(\bNPWP(?:16)?\s*[:=#-]?\s*)(0\d{15}|\d{15})(?![\dA-Za-z_@-]|\.[A-Za-z0-9])/gi,
+    (fullMatch, prefix: string, candidate: string) => {
+      if (isValidUnformattedNpwp(candidate, true)) {
+        counts.ID_NPWP += 1;
+        return `${prefix}[REDACTED_ID_NPWP]`;
+      }
+      return fullMatch;
+    },
+  );
+
+  // 3c. Unlabeled unformatted 15-digit legacy NPWP (01..09 prefix) or 0-prefixed 16-digit corporate NPWP16
+  text = text.replace(
+    /(?<![+\dA-Za-z._@-])(0\d{15}|0[1-9]\d{13})(?![\dA-Za-z_@-]|\.[A-Za-z0-9])/g,
+    (match) => {
+      if (isValidUnformattedNpwp(match, false)) {
+        counts.ID_NPWP += 1;
+        return '[REDACTED_ID_NPWP]';
+      }
+      return match;
+    },
+  );
+
   // 4. Malaysian MyKad (hyphenated YYMMDD-PB-#### or hyphenless 12 digits)
   text = text.replace(
-    /(?<![+\dA-Za-z._-])(\d{6}-\d{2}-\d{4}|\d{12})(?![\dA-Za-z._-])/g,
+    /(?<![+\dA-Za-z._@-])(\d{6}-\d{2}-\d{4}|\d{12})(?![\dA-Za-z_@-]|\.[A-Za-z0-9])/g,
     (match) => {
       const digits = match.replace(/-/g, '');
-      // Avoid misclassifying unhyphenated Indonesian local mobile numbers starting with 08
-      if (!match.includes('-') && digits.startsWith('08')) {
-        return match;
+      if (!match.includes('-')) {
+        // Avoid misclassifying ID local mobile (08*), MY local mobile (01*), MY E.164 without '+' (60*),
+        // or 2020-2029 YYMMDDHHMMSS timestamps / future or non-MyKad birth years (20..29)
+        const yy = Number(digits.slice(0, 2));
+        if (
+          digits.startsWith('08') ||
+          digits.startsWith('01') ||
+          digits.startsWith('60') ||
+          (yy >= 20 && yy <= 29)
+        ) {
+          return match;
+        }
       }
       if (isValidMyKadDigits(digits)) {
         counts.MY_MYKAD += 1;
@@ -1156,7 +1290,7 @@ export function scrubSeaAndGlobalPii(rawText: string): PiiScrubResult {
 
   // 5. SEA & International phone numbers (+62, +60, +65, +1, local ID 08xx, local MY 01x, US XXX-XXX-XXXX)
   text = text.replace(
-    /(?<![A-Za-z0-9._-])(\+\d{1,3}(?:[ -]?\(?\d{1,4}\)?){2,5}|08\d{2}(?:[ -]?\d{3,5}){2,3}|01\d(?:[ -]?\d{3,4}){2}|\(\d{3}\)[ -]?\d{3}[ -]?\d{4}|\d{3}-\d{3}-\d{4})(?![A-Za-z0-9._-])/g,
+    /(?<![A-Za-z0-9._@-])(\+\d{1,3}(?:[ -]?\(?\d{1,4}\)?){2,5}|08\d{2}(?:[ -]?\d{3,5}){2,3}|01\d(?:[ -]?\d{3,4}){2}|\(\d{3}\)[ -]?\d{3}[ -]?\d{4}|\d{3}-\d{3}-\d{4})(?![A-Za-z0-9_@-]|\.[A-Za-z0-9])/g,
     (match) => {
       const digits = match.replace(/\D/g, '');
       if (digits.length >= 9 && digits.length <= 15) {

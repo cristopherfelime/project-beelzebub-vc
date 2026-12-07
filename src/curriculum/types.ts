@@ -25,6 +25,7 @@ export type EmbeddedSimId =
   | 'git-dag'
   | 'gcp-blueprint'
   | 'gcp-net-iam'
+  | 'gcp-privacy'
   | 'de-kafka'
   | 'de-dns'
   | 'de-airflow-flink'
@@ -360,6 +361,7 @@ export interface ChapterDefinition {
   relatedDsaKatas?: string[];
   roleCoreTracks?: Exclude<RoleTrackId, 'full-staff'>[];
   relatedLabTrack?: TrackId;
+  relatedLabTab?: string;
 }
 
 export interface CapstoneCloudLabMode {

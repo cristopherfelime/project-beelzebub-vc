@@ -75,7 +75,7 @@ Set `"mode"` to `"collab-local"` (Mode A bare-remote sim) or `"collab-github"` (
     },
     {
       "criterionId": "deploy-manifests-and-finops",
-      "label": "K8s / Cloud Run Manifests & $300 GCP FinOps Guardrails",
+      "label": "K8s / Cloud Run Manifests & $10/mo GDP FinOps Guardrails",
       "score": 0,
       "maxScore": 15,
       "passed": false,

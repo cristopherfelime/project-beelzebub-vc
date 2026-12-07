@@ -1317,7 +1317,7 @@ ON CONFLICT (event_id) DO NOTHING;`,
           goodLabel: 'Equality-First Index + Monotonic Version Guard',
           goodCode: `-- Good: equality key first, descending range/sort second, INCLUDE for Index-Only Scan
 CREATE INDEX idx_orders_tenant_ts ON orders (tenant_id, created_at DESC)
-INCLUDE (amount_cents, status);
+INCLUDE (order_id, amount_cents, status);
 
 SELECT order_id, amount_cents, status
 FROM orders
@@ -2467,7 +2467,7 @@ uv run pytest -q tests/test_money.py`,
             },
             {
               title: 'Step 4: Live Triage (`ss`, `lsof`, `strace`, `tcpdump`) & Safe Bash',
-              activeNodeIds: ['n-diag', 'n-bash'],
+              activeNodeIds: ['n-client', 'n-diag', 'n-bash'],
               activeEdgeIndices: [3, 4, 5],
               caption:
                 'When links stall, inspect live sockets/syscalls and wrap automation in `set -euo pipefail` so failures surface immediately.',

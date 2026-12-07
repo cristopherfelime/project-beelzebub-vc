@@ -17,7 +17,7 @@ exercises/python/.venv/bin/python exercises/kata.py timed-dsa --minutes 25
 Or run `pytest` directly from the repository root using the pinned offline virtualenv (`Python 3.12 + pydantic + duckdb + polars + pytest`):
 
 ```bash
-exercises/python/.venv/bin/pytest -q exercises/python exercises/sql-de exercises/dsa exercises/genai exercises/data-platform exercises/iac
+exercises/python/.venv/bin/pytest -q exercises/python exercises/sql-de exercises/dsa exercises/genai exercises/data-platform exercises/iac exercises/privacy
 ```
 
 Optional compiled toolchains for WSL2 Ubuntu (`go`, `rustup`/`cargo`, `temurin-17` + `sbt`, `opentofu`, `make`) can be checked or installed via [`scripts/bootstrap_wsl_toolchains.sh`](../scripts/bootstrap_wsl_toolchains.sh) or opened pre-configured in [`.devcontainer/devcontainer.json`](../.devcontainer/devcontainer.json).
@@ -180,4 +180,22 @@ Run offline policy checks:
 
 ```bash
 exercises/python/.venv/bin/python exercises/kata.py test iac --target solutions
+```
+
+---
+
+## 10. Data Privacy Laws & Privacy-by-Design (`exercises/privacy/`)
+
+6 offline pure-stdlib katas (`starter/katas.py`, `solutions/katas.py`, `test_privacy_katas.py`) covering `ch-1-9` and `ch-7-7` (Indonesia UU PDP + PP 33/2026 + PP 71/2019 + OJK/BI, Malaysia PDPA Amendment 2024, Singapore PDPA, EU GDPR, EU AI Act, US CCPA/CPRA, US HIPAA):
+1. `scrub_sea_pii` (ISO/IEC 7812 IIN + Luhn PAN before 16-digit Indonesian NIK with official 38 BPS provinces + female `+40` calendar validation, NPWP, Malaysian MyKad with `08`/`01`/`60` phone & PB guards, email, and SEA phones)
+2. `CryptoShredVault` (+ `SubjectKeyShreddedError` per-subject DEK envelope encryption, length-prefixed AAD framing, ACL-before-shred checks, and immutable-ciphertext cryptographic erasure)
+3. `evaluate_cross_border_transfer` (Indonesia PP 71/2019 `asia-southeast2` PSE mandate, OJK/BI fintech safeguards, MY PDPA 2024 biometric explicit consent + TIA, EU GDPR `europe-*` EEA residency + Schrems II, SG PDPA, US CCPA/CPRA, and healthcare HIPAA BAA overlay)
+4. `triage_breach_deadlines` (72h vs 1440h multi-jurisdiction breach clocks, direct processor liability, safe-harbor vs Indonesia PP 33/2026 precautionary brief scoping)
+5. `plan_dsar_erasure` (deterministic 5-store DSAR orchestration: RAG ACL revoke, OLTP delete/pseudonymize, Kafka tombstones, Iceberg & backup KMS crypto-shredding)
+6. `validate_dpia_and_consent` (Purpose Limitation + mandatory DPIA & EU AI Act Annex III high-risk triggers)
+
+Run offline:
+
+```bash
+exercises/python/.venv/bin/python exercises/kata.py test privacy --target solutions
 ```

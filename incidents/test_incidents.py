@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pytest verification harness covering all 10 Beelzebub production incident drills."""
+"""Pytest verification harness covering all 11 Beelzebub production incident drills."""
 
 from __future__ import annotations
 
@@ -26,6 +26,7 @@ INCIDENT_IDS = (
     "inc-08-airflow-backfill-idempotency",
     "inc-09-db-deadlock-migration-lock",
     "inc-10-docker-dns-split-listener",
+    "inc-11-privacy-pii-erasure-leak",
 )
 
 FORBIDDEN_THIRD_PARTY_IMPORTS = frozenset({"yaml", "duckdb", "polars", "fastapi", "requests", "docker", "kubernetes"})

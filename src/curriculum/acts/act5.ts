@@ -176,7 +176,7 @@ export const ACT_5: ActDefinition = {
             },
             {
               title: '4. Preserve Priority Ordering Under OOM',
-              activeNodeIds: ['worker-unit', 'db-unit'],
+              activeNodeIds: ['e2-micro', 'cloud-run', 'worker-unit', 'db-unit'],
               activeEdgeIndices: [4, 5],
               caption:
                 'Positive `OOMScoreAdjust=+500` ensures expendable workers absorb kills before `-300` state stores.',
@@ -678,7 +678,7 @@ CMD uvicorn app.main:app --host 0.0.0.0 --port 8000`,
             },
             {
               title: '4. Guard Dedicated GPU Endpoints with Undeploy Automation',
-              activeNodeIds: ['vertex-online', 'teardown-hook', 'cloudrun-onnx'],
+              activeNodeIds: ['admission-ctrl', 'vertex-online', 'teardown-hook', 'cloudrun-onnx'],
               activeEdgeIndices: [3, 4, 5],
               caption:
                 'A single idle 24/7 L4 VM costs ~$540-$680/mo; always undeploy endpoints immediately after demos.',
@@ -2257,7 +2257,7 @@ def predict(request: Request, payload: dict):
             },
             {
               title: '5. Record Blameless Postmortem & Preventive CI Gate',
-              activeNodeIds: ['semver-tag', 'postmortem'],
+              activeNodeIds: ['bad-merge', 'semver-tag', 'postmortem'],
               activeEdgeIndices: [4, 5],
               caption:
                 'Document timeline, root cause, and CI manifest checks without blaming individuals.',
@@ -2639,28 +2639,28 @@ git push origin v1.0.1`,
           steps: [
             {
               title: '1. Lock Terraform State & Sign Verified Digests',
-              activeNodeIds: ['tf-plan', 'supply-ci'],
+              activeNodeIds: ['tf-plan', 'supply-ci', 'argocd-sync'],
               activeEdgeIndices: [0, 1],
               caption:
                 'Terraform provisions infrastructure via locked remote state while CI scans images with Trivy and signs digests with Cosign.',
             },
             {
               title: '2. Pull-Based ArgoCD Reconciles Signed Manifests',
-              activeNodeIds: ['argocd-sync', 'k8s-sec'],
+              activeNodeIds: ['supply-ci', 'argocd-sync', 'k8s-sec'],
               activeEdgeIndices: [1, 2],
               caption:
                 'ArgoCD pulls Helm/Kustomize updates from Git, keeping cluster admin credentials inside the cluster.',
             },
             {
               title: '3. Enforce Zero-Trust Networking & External Secrets',
-              activeNodeIds: ['k8s-sec', 'gateway-api'],
+              activeNodeIds: ['argocd-sync', 'k8s-sec', 'gateway-api'],
               activeEdgeIndices: [2, 4],
               caption:
                 'Default-deny NetworkPolicies allow only CoreDNS (53) and declared app flows; ESO replaces plaintext base64 Secrets.',
             },
             {
               title: '4. Route Weighted Traffic Over Drain-Safe Replicas',
-              activeNodeIds: ['gateway-api', 'pdb-ha'],
+              activeNodeIds: ['argocd-sync', 'gateway-api', 'pdb-ha'],
               activeEdgeIndices: [3, 5],
               caption:
                 'Gateway API HTTPRoutes balance traffic across pods protected by non-deadlocking PodDisruptionBudgets.',
@@ -3107,7 +3107,7 @@ spec:
             },
             {
               title: '4. Rotate Secrets Out-of-Band & Wrap DEKs With KMS/CMEK',
-              activeNodeIds: ['secret-rot', 'kms-cmek'],
+              activeNodeIds: ['iam-caller', 'secret-rot', 'kms-cmek'],
               activeEdgeIndices: [4, 5],
               caption:
                 'Keep secret payloads out of Terraform state and wrap local 256-bit DEKs inside KMS under its 64 KiB cap.',

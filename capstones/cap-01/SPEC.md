@@ -76,7 +76,7 @@ cap-01-medallion-lakehouse/
   - DuckDB `EXPLAIN` output proving Hive partition pruning / row-group skipping when filtering `WHERE dt = '2026-11-20'`.
 
 ### D. Optional Guardrailed GCP Extension (`sql/optional_bq_guardrailed.sql`)
-*(100% optional for your $300 GCP account; no live cloud calls required to pass `cap-01`!)*
+*(100% optional for your $10/mo GDP recurring credit + GCP Always Free account; no live cloud calls required to pass `cap-01`!)*
 - Provide BigQuery DDL + analytical query with:
   - `PARTITION BY dt` and `CLUSTER BY merchant_id, currency`
   - `OPTIONS (require_partition_filter = true)`

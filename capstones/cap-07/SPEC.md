@@ -77,7 +77,7 @@ Must show every intermediate formula step for BOTH **1x Baseline** (e.g., 200k D
 Must rigorously compare and defend:
 1. **Postgres (`pgvector halfvec` / MRL `vector`) vs Vertex AI Vector Search / Qdrant** — quantified RAM, $ cost, tenant ACL filtering, and crossover vector count/latency triggers.
 2. **DuckDB + Polars vs Managed Dataproc / Spark** — dataset size, runtime, JVM overhead, and $/run crossover triggers.
-3. **Cloud Run (`minScale=0`) vs GKE Autopilot** — bursty vs steady-state CPU/GPU utilization and $300 trial credit survival.
+3. **Cloud Run (`minScale=0`) vs GKE Autopilot** — bursty vs steady-state CPU/GPU utilization and $10/mo GDP recurring credit + Always Free survival.
 4. **Reversible ("Two-Way Door") vs Irreversible ("One-Way Door") Decisions** — adapter interfaces isolating vendor lock-in, shard key & schema commitments, and rollback plan.
 5. **FinOps & Security Commitments** — Redis caching, tiered model routing, circuit breakers, OIDC WIF, and ingress PII scrubbing.
 

@@ -28,7 +28,7 @@ ALWAYS_FREE_CLOUD_RUN_REGIONS = ALWAYS_FREE_GCS_REGIONS
 ARTIFACT_REGISTRY_MAX_BYTES = 450 * 1024 * 1024  # 450 MiB safe ceiling under 0.5 GB free tier
 GCS_MAX_BYTES = int(4.5 * 1024 * 1024 * 1024)  # 4.5 GiB safe ceiling under 5 GB free tier
 SECRET_MANAGER_FREE_VERSION_LIMIT = 6
-DEFAULT_LOCATIONS = ("us-central1", "us-east1", "us-west1", "asia-southeast1")
+DEFAULT_LOCATIONS = ("us-central1", "us-east1", "us-west1", "asia-southeast1", "asia-southeast2")
 
 API_DISABLED_MARKERS = (
     "service_not_activated",

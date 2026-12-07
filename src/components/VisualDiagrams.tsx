@@ -52,6 +52,7 @@ const EMBEDDED_SIM_TARGET_TAB: Record<EmbeddedSimId, string> = {
   'git-dag': 'git',
   'gcp-blueprint': 'gcp',
   'gcp-net-iam': 'net-iam',
+  'gcp-privacy': 'privacy',
   'de-kafka': 'kafka',
   'de-dns': 'dns',
   'de-airflow-flink': 'airflow-flink',
@@ -3367,7 +3368,13 @@ export function VisualSpecRenderer({
 
   const targetTab = EMBEDDED_SIM_TARGET_TAB[spec.simId];
 
-  if (spec.simId === 'git-dag' || spec.simId === 'gcp-blueprint') {
+  if (spec.simId === 'git-dag' || spec.simId === 'gcp-blueprint' || spec.simId === 'gcp-privacy') {
+    const gitCloudInitialTab =
+      spec.simId === 'gcp-blueprint'
+        ? 'gcp'
+        : spec.simId === 'gcp-privacy'
+          ? 'privacy'
+          : 'git';
     return (
       <div className="visual-card">
         <div className="visual-card-head">
@@ -3393,7 +3400,7 @@ export function VisualSpecRenderer({
           <GitCloudLab
             completedActivities={completedActivities}
             onCompleteActivity={onCompleteActivity}
-            initialTab={spec.simId === 'gcp-blueprint' ? 'gcp' : 'git'}
+            initialTab={gitCloudInitialTab}
             initialBudgetMode={gcpBudgetMode}
             onBudgetModeChange={onBudgetModeChange}
           />

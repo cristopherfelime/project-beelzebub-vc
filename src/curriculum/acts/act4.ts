@@ -173,7 +173,7 @@ export const ACT_4: ActDefinition = {
             },
             {
               title: '3. Transform Future Validation Blindly',
-              activeNodeIds: ['fit-pipeline', 'transform-val'],
+              activeNodeIds: ['time-cutoff', 'fit-pipeline', 'transform-val'],
               activeEdgeIndices: [3, 4],
               caption:
                 'Frozen training transforms evaluate future validation rows identically to live serving.',
@@ -2026,7 +2026,7 @@ WHERE f.feature_ts IS NULL
             },
             {
               title: '4. Register Immutable Version & Move Alias',
-              activeNodeIds: ['sig-check', 'registry-ver', 'alias-swap'],
+              activeNodeIds: ['git-data', 'sig-check', 'registry-ver', 'alias-swap'],
               activeEdgeIndices: [3, 4, 5],
               caption:
                 'Create immutable version v4 in Model Registry and atomically move the champion alias.',
@@ -2495,21 +2495,21 @@ def pipe(dataset_uri: str = "gs://ml-bucket/train_latest.parquet"):
           steps: [
             {
               title: '1. Bucket Cohorts & Lock Pre-Assignment Covariates',
-              activeNodeIds: ['hash-assign', 'pre-cov'],
+              activeNodeIds: ['hash-assign', 'pre-cov', 'srm-gate', 'cuped-eval'],
               activeEdgeIndices: [0, 2],
               caption:
                 'Hash stable entity IDs into arms and pull strictly pre-assignment covariates X (`ts < assign_ts`).',
             },
             {
               title: '2. Gate on Sample Ratio Mismatch First',
-              activeNodeIds: ['hash-assign', 'srm-gate'],
+              activeNodeIds: ['hash-assign', 'srm-gate', 'cuped-eval'],
               activeEdgeIndices: [0, 3],
               caption:
                 'Verify observed cohort counts match expected split weights via chi-square (`p >= 0.001`) before reading any lift.',
             },
             {
               title: '3. Compute CUPED Lift & Guardrail Checks',
-              activeNodeIds: ['pre-cov', 'srm-gate', 'cuped-eval'],
+              activeNodeIds: ['hash-assign', 'pre-cov', 'srm-gate', 'cuped-eval'],
               activeEdgeIndices: [1, 2, 3],
               caption:
                 'CUPED slashes estimator variance by `(1 - rho^2)` while latency and safety guardrails prevent harmful rollouts.',
@@ -3032,7 +3032,7 @@ phi = explainer.shap_values(X_sample)`,
             },
             {
               title: '2. Shard 16 Bytes/Param State via FSDP & Activation Checkpointing',
-              activeNodeIds: ['bf16-amp', 'fsdp-shard', 'grad-ckpt'],
+              activeNodeIds: ['dataloader-workers', 'bf16-amp', 'fsdp-shard', 'grad-ckpt'],
               activeEdgeIndices: [1, 2, 5],
               caption:
                 'FSDP shards parameters, gradients, and AdamW states across N GPUs while checkpointing cuts activation RAM.',

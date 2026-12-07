@@ -2423,7 +2423,7 @@ fn crunch_batch(py: Python<'_>, arr: PyReadonlyArray1<'_, i64>) -> PyResult<i64>
         std::thread::scope(|s| {
             let mut sum = 0i64;
             let handles: Vec<_> = slice.chunks(4096)
-                .map(|chunk| s.spawn(|| chunk.iter().sum::<i64>()))
+                .map(|chunk| s.spawn(move || chunk.iter().sum::<i64>()))
                 .collect();
             for h in handles {
                 sum += h.join().unwrap_or(0);

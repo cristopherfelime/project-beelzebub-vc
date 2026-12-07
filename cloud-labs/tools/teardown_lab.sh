@@ -82,7 +82,7 @@ else
   echo "      gcloud CLI not found; skipping AR/GCS sweep."
 fi
 
-AUDIT_LOCATIONS="us-central1,us-east1,us-west1,asia-southeast1"
+AUDIT_LOCATIONS="us-central1,us-east1,us-west1,asia-southeast1,asia-southeast2"
 case ",${AUDIT_LOCATIONS}," in
   *",${REGION},"*) ;;
   *) AUDIT_LOCATIONS="${AUDIT_LOCATIONS},${REGION}" ;;

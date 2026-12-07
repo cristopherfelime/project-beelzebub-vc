@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AiStudioTip } from '../components/AiStudioTip';
+import { useTablistKeyboardNav } from '../hooks/useTablistKeyboardNav';
 import {
   AlertTriangleIcon,
   CheckIcon,
@@ -36,6 +37,9 @@ import {
 
 export type DeTab = 'kafka' | 'dns' | 'airflow-flink' | 'lakehouse' | 'crucible';
 type CrucibleMode = 'sql' | 'design';
+
+const DE_TABS: readonly DeTab[] = ['kafka', 'dns', 'airflow-flink', 'lakehouse', 'crucible'];
+const CRUCIBLE_MODES: readonly CrucibleMode[] = ['sql', 'design'];
 
 const WHITEBOARD_TIMER_SECONDS = 15 * 60;
 
@@ -105,6 +109,7 @@ export function DataEngineeringLab({
   initialTab?: DeTab;
 }) {
   const [tab, setTab] = useState<DeTab>(initialTab ?? 'kafka');
+  const { getTabProps: getDeTabProps } = useTablistKeyboardNav(DE_TABS, tab, setTab);
 
   useEffect(() => {
     if (initialTab) {
@@ -144,6 +149,11 @@ export function DataEngineeringLab({
 
   // Tab 5: SQL Crucible & System-Design Pushback
   const [crucibleMode, setCrucibleMode] = useState<CrucibleMode>('sql');
+  const { getTabProps: getCrucibleModeTabProps } = useTablistKeyboardNav(
+    CRUCIBLE_MODES,
+    crucibleMode,
+    setCrucibleMode,
+  );
   const [selectedSqlId, setSelectedSqlId] = useState<string>(SQL_CRUCIBLE_CHALLENGES[0].id);
   const [sqlDraftById, setSqlDraftById] = useState<Record<string, string>>(() =>
     Object.fromEntries(SQL_CRUCIBLE_CHALLENGES.map((c) => [c.id, c.starterSql])),
@@ -366,6 +376,7 @@ export function DataEngineeringLab({
           aria-controls="de-panel-kafka"
           className={`tab-btn ${tab === 'kafka' ? 'active' : ''}`}
           onClick={() => setTab('kafka')}
+          {...getDeTabProps('kafka')}
         >
           <span>1. Kafka Offsets &amp; Poison Pill</span>
           {isDone('de-kafka-dlq') && <CheckIcon size={12} />}
@@ -378,6 +389,7 @@ export function DataEngineeringLab({
           aria-controls="de-panel-dns"
           className={`tab-btn ${tab === 'dns' ? 'active' : ''}`}
           onClick={() => setTab('dns')}
+          {...getDeTabProps('dns')}
         >
           <span>2. 4-Hop Docker DNS Trace</span>
           {isDone('de-boundary-dns') && <CheckIcon size={12} />}
@@ -390,6 +402,7 @@ export function DataEngineeringLab({
           aria-controls="de-panel-airflow-flink"
           className={`tab-btn ${tab === 'airflow-flink' ? 'active' : ''}`}
           onClick={() => setTab('airflow-flink')}
+          {...getDeTabProps('airflow-flink')}
         >
           <span>3. Airflow &amp; Flink Watermarks</span>
           {isDone('de-airflow-flink') && <CheckIcon size={12} />}
@@ -402,6 +415,7 @@ export function DataEngineeringLab({
           aria-controls="de-panel-lakehouse"
           className={`tab-btn ${tab === 'lakehouse' ? 'active' : ''}`}
           onClick={() => setTab('lakehouse')}
+          {...getDeTabProps('lakehouse')}
         >
           <span>4. Iceberg &amp; Compute Crossover</span>
           {isDone('de-lakehouse-crossover') && <CheckIcon size={12} />}
@@ -414,6 +428,7 @@ export function DataEngineeringLab({
           aria-controls="de-panel-crucible"
           className={`tab-btn ${tab === 'crucible' ? 'active' : ''}`}
           onClick={() => setTab('crucible')}
+          {...getDeTabProps('crucible')}
         >
           <span>5. SQL &amp; Design Crucible</span>
           {(isDone('de-sql-crucible') || isDone('de-design-pushback')) && <CheckIcon size={12} />}
@@ -1227,6 +1242,7 @@ export function DataEngineeringLab({
                   aria-controls="crucible-panel-sql"
                   className={`pill ${crucibleMode === 'sql' ? 'active' : ''}`}
                   onClick={() => setCrucibleMode('sql')}
+                  {...getCrucibleModeTabProps('sql')}
                 >
                   <span>SQL Crucible ({SQL_CRUCIBLE_CHALLENGES.length})</span>
                   {isDone('de-sql-crucible') && <CheckIcon size={12} />}
@@ -1239,6 +1255,7 @@ export function DataEngineeringLab({
                   aria-controls="crucible-panel-design"
                   className={`pill ${crucibleMode === 'design' ? 'active' : ''}`}
                   onClick={() => setCrucibleMode('design')}
+                  {...getCrucibleModeTabProps('design')}
                 >
                   <span>System-Design Pushback ({DESIGN_PUSHBACK_SCENARIOS.length})</span>
                   {isDone('de-design-pushback') && <CheckIcon size={12} />}
@@ -1981,6 +1998,7 @@ export function DataEngineeringLab({
       )}
 
       <AiStudioTip
+        key={`${tab}-${crucibleMode}`}
         title={
           tab === 'crucible'
             ? crucibleMode === 'sql'

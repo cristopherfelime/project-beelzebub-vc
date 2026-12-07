@@ -47,12 +47,6 @@ variable "worker_image" {
   default     = "us-docker.pkg.dev/cloudrun/container/hello"
 }
 
-data "google_project" "current" {
-  depends_on = [google_project_service.apis]
-
-  project_id = var.project_id
-}
-
 locals {
   common_labels = {
     env         = "sandbox"

@@ -27,6 +27,7 @@ export interface ChapterIndexEntry {
   unlocksFlashcardIds: string[];
   relatedDrillIds: string[];
   relatedLabTrack?: TrackId;
+  relatedLabTab?: string;
   relatedExercisePath?: string;
   relatedIncidentPaths?: string[];
   relatedDsaKatas?: string[];
@@ -497,7 +498,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
         "actId": "act-1",
         "number": "1.5",
         "title": "Lakehouse Formats & GCP Cloud Warehouse -- Iceberg & BigQuery + GCS",
-        "subtitle": "Atomic snapshots, time travel, manifest compaction, BigQuery PARTITION/CLUSTER pruning & $6.25/TB guards",
+        "subtitle": "Atomic snapshots, time travel, manifest compaction, BigQuery PARTITION/CLUSTER pruning & $6.25/TiB guards",
         "estimatedMinutes": 35,
         "professions": [
           "de",
@@ -673,7 +674,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "headline": "A fintech runs DELETE FROM users for a DSAR erasure, yet raw NIK/MyKad PII survives across 400 Parquet snapshots, Kafka, RAG vectors, and US backups"
         },
         "sectionsCount": 4,
-        "visualsCount": 2,
+        "visualsCount": 3,
         "quizCount": 5,
         "unlocksFlashcardIds": [
           "fc-priv-01",
@@ -686,7 +687,11 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "priv-cross-border-residency-leak"
         ],
         "relatedLabTrack": "git-cloud",
+        "relatedLabTab": "privacy",
         "relatedExercisePath": "exercises/privacy",
+        "relatedIncidentPaths": [
+          "incidents/inc-11-privacy-pii-erasure-leak"
+        ],
         "roleCoreTracks": [
           "data-engineer",
           "mlops",
@@ -970,7 +975,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "de"
         ],
         "painFirst": {
-          "headline": "A Blind Rebase `--ours` Wipes Out Your Teammate Schema Guard While a 1,400-Line PR Hides Two Data-Loss Bugs"
+          "headline": "A Blind Rebase `--ours` Wipes Out Your Watermark Feature Edits While a 1,400-Line PR Hides Two Data-Loss Bugs"
         },
         "sectionsCount": 3,
         "visualsCount": 1,
@@ -2055,7 +2060,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
     "id": "act-7",
     "number": 7,
     "title": "Staff System Design, Cloud FinOps, Security, Tech Leadership & Interview Playbook",
-    "subtitle": "Back-of-the-envelope capacity math (binary GiB/TiB), FinOps circuit breakers & graceful degradation, Workload Identity & PII hygiene, Staff ADRs, distributed primitives, and engineering interview playbook",
+    "subtitle": "Back-of-the-envelope capacity math (binary GiB/TiB), FinOps circuit breakers & graceful degradation, Workload Identity & PII hygiene, Staff ADRs, distributed primitives, interview playbook, and Global & SEA Data Privacy Laws (ID UU PDP / PP 33/2026, MY PDPA 2024, EU GDPR)",
     "accent": "#ec4899",
     "professions": [
       "systems",
@@ -2066,7 +2071,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
       "genai",
       "git"
     ],
-    "summary": "Tie every earlier layer together into production-ready Staff engineering: derive QPS, storage, Redis read working-set RAM, shards, and vector index sizing in consistent binary units; protect cloud budgets with FinOps circuit breakers and tiered routing; eliminate static JSON keys via Workload Identity Federation and Luhn/MyKad PII scrubbing; defend 10x trade-offs in ADRs; master rate limiters, outbox/sagas, L4 vs L7 load balancing, idempotency, and burn-rate incident command; and execute crisp 45-minute Staff system designs, STAR+M behavioral stories, and live SQL/DSA sprints.",
+    "summary": "Tie every earlier layer together into production-ready Staff engineering: derive QPS, storage, Redis read working-set RAM, shards, and vector index sizing in consistent binary units; protect cloud budgets with FinOps circuit breakers and tiered routing; eliminate static JSON keys via Workload Identity Federation and Luhn/MyKad PII scrubbing; defend 10x trade-offs in ADRs; master rate limiters, outbox/sagas, L4 vs L7 load balancing, idempotency, and burn-rate incident command; execute crisp 45-minute Staff system designs, STAR+M behavioral stories, and live SQL/DSA sprints; and architect Global & SEA Privacy-by-Design systems compliant with Indonesia UU PDP / PP 33/2026, Malaysia PDPA 2024, and EU GDPR.",
     "prerequisites": [
       "Act 6: GenAI Internals, Hybrid RAG, Agents & Evals"
     ],
@@ -2370,7 +2375,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "headline": "An 11-Day Unreported Bucket Leak & PII-Contaminated LLM Fine-Tune Triggers Simultaneous Exposure Under Indonesia PP 33/2026, Malaysia PDPA 2024 & EU GDPR"
         },
         "sectionsCount": 4,
-        "visualsCount": 3,
+        "visualsCount": 4,
         "quizCount": 5,
         "unlocksFlashcardIds": [
           "fc-priv-05",
@@ -2385,7 +2390,11 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "priv-my-pdpa-biometric-dpo"
         ],
         "relatedLabTrack": "git-cloud",
+        "relatedLabTab": "privacy",
         "relatedExercisePath": "exercises/privacy",
+        "relatedIncidentPaths": [
+          "incidents/inc-11-privacy-pii-erasure-leak"
+        ],
         "roleCoreTracks": [
           "data-engineer",
           "mlops",
@@ -2698,6 +2707,7 @@ export function toActDefinitionStubs(
       ...(ch.relatedDsaKatas !== undefined ? { relatedDsaKatas: ch.relatedDsaKatas } : {}),
       ...(ch.roleCoreTracks !== undefined ? { roleCoreTracks: ch.roleCoreTracks } : {}),
       ...(ch.relatedLabTrack !== undefined ? { relatedLabTrack: ch.relatedLabTrack } : {}),
+      ...(ch.relatedLabTab !== undefined ? { relatedLabTab: ch.relatedLabTab } : {}),
     })),
   }));
 }

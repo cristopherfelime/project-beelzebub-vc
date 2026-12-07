@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AiStudioTip } from '../components/AiStudioTip';
 import { ColabGpuTip } from '../components/ColabGpuTip';
+import { useTablistKeyboardNav } from '../hooks/useTablistKeyboardNav';
 import { AlertTriangleIcon, CheckIcon, XMarkIcon } from '../components/UiIcons';
 import { COLAB_LABS, getColabLabsForMlOpsTab } from '../curriculum/colabLabsIndex';
 import {
@@ -23,6 +24,15 @@ import {
 } from '../engines/mlopsEngine';
 
 export type MlOpsTab = 'vram' | 'rag' | 'eval-pit' | 'ab-cuped' | 'drift-slo' | 'rag-eval';
+
+const MLOPS_TABS: readonly MlOpsTab[] = [
+  'vram',
+  'rag',
+  'eval-pit',
+  'ab-cuped',
+  'drift-slo',
+  'rag-eval',
+];
 
 const PRECISIONS: QuantPrecision[] = ['FP16', 'BF16', 'INT8', 'Q4_K_M', 'QLoRA-4bit'];
 
@@ -86,6 +96,7 @@ export function MlOpsGenAiLab({
   initialTab?: MlOpsTab;
 }) {
   const [tab, setTab] = useState<MlOpsTab>(initialTab);
+  const { getTabProps } = useTablistKeyboardNav(MLOPS_TABS, tab, setTab);
 
   useEffect(() => {
     setTab(initialTab);
@@ -252,6 +263,7 @@ export function MlOpsGenAiLab({
           aria-controls="mlops-panel-vram"
           className={`tab-btn ${tab === 'vram' ? 'active' : ''}`}
           onClick={() => setTab('vram')}
+          {...getTabProps('vram')}
         >
           <span>1. VRAM &amp; Quantization Budgeter</span>
           {isDone('mlops-vram-budget') && <CheckIcon size={12} />}
@@ -264,6 +276,7 @@ export function MlOpsGenAiLab({
           aria-controls="mlops-panel-rag"
           className={`tab-btn ${tab === 'rag' ? 'active' : ''}`}
           onClick={() => setTab('rag')}
+          {...getTabProps('rag')}
         >
           <span>2. Hybrid RAG, MRL &amp; pgvector</span>
           {isDone('mlops-hybrid-rag') && <CheckIcon size={12} />}
@@ -276,6 +289,7 @@ export function MlOpsGenAiLab({
           aria-controls="mlops-panel-eval-pit"
           className={`tab-btn ${tab === 'eval-pit' ? 'active' : ''}`}
           onClick={() => setTab('eval-pit')}
+          {...getTabProps('eval-pit')}
         >
           <span>3. Manglish, Imbalanced Eval &amp; Feast PIT</span>
           {isDone('mlops-manglish-eval') && <CheckIcon size={12} />}
@@ -288,6 +302,7 @@ export function MlOpsGenAiLab({
           aria-controls="mlops-panel-ab-cuped"
           className={`tab-btn ${tab === 'ab-cuped' ? 'active' : ''}`}
           onClick={() => setTab('ab-cuped')}
+          {...getTabProps('ab-cuped')}
         >
           <span>4. A/B SRM, Power &amp; CUPED</span>
           {isDone('mlops-ab-cuped') && <CheckIcon size={12} />}
@@ -300,6 +315,7 @@ export function MlOpsGenAiLab({
           aria-controls="mlops-panel-drift-slo"
           className={`tab-btn ${tab === 'drift-slo' ? 'active' : ''}`}
           onClick={() => setTab('drift-slo')}
+          {...getTabProps('drift-slo')}
         >
           <span>5. Drift (PSI/KS) &amp; SLO Burn-Rate</span>
           {isDone('mlops-drift-slo') && <CheckIcon size={12} />}
@@ -312,6 +328,7 @@ export function MlOpsGenAiLab({
           aria-controls="mlops-panel-rag-eval"
           className={`tab-btn ${tab === 'rag-eval' ? 'active' : ''}`}
           onClick={() => setTab('rag-eval')}
+          {...getTabProps('rag-eval')}
         >
           <span>6. RAG Chunking, Eval &amp; Injection</span>
           {isDone('mlops-rag-eval') && <CheckIcon size={12} />}
@@ -2020,6 +2037,7 @@ export function MlOpsGenAiLab({
       )}
 
       <AiStudioTip
+        key={tab}
         title={`MLOps & GenAI Math / Eval Coach (${tab.toUpperCase()} Tab)`}
         why="Use Google AI Studio for step-by-step derivations (GQA KV-cache, RRF, CUPED variance reduction, PSI/KS drift, multi-window SLO burn rates, MRL L2 re-normalization) and Socratic debugging of exercises/genai and exercises/data-platform without burning Antigravity quota."
         guardrail="Tell AI Studio never to reveal exercises/genai/solutions/ or exercises/data-platform/solutions/ unless you say UNLOCK SOLUTION. Always execute kata.py tests locally in WSL2."
@@ -2027,6 +2045,7 @@ export function MlOpsGenAiLab({
       />
 
       <ColabGpuTip
+        key={tab}
         title={`${primaryColabLab.title} (${tab.toUpperCase()} Tab)`}
         gpuBadge={primaryColabLab.gpuBadge}
         why={primaryColabLab.why}

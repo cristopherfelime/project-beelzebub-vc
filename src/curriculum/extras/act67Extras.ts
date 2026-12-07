@@ -718,7 +718,7 @@ T+216h (Day 9): Company emails regulator only (no notice sent to affected custom
 # - Statutory breach window: 3x24 hours (72h) EXCEEDED by 144 hours!
 # - Mandatory dual notice (authority + affected data subjects) VIOLATED!`,
       question:
-        'Why did waiting 9 days for a complete postmortem violate Indonesia UU PDP + PP 33/2026, and what technical safeguard could have qualified for Safe Harbor?',
+        'Why did waiting 9 days for a complete postmortem violate Indonesia UU PDP Art. 35/46 + PP 33/2026, and what role does uncompromised CMEK encryption play under Indonesian law?',
       options: [
         {
           id: 'a',
@@ -728,15 +728,15 @@ T+216h (Day 9): Company emails regulator only (no notice sent to affected custom
         },
         {
           id: 'b',
-          label: 'Closing a public GCS bucket ACL automatically resets the statutory 72-hour clock back to zero once access stops.',
+          label: 'Closing the bucket ACL resets the 72h clock, and CMEK gives a blanket HIPAA-style opt-out from notifying Badan PDP.',
           explanation:
-            'Containment stops further exfiltration but never resets the statutory discovery clock (`T0`) once unauthorized exposure of plaintext PII has occurred.',
+            'Containment never resets the statutory discovery clock (`T0`), and unlike US HIPAA 45 CFR 164.402, Indonesia UU PDP Art. 35/46 + PP 33/2026 does not grant a blanket statutory opt-out from regulator notice.',
         },
         {
           id: 'c',
-          label: 'UU PDP + PP 33/2026 mandate 3x24h dual notice to authority and subjects; uncompromised CMEK avoids plaintext exposure.',
+          label: 'UU PDP + PP 33/2026 mandate 3x24h dual notice; uncompromised CMEK is a baseline Art. 35 safeguard and harm mitigator, not a blanket opt-out.',
           explanation:
-            'Under UU PDP Art. 46 and PP 33/2026, written notice must reach BOTH the authority and affected data subjects within 72h (phased updates are allowed); CMEK with uncompromised keys protects ciphertext.',
+            'Under UU PDP Art. 46 and PP 33/2026, written notice must reach BOTH Badan PDP/Komdigi and affected data subjects within 3x24h (72h) with phased updates allowed; uncompromised CMEK satisfies Art. 35 security duties and mitigates harm to support a precautionary filing rather than a HIPAA-style exemption.',
         },
         {
           id: 'd',
@@ -748,9 +748,9 @@ T+216h (Day 9): Company emails regulator only (no notice sent to affected custom
       correctOptionId: 'c',
       diagnosticKeywords: ['uu-pdp', 'pp 33/2026', '72h', '3x24h', 'cmek'],
       rootCause:
-        'Delaying notification 9 days for complete forensics missed the statutory 3x24h (72h) clock under Indonesia UU PDP + PP 33/2026, omitted mandatory affected-subject notices, and exported plaintext PII without CMEK envelope encryption.',
+        'Delaying notification 9 days for complete forensics missed the statutory 3x24h (72h) clock under Indonesia UU PDP Art. 46 + PP 33/2026, omitted mandatory affected-subject notices, and violated Art. 35 baseline security duties by exporting plaintext PII without CMEK envelope encryption.',
       preventionRule:
-        'Automate T0 breach clock alerts (< 24h internal escalation, <= 72h phased filings to Badan PDP/Komdigi, OJK/BI, and affected subjects), ban plaintext PII bucket exports in CI, and encrypt exports with controller-managed KMS keys.',
+        'Automate T0 breach clock alerts (< 24h internal escalation, <= 72h phased filings to Badan PDP/Komdigi, OJK/BI, and affected subjects), ban plaintext PII bucket exports in CI, and enforce controller-managed KMS encryption as an Art. 35 baseline safeguard that mitigates harm and supports precautionary filings.',
     },
     {
       id: 'priv-my-pdpa-biometric-dpo',

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AiStudioTip } from './AiStudioTip';
 import { InlineText } from './InlineText';
 import { AlertTriangleIcon, CheckIcon, XMarkIcon } from './UiIcons';
+import { useTablistKeyboardNav } from '../hooks/useTablistKeyboardNav';
 import { ACT_INDEX, getChapterIndexById } from '../curriculum/actIndex';
 import type { ChapterDefinition } from '../curriculum/types';
 import { CHAOS_DRILLS } from '../data/chaosDrills';
@@ -45,6 +46,7 @@ export interface InterviewCrucibleModalProps {
 
 const DIAGNOSTIC_BUDGET_SEC = 15 * 60;
 const INTERVIEW_BUDGET_SEC = 30 * 60;
+const CRUCIBLE_MODAL_TABS: readonly ('diagnostic' | 'interview')[] = ['diagnostic', 'interview'];
 
 let cachedChaptersPromise: Promise<ChapterDefinition[]> | null = null;
 
@@ -92,6 +94,11 @@ export function InterviewCrucibleModal({
   onSaveInterviewAttempt,
 }: InterviewCrucibleModalProps) {
   const [activeTab, setActiveTab] = useState<'diagnostic' | 'interview'>(initialTab);
+  const { getTabProps: getModalTabProps } = useTablistKeyboardNav(
+    CRUCIBLE_MODAL_TABS,
+    activeTab,
+    setActiveTab,
+  );
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
 
@@ -453,6 +460,7 @@ export function InterviewCrucibleModal({
             aria-controls="crucible-modal-panel-diagnostic"
             className={`tab-btn ${activeTab === 'diagnostic' ? 'active' : ''}`}
             onClick={() => setActiveTab('diagnostic')}
+            {...getModalTabProps('diagnostic')}
           >
             15-Min Diagnostic Placement Exam
           </button>
@@ -464,6 +472,7 @@ export function InterviewCrucibleModal({
             aria-controls="crucible-modal-panel-interview"
             className={`tab-btn ${activeTab === 'interview' ? 'active' : ''}`}
             onClick={() => setActiveTab('interview')}
+            {...getModalTabProps('interview')}
           >
             30-Min Timed Mock-Interview Crucible
           </button>

@@ -66,6 +66,7 @@ const EXERCISE_PATH_TO_PACK: Record<string, string> = {
   'exercises/genai': 'genai',
   'exercises/data-platform': 'data-platform',
   'exercises/iac': 'iac',
+  'exercises/privacy': 'privacy',
   'exercises/go': 'go',
   'exercises/rust': 'rust',
   'exercises/scala': 'scala',
@@ -615,7 +616,12 @@ export function ChapterReader({
                   <button
                     type="button"
                     className="btn btn-primary btn-sm"
-                    onClick={() => onJumpToTrack(chapter.relatedLabTrack!)}
+                    onClick={() =>
+                      onJumpToTrack(
+                        chapter.relatedLabTrack!,
+                        chapter.relatedLabTab ? { tab: chapter.relatedLabTab } : undefined,
+                      )
+                    }
                   >
                     <span>Open {TRACK_LABELS[chapter.relatedLabTrack]}</span>
                     <ArrowRightIcon />

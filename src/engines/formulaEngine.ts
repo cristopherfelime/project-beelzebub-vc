@@ -15,7 +15,7 @@ export const FORMULA_EQUATION_SPECS: Record<FormulaId, MathEquationSpec> = {
   },
   'kv-cache-memory': {
     expression:
-      'KV_GB = (2 * Layers * KV_Heads * Head_Dim * Context_Len * Batch * Bytes_Per_Elem) / 1e9',
+      'KV_GB = (2 * Layers * KV_Heads * Head_Dim * Context_Len * Batch * Bytes_Per_Elem) / 1024^3',
     variables: {
       Layers: { symbol: 'L', label: 'Transformer layers', unit: 'layers' },
       KV_Heads: { symbol: 'n_kv', label: 'KV attention heads', unit: 'heads' },
@@ -209,17 +209,24 @@ export interface BigQueryScanResult {
 }
 
 export function calcBigQueryScanCost(input: BigQueryScanInput): BigQueryScanResult {
-  const tableTb = Math.max(0.01, input.tableSizeTb);
-  const totalCols = Math.max(1, Math.floor(input.totalColumns));
-  const selectedCols = input.selectStar
-    ? totalCols
-    : Math.max(1, Math.min(totalCols, Math.floor(input.selectedColumns)));
-  const totalDays = Math.max(1, Math.floor(input.partitionDaysTotal));
-  const queriedDays = input.partitionFilterApplied
-    ? Math.max(1, Math.min(totalDays, Math.floor(input.partitionDaysQueried)))
-    : totalDays;
-  const queries = Math.max(1, Math.floor(input.queriesPerMonth));
-  const creditBudgetUsd = Math.max(1, input.creditBudgetUsd ?? 300);
+  const safeFinite = (val: number | undefined, fallback: number): number =>
+    val !== undefined && Number.isFinite(val) ? val : fallback;
+
+  const tableTb = Math.max(0.01, safeFinite(input.tableSizeTb, 0.01));
+  const totalCols = Math.max(1, Math.floor(safeFinite(input.totalColumns, 1)));
+  const safeSelectedCols = Math.max(
+    1,
+    Math.min(totalCols, Math.floor(safeFinite(input.selectedColumns, 1))),
+  );
+  const selectedCols = input.selectStar ? totalCols : safeSelectedCols;
+  const totalDays = Math.max(1, Math.floor(safeFinite(input.partitionDaysTotal, 1)));
+  const safeQueriedDays = Math.max(
+    1,
+    Math.min(totalDays, Math.floor(safeFinite(input.partitionDaysQueried, 1))),
+  );
+  const queriedDays = input.partitionFilterApplied ? safeQueriedDays : totalDays;
+  const queries = Math.max(1, Math.floor(safeFinite(input.queriesPerMonth, 1)));
+  const creditBudgetUsd = Math.max(1, safeFinite(input.creditBudgetUsd, 300));
   const freeTierTb = 1;
   const pricePerTb = 6.25;
 
@@ -228,8 +235,8 @@ export function calcBigQueryScanCost(input: BigQueryScanInput): BigQueryScanResu
 
   const effectiveTbPerQueryRaw = tableTb * colRatio * partitionRatio;
   const unoptimizedTbPerQuery = round4(tableTb);
-  const optimizedColRatio = Math.min(totalCols, Math.max(1, Math.floor(input.selectedColumns))) / totalCols;
-  const optimizedPartRatio = Math.min(totalDays, Math.max(1, Math.floor(input.partitionDaysQueried))) / totalDays;
+  const optimizedColRatio = safeSelectedCols / totalCols;
+  const optimizedPartRatio = safeQueriedDays / totalDays;
   const optimizedTbPerQuery = round4(tableTb * optimizedColRatio * optimizedPartRatio);
   const effectiveTbPerQuery = round4(effectiveTbPerQueryRaw);
 

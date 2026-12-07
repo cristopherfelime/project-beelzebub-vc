@@ -165,7 +165,7 @@ export const ACT_01_EXTRAS: ExtraContentPack = {
       answer:
         'When a hot cache-aside key expires at a fixed TTL, thousands of concurrent misses hit PostgreSQL at once. Defend with randomized TTL jitter, a single-flight lock (`SET lock:<key> <token> NX PX 3000`) so one worker rebuilds, or stale-while-revalidate refresh.',
       pitfall:
-        'Setting `ex=0` (infinite TTL) to dodge stampedes serves permanently stale configuration after updates.',
+        'Passing `ex=0` (`SET ... EX 0`) throws `ERR invalid expire time`, while omitting `ex` (`ex=None`) disables expiry and serves permanently stale configuration after updates.',
     },
     {
       id: 'fc-de-16',
@@ -509,7 +509,7 @@ WHERE FORMAT_DATE('%Y-%m-%d', DATE(event_ts)) = '2026-11-22'
           id: 'd',
           label: 'Setting `ex=0` keeps merchant configs cached permanently so Redis stops dropping active connection keys.',
           explanation:
-            'Omitting expiration serves stale merchant config forever after edits rather than refreshing keys safely under load.',
+            'Redis `SET ... EX 0` (`ex=0`) raises `ERR invalid expire time`; omitting `ex` (`ex=None`) disables expiry, which still serves stale merchant config forever after edits rather than refreshing safely under load.',
         },
       ],
       correctOptionId: 'a',

@@ -1847,7 +1847,7 @@ def extract_day():
       actId: 'act-1',
       number: '1.5',
       title: 'Lakehouse Formats & GCP Cloud Warehouse -- Iceberg & BigQuery + GCS',
-      subtitle: 'Atomic snapshots, time travel, manifest compaction, BigQuery PARTITION/CLUSTER pruning & $6.25/TB guards',
+      subtitle: 'Atomic snapshots, time travel, manifest compaction, BigQuery PARTITION/CLUSTER pruning & $6.25/TiB guards',
       estimatedMinutes: 35,
       professions: ['de', 'gcp'],
       intuition: {
@@ -3011,7 +3011,7 @@ SELECT * FROM user_events WHERE user_id = ? AND bucket_ym = '2026-11' LIMIT 50;`
             },
             {
               title: 'Step 4: Engine RLS, PII Masking & OpenLineage Audit',
-              activeNodeIds: ['n-dbt', 'n-gov', 'n-lineage'],
+              activeNodeIds: ['n-reg', 'n-dbt', 'n-gov', 'n-lineage'],
               activeEdgeIndices: [3, 4, 5],
               caption:
                 'Warehouses enforce tenant RLS and column PII policies while OpenLineage maps end-to-end table and schema provenance.',
@@ -3517,17 +3517,19 @@ checks for orders:
           goodCode: `from dagster import AssetCheckResult, AssetCheckSeverity, asset, asset_check
 
 @asset(group_name="gold")
-def fct_orders_daily(silver_orders):
-    return build_daily_orders(silver_orders)
+def fct_orders_daily(lakehouse: LakehouseResource) -> None:
+    silver = lakehouse.read_polars("silver_orders")
+    lakehouse.write_polars("fct_orders_daily", build_daily_orders(silver))
 
 @asset_check(asset=fct_orders_daily, blocking=True)
-def check_non_empty_and_positive(fct_orders_daily) -> AssetCheckResult:
-    bad_rows = fct_orders_daily.filter(pl.col("net_amount_cents") < 0).height
-    passed = fct_orders_daily.height > 0 and bad_rows == 0
+def check_non_empty_and_positive(lakehouse: LakehouseResource) -> AssetCheckResult:
+    df = lakehouse.read_polars("fct_orders_daily")
+    bad_rows = df.filter(pl.col("net_amount_cents") < 0).height
+    passed = df.height > 0 and bad_rows == 0
     return AssetCheckResult(
         passed=passed,
         severity=AssetCheckSeverity.ERROR,
-        metadata={"row_count": fct_orders_daily.height, "bad_rows": bad_rows},
+        metadata={"row_count": df.height, "bad_rows": bad_rows},
     )
 # Paired with MetricFlow YAML defining net_revenue ONCE for every BI & AI client!`,
           explanation:
@@ -3613,10 +3615,11 @@ def check_non_empty_and_positive(fct_orders_daily) -> AssetCheckResult:
           question:
             'Look at this Dagster `@asset_check` attached to `fct_orders_daily`. Why does configuring `blocking=True` with `AssetCheckSeverity.ERROR` improve reliability over a plain Airflow `BashOperator` exiting 0?',
           codeSnippet: `@asset_check(asset=fct_orders_daily, blocking=True)
-def check_non_empty_and_positive(fct_orders_daily) -> AssetCheckResult:
-    bad_rows = fct_orders_daily.filter(pl.col("net_amount_cents") < 0).height
+def check_non_empty_and_positive(lakehouse: LakehouseResource) -> AssetCheckResult:
+    df = lakehouse.read_polars("fct_orders_daily")
+    bad_rows = df.filter(pl.col("net_amount_cents") < 0).height
     return AssetCheckResult(
-        passed=(fct_orders_daily.height > 0 and bad_rows == 0),
+        passed=(df.height > 0 and bad_rows == 0),
         severity=AssetCheckSeverity.ERROR,
     )`,
           options: [
@@ -3855,7 +3858,7 @@ def check_non_empty_and_positive(fct_orders_daily) -> AssetCheckResult:
               label: 'Naive OLTP DELETE (Audit Failure)',
               xAxisLabel: 'Lifecycle Timeline: Ingestion -> T=DSAR Erasure -> T+14d Regulatory Audit',
               status: 'critical',
-              statusLabel: 'PII Leaked in 5 Stores',
+              statusLabel: 'PII Leaked in 4 Stores',
               caption:
                 'Running `DELETE FROM users` clears only OLTP Postgres at T=DSAR. Plaintext NIK, MyKad, and email remain readable across 400 Iceberg snapshots, Kafka compacted logs, pgvector chunks, and 90-day GCS backups at T+14d audit.',
               lanes: [
@@ -4182,6 +4185,15 @@ def check_non_empty_and_positive(fct_orders_daily) -> AssetCheckResult:
             },
           ],
         },
+        {
+          kind: 'embedded-sim',
+          id: 'vis-ch-1-9-privacy-sim',
+          simId: 'gcp-privacy',
+          title: 'Interactive Data Residency, DSAR Crypto-Shredding & Breach SLA Lab',
+          subtitle:
+            'Test cross-border GCP pinning (asia-southeast2 vs us-central1), DSAR crypto-shredding across 5 stores, and SEA PII redaction interactively.',
+          targetTrack: 'git-cloud',
+        },
       ],
       codeComparisons: [
         {
@@ -4199,6 +4211,7 @@ def check_non_empty_and_positive(fct_orders_daily) -> AssetCheckResult:
     db_conn.commit()`,
           goodLabel: 'Per-Subject DEK Crypto-Shredding + Kafka Tombstone + Iceberg & RAG Purge',
           goodCode: `from datetime import datetime, timezone
+from pyiceberg.expressions import EqualTo
 
 def encrypt_pii_for_lakehouse(vault, subject_id: str, pii_bytes: bytes) -> bytes:
     dek = vault.get_or_create_subject_dek(subject_id)  # wrapped by regional KMS KEK
@@ -4216,7 +4229,7 @@ def handle_dsar_erasure_good(
     kafka_producer.flush()
 
     # 3. Queue active Iceberg row delete + snapshot expiration (keeps pseudonymized ledger)
-    iceberg_table.delete_where(f"subject_id = '{subject_id}'")
+    iceberg_table.delete(EqualTo("subject_id", subject_id))
 
     # 4. Immediate ACL deny + hard delete of subject RAG vector embeddings
     purged_chunks = vector_db.delete_by_metadata(subject_id=subject_id)
@@ -4506,8 +4519,10 @@ resource "google_bigquery_datapolicy_data_policy" "mask_nik_default" {
       unlocksFlashcardIds: ['fc-priv-01', 'fc-priv-02', 'fc-priv-03', 'fc-priv-04'],
       relatedDrillIds: ['priv-lakehouse-crypto-shredding', 'priv-cross-border-residency-leak'],
       relatedExercisePath: 'exercises/privacy',
+      relatedIncidentPaths: ['incidents/inc-11-privacy-pii-erasure-leak'],
       roleCoreTracks: ['data-engineer', 'mlops', 'applied-genai', 'platform-sre'],
       relatedLabTrack: 'git-cloud',
+      relatedLabTab: 'privacy',
     },
   ],
 };

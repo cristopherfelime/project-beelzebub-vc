@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AiStudioTip } from '../components/AiStudioTip';
 import { XMarkIcon } from '../components/UiIcons';
+import { useTablistKeyboardNav } from '../hooks/useTablistKeyboardNav';
 import {
   PACELC_SYSTEMS,
   SCALA_PATTERNS,
@@ -19,6 +20,8 @@ import type {
 } from '../engines/sparkEngine';
 
 export type ScalaSparkTab = 'spark' | 'scala' | 'theory';
+
+const SCALA_SPARK_TABS: readonly ScalaSparkTab[] = ['spark', 'scala', 'theory'];
 
 const ALL_SPARK_OPS: SparkOpType[] = [
   'filter',
@@ -42,6 +45,7 @@ export function ScalaSparkLab({
   initialTab?: ScalaSparkTab;
 }) {
   const [activeTab, setActiveTab] = useState<ScalaSparkTab>(initialTab ?? 'spark');
+  const { getTabProps } = useTablistKeyboardNav(SCALA_SPARK_TABS, activeTab, setActiveTab);
 
   useEffect(() => {
     if (initialTab) {
@@ -178,6 +182,7 @@ export function ScalaSparkLab({
               aria-controls="scala-spark-panel-spark"
               className={`tab-btn ${activeTab === 'spark' ? 'active' : ''}`}
               onClick={() => setActiveTab('spark')}
+              {...getTabProps('spark')}
             >
               Spark DAG &amp; Shuffle
             </button>
@@ -189,6 +194,7 @@ export function ScalaSparkLab({
               aria-controls="scala-spark-panel-scala"
               className={`tab-btn ${activeTab === 'scala' ? 'active' : ''}`}
               onClick={() => setActiveTab('scala')}
+              {...getTabProps('scala')}
             >
               Scala Type Safety
             </button>
@@ -200,6 +206,7 @@ export function ScalaSparkLab({
               aria-controls="scala-spark-panel-theory"
               className={`tab-btn ${activeTab === 'theory' ? 'active' : ''}`}
               onClick={() => setActiveTab('theory')}
+              {...getTabProps('theory')}
             >
               Distributed Systems
             </button>
@@ -745,6 +752,7 @@ export function ScalaSparkLab({
       )}
 
       <AiStudioTip
+        key={activeTab}
         title={`Scala, Spark & Distributed Theory Coach (${activeTab.toUpperCase()} Tab)`}
         why="Offload Catalyst plan analysis, AQE skew salting math, JVM GC tuning, and PACELC / Raft / LSM-vs-B-Tree interview grilling to Google AI Studio so Antigravity quota stays untouched during study sessions."
         guardrail="Ask AI Studio not to reveal exercises/scala/solutions/ unless requested; run sbt test locally via WSL2."

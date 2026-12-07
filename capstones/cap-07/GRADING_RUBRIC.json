@@ -20,7 +20,7 @@
     },
     {
       "id": "deploy-manifests-and-finops",
-      "label": "K8s / Cloud Run Manifests & $300 GCP FinOps Guardrails",
+      "label": "K8s / Cloud Run Manifests & $10/mo GDP FinOps Guardrails",
       "maxScore": 15,
       "description": "Valid K8s requests/limits & HPA manifests, Cloud Run minScale=0 configuration, circuit-breaker degradation, and zero 24/7 idle GPU/Composer/NAT credit traps."
     },

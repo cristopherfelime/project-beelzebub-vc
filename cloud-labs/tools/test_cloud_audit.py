@@ -1218,6 +1218,28 @@ def test_phase7_cloud_audit_teardown_canary_and_eval_regressions(
     assert not tf_marker.exists(), "a-ephemeral-lab must NOT be destroyed when bootstrap/ is also under target"
 
 
+def test_cloud_labs_residency_audit_locations_and_terraform_polish() -> None:
+    assert "asia-southeast2" in cloud_audit.DEFAULT_LOCATIONS
+
+    teardown_src = (CLOUD_LABS_DIR / "tools/teardown_lab.sh").read_text(encoding="utf-8")
+    assert "asia-southeast2" in teardown_src
+
+    readme_src = (CLOUD_LABS_DIR / "README.md").read_text(encoding="utf-8")
+    for marker in (
+        "Synthetic Zero-PII Sandbox",
+        "asia-southeast2",
+        "europe-west1",
+        "constraints/gcp.resourceLocations",
+    ):
+        assert marker in readme_src, f"cloud-labs/README.md missing residency marker {marker!r}"
+
+    lab02_tf = (CLOUD_LABS_DIR / "lab-02-pubsub-run/main.tf").read_text(encoding="utf-8")
+    assert 'data "google_project" "current"' not in lab02_tf
+
+    lab03_tf = (CLOUD_LABS_DIR / "lab-03-ml-serving/main.tf").read_text(encoding="utf-8")
+    assert "google_secret_manager_secret_iam_member.runtime_secret_access" in lab03_tf
+
+
 def test_zero_emojis_across_cloud_labs_directory() -> None:
     for path in sorted(CLOUD_LABS_DIR.rglob("*")):
         if path.is_file() and path.suffix in {".tf", ".yml", ".yaml", ".md", ".py", ".sh", ".sql"}:

@@ -234,7 +234,7 @@ def _build_seed_readme(
 
     return (
         f"# Capstone Simulation: {capstone_id}\n\n"
-        "This repository is an offline local Git simulation provisioned by Beelzebub v2.\n\n"
+        "This repository is an offline local Git simulation provisioned by Beelzebub v3.1.\n\n"
         "## Rules\n\n"
         f"- {hook_summary}\n"
         "- Direct pushes from feature clones to `refs/heads/main` are rejected.\n"
