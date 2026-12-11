@@ -487,6 +487,7 @@ out = (
       relatedDsaKatas: ['k_way_merge_sorted_runs', 'SimpleBloomFilter'],
       roleCoreTracks: ['data-engineer', 'mlops'],
       relatedLabTrack: 'de',
+      relatedLabTab: 'lakehouse',
     },
     {
       id: 'ch-1-2',
@@ -1032,6 +1033,7 @@ FROM silver_merchant_updates AS src; -- raw batch has 2 updates for merchant 'm_
       relatedDsaKatas: ['entity_resolution_clusters', 'merge_session_intervals'],
       roleCoreTracks: ['data-engineer'],
       relatedLabTrack: 'de',
+      relatedLabTab: 'crucible',
     },
     {
       id: 'ch-1-3',
@@ -1436,6 +1438,7 @@ con.execute("SET temp_directory='/tmp/duck_spill';")`,
       relatedDsaKatas: ['asof_binary_search', 'top_k_frequent_keys'],
       roleCoreTracks: ['data-engineer', 'mlops'],
       relatedLabTrack: 'de',
+      relatedLabTab: 'lakehouse',
     },
     {
       id: 'ch-1-4',
@@ -1841,6 +1844,7 @@ def extract_day():
       relatedDsaKatas: ['dag_topological_sort', 'schedule_max_profit_jobs'],
       roleCoreTracks: ['data-engineer', 'mlops'],
       relatedLabTrack: 'de',
+      relatedLabTab: 'airflow-flink',
     },
     {
       id: 'ch-1-5',
@@ -2335,6 +2339,7 @@ LIMIT 10;`,
       relatedDsaKatas: ['SimpleBloomFilter', 'k_way_merge_sorted_runs'],
       roleCoreTracks: ['data-engineer'],
       relatedLabTrack: 'de',
+      relatedLabTab: 'lakehouse',
     },
     {
       id: 'ch-1-6',
@@ -2845,6 +2850,7 @@ SELECT * FROM user_events WHERE user_id = ? AND bucket_ym = '2026-11' LIMIT 50;`
       relatedDsaKatas: ['BoundedTTLCache', 'ConsistentHashRing', 'detect_deadlock_wait_graph'],
       roleCoreTracks: ['data-engineer', 'platform-sre'],
       relatedLabTrack: 'de',
+      relatedLabTab: 'crucible',
     },
     {
       id: 'ch-1-7',
@@ -3281,6 +3287,7 @@ FROM {{ ref('stg_orders') }}
       relatedDsaKatas: ['dag_topological_sort', 'entity_resolution_clusters'],
       roleCoreTracks: ['data-engineer'],
       relatedLabTrack: 'de',
+      relatedLabTab: 'kafka',
     },
     {
       id: 'ch-1-8',
@@ -3760,6 +3767,7 @@ def check_non_empty_and_positive(lakehouse: LakehouseResource) -> AssetCheckResu
       relatedDsaKatas: ['dag_topological_sort', 'RunningMedian'],
       roleCoreTracks: ['data-engineer', 'mlops'],
       relatedLabTrack: 'de',
+      relatedLabTab: 'airflow-flink',
     },
     {
       id: 'ch-1-9',

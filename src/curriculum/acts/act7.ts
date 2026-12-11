@@ -550,6 +550,7 @@ read_quorum = 2`,
       relatedDsaKatas: ['ConsistentHashRing', 'asof_binary_search'],
       roleCoreTracks: ['data-engineer', 'mlops', 'applied-genai', 'platform-sre'],
       relatedLabTrack: 'git-cloud',
+      relatedLabTab: 'gcp',
     },
     {
       id: 'ch-7-2',
@@ -1125,6 +1126,7 @@ spec:
       relatedIncidentPaths: ['incidents/inc-07-iac-wif-drift'],
       roleCoreTracks: ['data-engineer', 'mlops', 'applied-genai', 'platform-sre'],
       relatedLabTrack: 'git-cloud',
+      relatedLabTab: 'gcp',
     },
     {
       id: 'ch-7-3',
@@ -1705,6 +1707,7 @@ def scrub_pii(text: str) -> str:
       relatedIncidentPaths: ['incidents/inc-07-iac-wif-drift'],
       roleCoreTracks: ['data-engineer', 'mlops', 'applied-genai', 'platform-sre'],
       relatedLabTrack: 'git-cloud',
+      relatedLabTab: 'net-iam',
     },
     {
       id: 'ch-7-4',
@@ -2091,6 +2094,7 @@ The platform will handle future big-data AI growth cleanly.`,
       relatedDsaKatas: ['ConsistentHashRing', 'WeightedRouter'],
       roleCoreTracks: ['data-engineer', 'mlops', 'applied-genai', 'platform-sre'],
       relatedLabTrack: 'git-cloud',
+      relatedLabTab: 'gcp',
     },
     {
       id: 'ch-7-5',
@@ -2542,6 +2546,7 @@ kafka.send("ledger.debited", {"acct": acct, "amt": amt})`,
       ],
       roleCoreTracks: ['data-engineer', 'mlops', 'applied-genai', 'platform-sre'],
       relatedLabTrack: 'git-cloud',
+      relatedLabTab: 'gcp',
     },
     {
       id: 'ch-7-6',
@@ -2977,6 +2982,7 @@ Candidate: We had a database lock issue and an IAM key leak, so we fixed the mig
       ],
       roleCoreTracks: ['data-engineer', 'mlops', 'applied-genai', 'platform-sre'],
       relatedLabTrack: 'de',
+      relatedLabTab: 'crucible',
     },
     {
       id: 'ch-7-7',

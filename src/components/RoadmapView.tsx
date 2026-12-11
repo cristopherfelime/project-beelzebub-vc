@@ -1,9 +1,10 @@
+import { practiceLabel } from '../curriculum/simTargets';
+import { AcademyIcon, Summit, lessonTitle, unitIcons } from './AcademyArt';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import {
   ArrowRightIcon,
   CheckIcon,
   ChevronDownIcon,
-  ChevronUpIcon,
 } from './UiIcons';
 import { AiStudioTip } from './AiStudioTip';
 import { ColabGpuTip } from './ColabGpuTip';
@@ -32,6 +33,7 @@ export interface RoadmapChapterSummary {
   relatedIncidentPaths?: readonly string[];
   relatedDsaKatas?: readonly string[];
   relatedLabTrack?: TrackId;
+  relatedLabTab?: string;
   painFirst?: { headline: string; scenario?: string; failureCost?: string };
   sections?: readonly unknown[];
   visuals?: readonly unknown[];
@@ -100,8 +102,8 @@ const ROLE_TRACK_SHORT_LABELS: Record<RoleTrackId, string> = {
 };
 
 // S-curve horizontal offsets (in px from stage center) for a clean Duolingo-style winding path.
-const PATH_OFFSETS = [0, -72, -104, -52, 46, 98, 52, 0];
-const STAGE_CENTER_X = 280;
+const PATH_OFFSETS = [0, 20, 34, 20, 0, -10, 0, 20];
+const STAGE_CENTER_X = 40;
 
 function formatCountLabel(count: number, singular: string, plural = `${singular}s`): string {
   return `${count} ${count === 1 ? singular : plural}`;
@@ -217,7 +219,7 @@ export function RoadmapView({
   progress: ProgressSnapshot;
   onOpenChapter: (chapterId: string) => void;
   onOpenCapstone: (capstoneId: string) => void;
-  onOpenSandbox: (track: TrackId) => void;
+  onOpenSandbox: (track: TrackId, target?: { tab?: string }) => void;
   activeRoleTrack?: RoleTrackId;
   onChangeRoleTrack?: (track: RoleTrackId) => void;
   onOpenDiagnostic?: () => void;
@@ -225,7 +227,7 @@ export function RoadmapView({
 }) {
   const [professionFilter, setProfessionFilter] = useState<ProfessionFilter>('all');
   const [layoutMode, setLayoutMode] = useState<RoadmapLayout>('path');
-  const [filtersExpanded, setFiltersExpanded] = useState<boolean>(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
   const [selectedChapterId, setSelectedChapterId] = useState<string | null>(null);
   const [selectedCapstoneId, setSelectedCapstoneId] = useState<string | null>(null);
   const [openGuidebookActId, setOpenGuidebookActId] = useState<string | null>(null);
@@ -306,12 +308,12 @@ export function RoadmapView({
   const resumeChapter = useMemo(() => {
     if (progress.lastChapterId) {
       const matched = allChapters.find((ch) => ch.id === progress.lastChapterId);
-      if (matched) {
+      if (matched && !completedChapterSet.has(matched.id) && roleCoreChapterIdSet.has(matched.id)) {
         return matched;
       }
     }
     return nextActiveChapter;
-  }, [allChapters, nextActiveChapter, progress.lastChapterId]);
+  }, [allChapters, nextActiveChapter, progress.lastChapterId, completedChapterSet, roleCoreChapterIdSet]);
 
   const resumeAct = useMemo(
     () => (resumeChapter ? acts.find((act) => act.id === resumeChapter.actId) : undefined),
@@ -358,233 +360,118 @@ export function RoadmapView({
       : null;
 
   return (
-    <div className="stack">
-      <section className="roadmap-hero" aria-label="Continue Learning">
-        <div className="roadmap-hero-main">
-          {resumeChapter ? (
-            <>
-              <h1 style={{ margin: 0, fontSize: 19, fontWeight: 800 }}>
-                {resumeChapter.number}: {resumeChapter.title}
-              </h1>
-              <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: 13 }}>
-                {resumeAct ? `Unit ${resumeAct.number}: ${resumeAct.title}` : 'Curriculum'} &middot; ~
-                {resumeChapter.estimatedMinutes} min
-              </p>
-            </>
-          ) : (
-            <>
-              <h1 style={{ margin: 0, fontSize: 19, fontWeight: 800 }}>
-                8-Act Visual Systems &amp; AI Engineering Path
-              </h1>
-              <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: 13 }}>
-                Master Git, SQL, DuckDB, Polars, GCP, Vertex AI, Kubernetes, Rust/Go, Spark, MLOps,
-                and GenAI node by node.
-              </p>
-            </>
-          )}
-
-          {progress.diagnosticResult && diagnosticSummaryPct !== null && (
-            <div className="row-wrap" style={{ marginTop: 4 }}>
-              <span className="badge badge-accent">
-                Diagnostic: {progress.diagnosticResult.totalCorrect}/
-                {progress.diagnosticResult.totalQuestions} ({diagnosticSummaryPct}%)
-              </span>
-              {progress.diagnosticResult.recommendedChapters.length > 0 &&
-                (onOpenDiagnostic ? (
-                  <button
-                    type="button"
-                    className="badge badge-warn"
-                    style={{ cursor: 'pointer' }}
-                    onClick={onOpenDiagnostic}
-                  >
-                    {formatCountLabel(
-                      progress.diagnosticResult.recommendedChapters.length,
-                      'recommended chapter',
-                      'recommended chapters',
-                    )}
-                  </button>
-                ) : (
-                  <span className="badge badge-warn">
-                    {formatCountLabel(
-                      progress.diagnosticResult.recommendedChapters.length,
-                      'recommended chapter',
-                      'recommended chapters',
-                    )}
-                  </span>
-                ))}
-            </div>
-          )}
+    <div className="roadmap">
+      <header className="roadmap-heading">
+        <h1>Learning roadmap</h1>
+        <div className="row-wrap">
+          <select className="map-select" aria-label="Career track" title={activeRoleMeta.subtitle}
+            value={effectiveRoleTrack} onChange={(e) => handleSelectRoleTrack(e.target.value as RoleTrackId)}>
+            {ROLE_TRACK_LIST.map(track => <option key={track.id} value={track.id}>
+              {ROLE_TRACK_SHORT_LABELS[track.id]} track
+            </option>)}
+          </select>
+          <button type="button" className="btn btn-secondary" aria-expanded={toolsOpen}
+            aria-controls="study-tools" onClick={() => setToolsOpen(!toolsOpen)}>
+            <AcademyIcon name="book" /> Resources <ChevronDownIcon />
+          </button>
         </div>
-
-        <div className="roadmap-hero-actions">
-          {onOpenDiagnostic && (
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={onOpenDiagnostic}
-            >
-              15m Diagnostic Exam
-            </button>
-          )}
-          {onOpenInterviewCrucible && (
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={onOpenInterviewCrucible}
-            >
-              30m Mock Interview
-            </button>
-          )}
-          {resumeChapter && (
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => onOpenChapter(resumeChapter.id)}
-            >
-              <span>
-                {completedChaptersCount > 0 ||
-                (progress.lastChapterId && resumeChapter.id === progress.lastChapterId)
-                  ? `Resume ${resumeChapter.number}`
-                  : `Start ${resumeChapter.number}`}
-              </span>
-              <ArrowRightIcon />
-            </button>
-          )}
-        </div>
-      </section>
-
-      <section className="panel" aria-label="Role Fast-Track Selector">
-        <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <span className="field-label">Role Fast-Track Selector</span>
-            <span style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
-              {activeRoleMeta.subtitle}
-            </span>
-          </div>
+      </header>
+      <div id="study-tools" hidden={!toolsOpen}>
+        <div className="stack">
           <div className="row-wrap">
-            <span className="badge badge-accent">
-              {roleCoreCompletedCount}/{roleCoreChapterIdSet.size} Core cleared
-            </span>
-            {isSpecializedRole && (
-              <button
-                type="button"
-                className={`pill ${coreOnly ? 'active' : ''}`}
-                aria-pressed={coreOnly}
-                onClick={() => setCoreOnly((prev) => !prev)}
-              >
-                {coreOnly ? 'Showing Core Only' : 'Show Core Only'}
-              </button>
-            )}
+            {onOpenDiagnostic && <button className="btn btn-secondary" onClick={onOpenDiagnostic}>Diagnostic exam · 15 min</button>}
+            {onOpenInterviewCrucible && <button className="btn btn-secondary" onClick={onOpenInterviewCrucible}>Mock interview · 30 min</button>}
+            {diagnosticSummaryPct !== null && <span>Last diagnostic {diagnosticSummaryPct}% · {diagnosticRecommendedSet.size} recommended chapters</span>}
           </div>
-        </div>
-
-        <div className="row-wrap" role="group" aria-label="Role Fast-Track Selector">
-          {ROLE_TRACK_LIST.map((track) => {
-            const isSelected = effectiveRoleTrack === track.id;
-            return (
-              <button
-                key={track.id}
-                type="button"
-                aria-pressed={isSelected}
-                className={`pill ${isSelected ? 'active' : ''}`}
-                onClick={() => handleSelectRoleTrack(track.id)}
-              >
-                {ROLE_TRACK_SHORT_LABELS[track.id] ?? track.title}
-              </button>
-            );
-          })}
-        </div>
-      </section>
-
-      <AiStudioTip
-        title="Mock Interview Coach, Weak-Topic Tutor & Plan-Before-Edit Architecture"
-        why="Because your Beelzebub repository is imported in Google AI Studio, offload long Socratic Q&A, study coaching, and multi-file design planning there so Antigravity quota stays free for actual WSL2 edits and test runs."
-        guardrail="Use Google AI Studio to study, drill weak chapters, or write a concrete file-by-file spec (respecting AGENTS.md invariants); switch back to Antigravity when you want code edited or verified in WSL2."
-        prompt={`I imported Beelzebub v3 into Google AI Studio. Focus track: "${activeRoleMeta.title}".${
-          progress.diagnosticResult &&
-          progress.diagnosticResult.recommendedChapters.length > 0
-            ? ` Weak chapters from my Diagnostic Exam: ${progress.diagnosticResult.recommendedChapters.join(', ')}.`
-            : ''
-        }\n\nHelp me with either:\n1) A 15-minute Socratic verbal drill across my weak chapters (give one production failure scenario or pushback question at a time, wait for my answer, then critique).\n2) Or planning a clean Beelzebub enhancement following AGENTS.md invariants (100% offline Tier-1, pure src/engines/, theme.css tokens) as a concise spec for Antigravity to implement in WSL2.`}
-      />
-
-      {(effectiveRoleTrack === 'mlops' ||
-        effectiveRoleTrack === 'applied-genai' ||
-        effectiveRoleTrack === 'full-staff') &&
-        COLAB_LABS.length > 0 && (
-          <ColabGpuTip
-            title="Tier-2B Colab GPU Burst Pack (5 Optional CUDA Labs — colab-01 to colab-05)"
-            gpuBadge="Colab L4 (~1.6 CU/hr) | 200 CUs/mo AI Pro"
-            why="Use the 200 Compute Units/month included in Google AI Pro (90-day FIFO rollover, $0 extra GCP spend) to run real CUDA benchmarks on NVIDIA L4 (22.5 GB VRAM at ~1.6 CU/hr default) or A100 (40/80 GB VRAM) across GBDT/SHAP/ONNX (colab-01), PyTorch AMP profiling (colab-02), vLLM PagedAttention TTFT/TPOT (colab-03), NF4 QLoRA SFT -> mini-DPO VRAM audits (colab-04), and Docling + MRL hybrid RAG/rerank/debiased judge (colab-05)."
-            offlineNote="Core Tier-1 offline roadmap lessons, interactive browser labs, WSL2 katas, incidents, and capstones remain 100% GPU-free."
-            guardrail="Default to NVIDIA L4 (22.5 GB, ~1.6 CU/hr) and escalate to A100 (40/80 GB) only when colab-04 needs extra headroom. Keep AUTO_UNASSIGN = True so the final cell executes runtime.unassign(), and disconnect/delete the runtime in the VS Code Google Colab extension sidebar immediately after exporting metrics."
-            notebookPath={COLAB_LABS[0].notebookPath}
-            secondaryNotebookPaths={COLAB_LABS.slice(1).map((l) => l.notebookPath)}
-            snippetLabel="Colab GPU Pack Quick-Launch & 200 CU/mo Protection"
-            snippet={[
-              '# Tier-2B Optional Google Colab GPU Burst Pack (200 CUs/mo AI Pro, 90-day FIFO, $0 extra GCP spend):',
-              '#   colab-01: colab-labs/colab-01-gbdt-shap-onnx/lab.ipynb            (L4, ~0.5-1.0 CU)',
-              '#   colab-02: colab-labs/colab-02-pytorch-amp-profiler/lab.ipynb      (L4, ~0.5-1.5 CU)',
-              '#   colab-03: colab-labs/colab-03-vllm-kvcache-bench/lab.ipynb        (L4, ~1.0-2.0 CUs)',
-              '#   colab-04: colab-labs/colab-04-qlora-sft-dpo-budget/lab.ipynb      (L4/A100, ~2-6 CUs)',
-              '#   colab-05: colab-labs/colab-05-hybrid-rag-rerank-docling/lab.ipynb (L4, ~1.0-2.0 CUs)',
-              '',
-              '# Launch in Google Colab web UI or the VS Code Google Colab extension (NVIDIA L4 22.5 GB default).',
-              '# Mandatory CU Protection:',
-              '#   1. Leave AUTO_UNASSIGN = True so the final cell runs runtime.unassign()',
-              '#   2. Disconnect and delete the runtime in the VS Code Google Colab extension sidebar',
-            ].join('\n')}
+          <AiStudioTip
+            title="Mock Interview Coach, Weak-Topic Tutor & Plan-Before-Edit Architecture"
+            why="Because your Beelzebub repository is imported in Google AI Studio, offload long Socratic Q&A, study coaching, and multi-file design planning there so Antigravity quota stays free for actual WSL2 edits and test runs."
+            guardrail="Use Google AI Studio to study, drill weak chapters, or write a concrete file-by-file spec (respecting AGENTS.md invariants); switch back to Antigravity when you want code edited or verified in WSL2."
+            prompt={`I imported Beelzebub v3 into Google AI Studio. Focus track: "${activeRoleMeta.title}".${
+              progress.diagnosticResult &&
+              progress.diagnosticResult.recommendedChapters.length > 0
+                ? ` Weak chapters from my Diagnostic Exam: ${progress.diagnosticResult.recommendedChapters.join(', ')}.`
+                : ''
+            }\n\nHelp me with either:\n1) A 15-minute Socratic verbal drill across my weak chapters (give one production failure scenario or pushback question at a time, wait for my answer, then critique).\n2) Or planning a clean Beelzebub enhancement following AGENTS.md invariants (100% offline Tier-1, pure src/engines/, theme.css tokens) as a concise spec for Antigravity to implement in WSL2.`}
           />
-        )}
 
-      <div className="roadmap-filter-bar" role="group" aria-label="Filter Acts and Layout">
-        <div className="row-wrap" role="group" aria-label="Roadmap Display Mode">
-          <button
-            type="button"
-            className={`pill ${layoutMode === 'path' ? 'active' : ''}`}
-            aria-pressed={layoutMode === 'path'}
-            onClick={() => setLayoutMode('path')}
-          >
-            Path View
-          </button>
-          <button
-            type="button"
-            className={`pill ${layoutMode === 'grid' ? 'active' : ''}`}
-            aria-pressed={layoutMode === 'grid'}
-            onClick={() => setLayoutMode('grid')}
-          >
-            Compact Grid
-          </button>
+          {(effectiveRoleTrack === 'mlops' ||
+            effectiveRoleTrack === 'applied-genai' ||
+            effectiveRoleTrack === 'full-staff') &&
+            COLAB_LABS.length > 0 && (
+              <ColabGpuTip
+                title="Tier-2B Colab GPU Burst Pack (5 Optional CUDA Labs — colab-01 to colab-05)"
+                gpuBadge="Colab L4 (~1.6 CU/hr) | 200 CUs/mo AI Pro"
+                why="Use the 200 Compute Units/month included in Google AI Pro (90-day FIFO rollover, $0 extra GCP spend) to run real CUDA benchmarks on NVIDIA L4 (22.5 GB VRAM at ~1.6 CU/hr default) or A100 (40/80 GB VRAM) across GBDT/SHAP/ONNX (colab-01), PyTorch AMP profiling (colab-02), vLLM PagedAttention TTFT/TPOT (colab-03), NF4 QLoRA SFT -> mini-DPO VRAM audits (colab-04), and Docling + MRL hybrid RAG/rerank/debiased judge (colab-05)."
+                offlineNote="Core Tier-1 offline roadmap lessons, interactive browser labs, WSL2 katas, incidents, and capstones remain 100% GPU-free."
+                guardrail="Default to NVIDIA L4 (22.5 GB, ~1.6 CU/hr) and escalate to A100 (40/80 GB) only when colab-04 needs extra headroom. Keep AUTO_UNASSIGN = True so the final cell executes runtime.unassign(), and disconnect/delete the runtime in the VS Code Google Colab extension sidebar immediately after exporting metrics."
+                notebookPath={COLAB_LABS[0].notebookPath}
+                secondaryNotebookPaths={COLAB_LABS.slice(1).map((l) => l.notebookPath)}
+                snippetLabel="Colab GPU Pack Quick-Launch & 200 CU/mo Protection"
+                snippet={[
+                  '# Tier-2B Optional Google Colab GPU Burst Pack (200 CUs/mo AI Pro, 90-day FIFO, $0 extra GCP spend):',
+                  '#   colab-01: colab-labs/colab-01-gbdt-shap-onnx/lab.ipynb            (L4, ~0.5-1.0 CU)',
+                  '#   colab-02: colab-labs/colab-02-pytorch-amp-profiler/lab.ipynb      (L4, ~0.5-1.5 CU)',
+                  '#   colab-03: colab-labs/colab-03-vllm-kvcache-bench/lab.ipynb        (L4, ~1.0-2.0 CUs)',
+                  '#   colab-04: colab-labs/colab-04-qlora-sft-dpo-budget/lab.ipynb      (L4/A100, ~2-6 CUs)',
+                  '#   colab-05: colab-labs/colab-05-hybrid-rag-rerank-docling/lab.ipynb (L4, ~1.0-2.0 CUs)',
+                  '',
+                  '# Launch in Google Colab web UI or the VS Code Google Colab extension (NVIDIA L4 22.5 GB default).',
+                  '# Mandatory CU Protection:',
+                  '#   1. Leave AUTO_UNASSIGN = True so the final cell runs runtime.unassign()',
+                  '#   2. Disconnect and delete the runtime in the VS Code Google Colab extension sidebar',
+                ].join('\n')}
+              />
+            )}
+
         </div>
-
-        <span className="spacer" />
-
-        <button
-          type="button"
-          className={`btn btn-secondary btn-sm ${professionFilter !== 'all' ? 'active' : ''}`}
-          aria-expanded={filtersExpanded}
-          onClick={() => setFiltersExpanded((prev) => !prev)}
-        >
-          <span>Filter Track: {activeFilterLabel}</span>
-          {filtersExpanded ? <ChevronUpIcon /> : <ChevronDownIcon />}
-        </button>
       </div>
 
-      {filtersExpanded && (
-        <div className="roadmap-filter-drawer" role="group" aria-label="Profession Track Filters">
-          {PROFESSION_FILTERS.map((filter) => (
-            <button
-              key={filter.id}
-              type="button"
-              className={`pill ${professionFilter === filter.id ? 'active' : ''}`}
-              aria-pressed={professionFilter === filter.id}
-              onClick={() => setProfessionFilter(filter.id)}
-            >
-              {filter.label}
+      {resumeChapter && (
+        <section className="journey" aria-label="Continue learning">
+          <Summit />
+          <div className="journey-content">
+            <div className="journey-label">
+              <span>Chapter {resumeChapter.number}</span>
+              <span><AcademyIcon name="time" size={15} /> {resumeChapter.estimatedMinutes} min</span>
+            </div>
+            <h2>{lessonTitle(resumeChapter)}</h2>
+            <p>{resumeAct?.title}</p>
+            <button className="btn btn-primary" onClick={() => onOpenChapter(resumeChapter.id)}>
+              {completedChapterSet.has(resumeChapter.id) ? 'Review chapter' :
+                progress.lastChapterId === resumeChapter.id || completedChaptersCount > 0 ? 'Continue learning' : 'Start learning'}
+              <ArrowRightIcon size={18} />
             </button>
-          ))}
-        </div>
+          </div>
+        </section>
       )}
+
+      <div className="map-tools">
+        <div>
+          <h2>Curriculum</h2>
+          <span>{roleCoreCompletedCount} of {roleCoreChapterIdSet.size} {isSpecializedRole ? 'core ' : ''}chapters complete</span>
+        </div>
+        <div className="row-wrap">
+          {isSpecializedRole && <label className="core-toggle">
+            <input type="checkbox" checked={coreOnly} onChange={e => setCoreOnly(e.target.checked)} /> Core only
+          </label>}
+          <select className="map-select" aria-label="Filter by topic" value={professionFilter}
+            onChange={e => setProfessionFilter(e.target.value as ProfessionFilter)}>
+            {PROFESSION_FILTERS.map(item => <option key={item.id} value={item.id}>
+              {item.id === 'all' ? 'All topics' : item.label}
+            </option>)}
+          </select>
+          <div className="map-layout" role="group" aria-label="Roadmap view">
+            {(['path','grid'] as const).map(view => (
+              <button key={view} title={view === 'path' ? 'Path view' : 'Compact grid'}
+                aria-label={view === 'path' ? 'Path view' : 'Compact grid'}
+                aria-pressed={layoutMode === view} onClick={() => setLayoutMode(view)}>
+                <AcademyIcon name={view} />
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
 
       {filteredActs.length === 0 ? (
         <div className="panel row-wrap" style={{ justifyContent: 'space-between' }}>
@@ -681,7 +568,7 @@ export function RoadmapView({
                           </div>
                         </div>
 
-                        <div className="chapter-tile-title">{ch.title}</div>
+                        <div className="chapter-tile-title" title={ch.title}>{lessonTitle(ch)}</div>
                         <div className="chapter-tile-sub">{ch.subtitle}</div>
 
                         <div className="chapter-tile-meta">
@@ -753,36 +640,22 @@ export function RoadmapView({
             const actStyle = { '--act-accent': act.accent } as CSSProperties;
 
             return (
-              <section key={act.id} className="duo-unit-section" style={actStyle}>
-                <header className="unit-banner">
-                  <div className="unit-banner-main">
-                    <div className="row-wrap">
-                      <span className="unit-accent-dot" aria-hidden="true" />
-                      <span className="unit-kicker">UNIT {act.number}</span>
-                      <span className="unit-progress-text">
-                        {actDoneCount}/{act.chapters.length} cleared
-                      </span>
-                      {act.professions.slice(0, 4).map((prof) => (
-                        <span key={prof} className="unit-prof-chip">
-                          {PROFESSION_LABELS[prof]}
-                        </span>
-                      ))}
-                    </div>
-                    <h2 className="unit-title">{act.title}</h2>
-                    <p className="unit-subtitle">{act.subtitle}</p>
-                  </div>
+              <details key={act.id} open={actDoneCount !== act.chapters.length || resumeAct?.id === act.id}
+                className="duo-unit-section" style={actStyle}>
+                <summary className="unit-banner">
+                  <span className="unit-icon"><AcademyIcon name={unitIcons[act.number] ?? 'book'} size={23}/></span>
+                  <span className="unit-banner-main">
+                    <span className="unit-kicker">Unit {act.number}</span>
+                    <span className="unit-title" role="heading" aria-level={3}>{act.title}</span>
+                  </span>
+                  <span className="unit-progress-text">{actDoneCount} / {act.chapters.length}</span>
+                  <ChevronDownIcon size={18}/>
+                </summary>
+                <button type="button" className="guide-btn" aria-expanded={guidebookOpen}
+                  onClick={() => setOpenGuidebookActId(guidebookOpen ? null : act.id)}>
+                  <AcademyIcon name="book" size={16} />{guidebookOpen ? 'Hide guide' : 'Unit guide'}
+                </button>
 
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm unit-guidebook-btn"
-                    aria-expanded={guidebookOpen}
-                    onClick={() =>
-                      setOpenGuidebookActId((prev) => (prev === act.id ? null : act.id))
-                    }
-                  >
-                    {guidebookOpen ? 'Hide Guidebook' : 'Unit Guidebook'}
-                  </button>
-                </header>
 
                 {guidebookOpen && (
                   <div className="duo-guidebook-drawer">
@@ -813,7 +686,7 @@ export function RoadmapView({
                             ? 0
                             : null;
                       const isDone = completedChapterSet.has(ch.id);
-                      const isCurrent = nextActiveChapter?.id === ch.id;
+                      const isCurrent = resumeChapter?.id === ch.id;
                       const isCore = roleCoreChapterIdSet.has(ch.id);
                       const isRecommended = diagnosticRecommendedSet.has(ch.id);
                       const nodeState: 'completed' | 'current' | 'upcoming' = isDone
@@ -823,7 +696,7 @@ export function RoadmapView({
                           : 'upcoming';
                       const quiz = progress.quizScores[ch.id];
                       const isPopoverOpen = selectedChapterId === ch.id;
-                      const labelOnRight = offset <= 0;
+
                       const sectionCount = ch.sections?.length ?? ch.sectionCount;
                       const visualCount = ch.visuals?.length ?? ch.visualCount;
 
@@ -831,18 +704,8 @@ export function RoadmapView({
                         <div key={ch.id} className="duo-node-slot">
                           <div
                             className="duo-node-anchor"
-                            style={{ transform: `translateX(${offset}px)` }}
+                            style={{ '--bend': offset + 'px' } as CSSProperties}
                           >
-                            {isCurrent && (
-                              <button
-                                type="button"
-                                className="duo-start-pill"
-                                onClick={() => onOpenChapter(ch.id)}
-                              >
-                                {completedChaptersCount > 0 ? 'CONTINUE' : 'START'}
-                              </button>
-                            )}
-
                             <button
                               type="button"
                               data-impeccable-ignore="hard-offset-shadow"
@@ -864,34 +727,16 @@ export function RoadmapView({
                               <NodeGlyph kind={nodeState} profession={ch.professions[0]} />
                             </button>
 
-                            <div
-                              className={`duo-node-caption ${labelOnRight ? 'right' : 'left'}`}
-                            >
-                              <button
-                                type="button"
-                                className="duo-caption-trigger"
-                                onClick={() => onOpenChapter(ch.id)}
-                              >
-                                <span className="duo-caption-num">{ch.number}</span>
-                                <span className="duo-caption-title">{ch.title}</span>
-                              </button>
-                              <div className="row-wrap">
-                                <span className="duo-caption-meta">~{ch.estimatedMinutes}m</span>
-                                {isSpecializedRole && (
-                                  <span className={`badge ${isCore ? 'badge-accent' : ''}`}>
-                                    {isCore ? 'Core' : 'Elective'}
-                                  </span>
-                                )}
-                                {isRecommended && (
-                                  <span className="badge badge-warn">Recommended</span>
-                                )}
-                                {quiz && (
-                                  <span className="badge badge-accent">
-                                    {quiz.score}/{quiz.total}
-                                  </span>
-                                )}
-                              </div>
-                            </div>
+                            <button className="path-lesson" title={ch.title} onClick={() => onOpenChapter(ch.id)}>
+                              <span className="path-number">{ch.number}</span>
+                              <span className="path-name">{lessonTitle(ch)}
+                                {isSpecializedRole && <small>{isCore ? 'Core' : 'Elective'}</small>}
+                                {isRecommended && <small>Recommended</small>}
+                                {quiz && <small>Quiz {quiz.score}/{quiz.total}</small>}
+                              </span>
+                              <span className="path-time">{ch.estimatedMinutes} min</span>
+                              <AcademyIcon name="arrow" size={16}/>
+                            </button>
                           </div>
 
                           {isPopoverOpen && (
@@ -971,9 +816,9 @@ export function RoadmapView({
                                   <button
                                     type="button"
                                     className="btn btn-secondary btn-sm"
-                                    onClick={() => onOpenSandbox(ch.relatedLabTrack!)}
+                                    onClick={() => onOpenSandbox(ch.relatedLabTrack!, { tab: ch.relatedLabTab })}
                                   >
-                                    Try Lab
+                                    Open {practiceLabel(ch.relatedLabTab) ?? 'lab'}
                                   </button>
                                 )}
                               </div>
@@ -983,18 +828,19 @@ export function RoadmapView({
                           {nextOffset !== null && (
                             <svg
                               className="duo-segment-svg"
-                              width="560"
+                              preserveAspectRatio="none"
+                              width="110"
                               height="44"
-                              viewBox="0 0 560 44"
+                              viewBox="0 0 110 44"
                               aria-hidden="true"
                             >
                               <path
                                 d={`M ${STAGE_CENTER_X + offset} 0 C ${STAGE_CENTER_X + offset} 22, ${STAGE_CENTER_X + nextOffset} 22, ${STAGE_CENTER_X + nextOffset} 44`}
                                 fill="none"
-                                stroke={isDone ? act.accent : '#2a3449'}
-                                strokeWidth="5"
+                                stroke={isDone ? 'var(--ok)' : 'var(--border-strong)'}
+                                strokeWidth="2.5"
                                 strokeLinecap="round"
-                                strokeDasharray={isDone ? undefined : '7 9'}
+                                strokeDasharray={isDone ? undefined : '4 6'}
                                 opacity={isDone ? 0.9 : 0.78}
                               />
                             </svg>
@@ -1024,7 +870,7 @@ export function RoadmapView({
                             <NodeGlyph kind="capstone" />
                           </button>
 
-                          <div className="duo-node-caption right">
+                          <div className="duo-node-caption">
                             <button
                               type="button"
                               className="duo-caption-trigger"
@@ -1095,7 +941,7 @@ export function RoadmapView({
                     )}
                   </div>
                 </div>
-              </section>
+              </details>
             );
           })}
         </div>

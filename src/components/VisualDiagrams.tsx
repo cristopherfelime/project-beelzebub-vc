@@ -1,13 +1,10 @@
-import { Suspense, lazy, useEffect, useId, useMemo, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { AlertTriangleIcon, ArrowRightIcon, CheckIcon } from './UiIcons';
 import { InlineText } from './InlineText';
 import { LiveEquationRibbon } from './MathExpression';
 import { StructuralDiagramRenderer } from './StructuralDiagrams';
 import type {
   EmbeddedSimId,
-  FlowEdge,
-  FlowNode,
-  FlowStep,
   FormulaId,
   VisualSpec,
 } from '../curriculum/types';
@@ -27,16 +24,15 @@ import {
 } from '../engines/formulaEngine';
 import type { GcpBudgetMode, TrackId } from '../types/sandbox';
 
-const GitCloudLab = lazy(() =>
-  import('../labs/GitCloudLab').then((m) => ({ default: m.GitCloudLab })),
-);
-import {
-  ARCH_NODE_META,
-  ArchNodeGlyph,
-  ArchNodeSilhouette,
-  inferArchNodeKind,
-  type ArchNodeKind,
-} from './ArchNodeGraphics';
+import { AnimatedFlowDiagram } from './FlowWalkthrough';
+import { simTargets } from '../curriculum/simTargets';
+
+export { AnimatedFlowDiagram };
+const GitCloudLab = lazy(() => import('../labs/GitCloudLab').then(m => ({ default: m.GitCloudLab })));
+const DataEngineeringLab = lazy(() => import('../labs/DataEngineeringLab').then(m => ({ default: m.DataEngineeringLab })));
+const MlOpsGenAiLab = lazy(() => import('../labs/MlOpsGenAiLab').then(m => ({ default: m.MlOpsGenAiLab })));
+const RustGoLab = lazy(() => import('../labs/RustGoLab').then(m => ({ default: m.RustGoLab })));
+const ScalaSparkLab = lazy(() => import('../labs/ScalaSparkLab').then(m => ({ default: m.ScalaSparkLab })));
 
 export type AnimatedFlowVisualSpec = Extract<VisualSpec, { kind: 'animated-flow' }>;
 export type FormulaVisualSpec = Extract<VisualSpec, { kind: 'formula-explorer' }>;
@@ -46,802 +42,6 @@ export interface VisualJumpTarget {
   tab?: string;
   drillId?: string;
   simId?: EmbeddedSimId;
-}
-
-const EMBEDDED_SIM_TARGET_TAB: Record<EmbeddedSimId, string> = {
-  'git-dag': 'git',
-  'gcp-blueprint': 'gcp',
-  'gcp-net-iam': 'net-iam',
-  'gcp-privacy': 'privacy',
-  'de-kafka': 'kafka',
-  'de-dns': 'dns',
-  'de-airflow-flink': 'airflow-flink',
-  'de-lakehouse': 'lakehouse',
-  'mlops-vram': 'vram',
-  'mlops-rag': 'rag',
-  'mlops-manglish': 'eval-pit',
-  'mlops-ab-cuped': 'ab-cuped',
-  'mlops-drift-slo': 'drift-slo',
-  'mlops-rag-eval': 'rag-eval',
-  'rust-ownership': 'rust',
-  'go-concurrency': 'go',
-  'spark-dag': 'spark',
-  'scala-types': 'scala',
-  'dist-systems': 'theory',
-};
-
-interface NodeBox {
-  node: FlowNode;
-  shapeKind: ArchNodeKind;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  cx: number;
-  cy: number;
-  col: number;
-  laneIndex: number;
-}
-
-const NODE_W = 228;
-const NODE_H = 122;
-const COL_GAP = 156;
-const ROW_GAP = 96;
-const PAD_X = 118;
-const PAD_Y = 54;
-
-const LEGEND_KINDS: Array<{ kind: ArchNodeKind; label: string }> = [
-  { kind: 'client', label: 'Client / App' },
-  { kind: 'database', label: 'Database / Store' },
-  { kind: 'cache', label: 'Cache / Memory' },
-  { kind: 'cloud-storage', label: 'Object Bucket' },
-  { kind: 'cdn-region', label: 'Regional / Edge' },
-  { kind: 'stream', label: 'Stream / Broker' },
-  { kind: 'container', label: 'K8s / Compute' },
-  { kind: 'shield', label: 'Shield / Guardrail' },
-  { kind: 'git-pipeline', label: 'Git / CI-CD' },
-  { kind: 'ai-chip', label: 'AI Engine' },
-];
-
-const ACCENT_STYLES: Record<
-  NonNullable<FlowNode['accent']>,
-  { stroke: string; fill: string; chipBg: string; chipText: string }
-> = {
-  orange: {
-    stroke: '#f97316',
-    fill: '#1b1411',
-    chipBg: '#3a2011',
-    chipText: '#fed7aa',
-  },
-  blue: {
-    stroke: '#38bdf8',
-    fill: '#0f1b26',
-    chipBg: '#122c3f',
-    chipText: '#bae6fd',
-  },
-  green: {
-    stroke: '#22c55e',
-    fill: '#0f1f16',
-    chipBg: '#143321',
-    chipText: '#bbf7d0',
-  },
-  purple: {
-    stroke: '#a855f7',
-    fill: '#1b1328',
-    chipBg: '#2c1a47',
-    chipText: '#e9d5ff',
-  },
-  red: {
-    stroke: '#ef4444',
-    fill: '#231114',
-    chipBg: '#3d171c',
-    chipText: '#fecaca',
-  },
-  yellow: {
-    stroke: '#eab308',
-    fill: '#221c0e',
-    chipBg: '#3a2e10',
-    chipText: '#fef08a',
-  },
-};
-
-function wrapSvgLines(text: string, maxChars: number, maxLines: number): string[] {
-  const words = text.trim().split(/\s+/).filter(Boolean);
-  if (words.length === 0) {
-    return [''];
-  }
-  const lines: string[] = [];
-  let current = '';
-
-  for (const word of words) {
-    const candidate = current ? `${current} ${word}` : word;
-    if (candidate.length <= maxChars) {
-      current = candidate;
-    } else if (current) {
-      lines.push(current);
-      current = word;
-      if (lines.length === maxLines) {
-        break;
-      }
-    } else {
-      lines.push(`${word.slice(0, Math.max(1, maxChars - 3))}...`);
-      current = '';
-      if (lines.length === maxLines) {
-        break;
-      }
-    }
-  }
-
-  if (current && lines.length < maxLines) {
-    lines.push(current);
-  }
-
-  if (lines.length === maxLines) {
-    const last = lines[maxLines - 1];
-    if (last.length > maxChars) {
-      lines[maxLines - 1] = `${last.slice(0, Math.max(1, maxChars - 3))}...`;
-    }
-  }
-
-  return lines;
-}
-
-function buildEdgePath(
-  from: NodeBox,
-  to: NodeBox,
-  pairOffsetIndex: number,
-): { d: string; labelX: number; labelY: number } {
-  if (from.node.id === to.node.id) {
-    const x1 = from.cx - 24;
-    const x2 = from.cx + 24;
-    const yTop = from.y;
-    const loopY = yTop - 44;
-    return {
-      d: `M ${x1} ${yTop} C ${x1 - 12} ${loopY}, ${x2 + 12} ${loopY}, ${x2} ${yTop}`,
-      labelX: from.cx,
-      labelY: loopY + 8,
-    };
-  }
-
-  const offsetShift =
-    (pairOffsetIndex % 2 === 0 ? 1 : -1) * Math.floor((pairOffsetIndex + 1) / 2) * 14;
-
-  if (from.laneIndex === to.laneIndex) {
-    if (to.col > from.col) {
-      if (to.col - from.col === 1) {
-        const x1 = from.x + from.w;
-        const y1 = from.cy + offsetShift;
-        const x2 = to.x;
-        const y2 = to.cy + offsetShift;
-        const dx = Math.max(24, (x2 - x1) * 0.48);
-        return {
-          d: `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`,
-          labelX: (x1 + x2) / 2,
-          labelY: (y1 + y2) / 2 - 12,
-        };
-      }
-      const x1 = from.cx + 16;
-      const y1 = from.y;
-      const x2 = to.cx - 16;
-      const y2 = to.y;
-      const archY = Math.min(y1, y2) - 42 - Math.abs(offsetShift);
-      return {
-        d: `M ${x1} ${y1} C ${x1} ${archY}, ${x2} ${archY}, ${x2} ${y2}`,
-        labelX: (x1 + x2) / 2,
-        labelY: archY + 12,
-      };
-    }
-
-    const x1 = from.cx - 16;
-    const y1 = from.y + from.h;
-    const x2 = to.cx + 16;
-    const y2 = to.y + to.h;
-    const loopY = Math.max(y1, y2) + 46 + Math.abs(offsetShift);
-    return {
-      d: `M ${x1} ${y1} C ${x1} ${loopY}, ${x2} ${loopY}, ${x2} ${y2}`,
-      labelX: (x1 + x2) / 2,
-      labelY: loopY - 8,
-    };
-  }
-
-  const goingDown = to.cy > from.cy;
-
-  if (from.col === to.col && Math.abs(to.laneIndex - from.laneIndex) >= 2) {
-    const swingRight = from.col > 0;
-    const x1 = swingRight ? from.x + from.w : from.x;
-    const y1 = from.cy + offsetShift;
-    const x2 = swingRight ? to.x + to.w : to.x;
-    const y2 = to.cy + offsetShift;
-    const gutter = swingRight ? 74 + Math.abs(offsetShift) : -(74 + Math.abs(offsetShift));
-    const ctrlX = x1 + gutter;
-    const midX = 0.25 * x1 + 0.75 * ctrlX;
-    return {
-      d: `M ${x1} ${y1} C ${ctrlX} ${y1}, ${ctrlX} ${y2}, ${x2} ${y2}`,
-      labelX: midX + (swingRight ? 6 : -6),
-      labelY: (y1 + y2) / 2,
-    };
-  }
-
-  const x1 = from.cx + offsetShift;
-  const y1 = goingDown ? from.y + from.h : from.y;
-  const x2 = to.cx + offsetShift;
-  const y2 = goingDown ? to.y : to.y + to.h;
-  const midY = (y1 + y2) / 2;
-
-  return {
-    d: `M ${x1} ${y1} C ${x1} ${midY}, ${x2} ${midY}, ${x2} ${y2}`,
-    labelX: (x1 + x2) / 2,
-    labelY: midY - 6,
-  };
-}
-
-export function AnimatedFlowDiagram({ spec }: { spec: AnimatedFlowVisualSpec }) {
-  const rawUid = useId();
-  const uid = rawUid.replace(/:/g, '');
-
-  const [stepIndex, setStepIndex] = useState<number>(0);
-  const [isPlaying, setIsPlaying] = useState<boolean>(false);
-  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
-  const [prefersReducedMotion, setPrefersReducedMotion] = useState<boolean>(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-      return false;
-    }
-    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  });
-
-  useEffect(() => {
-    setStepIndex(0);
-    setIsPlaying(false);
-    setSelectedNodeId(null);
-  }, [spec.id]);
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-      return;
-    }
-    const mql = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const update = () => setPrefersReducedMotion(mql.matches);
-    update();
-    if (typeof mql.addEventListener === 'function') {
-      mql.addEventListener('change', update);
-      return () => mql.removeEventListener('change', update);
-    }
-    return undefined;
-  }, []);
-
-  const animateActiveFlow = isPlaying && !prefersReducedMotion;
-
-  const totalSteps = spec.steps.length;
-
-  useEffect(() => {
-    if (!isPlaying || totalSteps <= 1) {
-      return;
-    }
-    const timer = window.setInterval(() => {
-      setStepIndex((prev) => (prev + 1) % totalSteps);
-    }, 2400);
-    return () => window.clearInterval(timer);
-  }, [isPlaying, totalSteps]);
-
-  const currentStep: FlowStep = useMemo(() => {
-    if (totalSteps === 0) {
-      return {
-        title: spec.title,
-        activeNodeIds: spec.nodes.map((n) => n.id),
-        caption: spec.subtitle,
-      };
-    }
-    const clamped = Math.min(stepIndex, totalSteps - 1);
-    return spec.steps[clamped];
-  }, [spec, stepIndex, totalSteps]);
-
-  const layout = useMemo(() => {
-    const laneOrder: Array<0 | 1 | 2> = [0, 1, 2];
-    const byLane: Record<0 | 1 | 2, FlowNode[]> = { 0: [], 1: [], 2: [] };
-    for (const node of spec.nodes) {
-      byLane[node.lane].push(node);
-    }
-
-    const usedLanes = laneOrder.filter((lane) => byLane[lane].length > 0);
-    const maxCols = Math.max(1, ...usedLanes.map((lane) => byLane[lane].length));
-    const innerWidth = maxCols * NODE_W + (maxCols - 1) * COL_GAP;
-    const svgWidth = Math.max(720, PAD_X * 2 + innerWidth);
-    const laneCount = Math.max(1, usedLanes.length);
-    const svgHeight = Math.max(190, PAD_Y * 2 + laneCount * NODE_H + (laneCount - 1) * ROW_GAP);
-
-    const boxes = new Map<string, NodeBox>();
-    usedLanes.forEach((lane, laneIndex) => {
-      const nodesInLane = byLane[lane];
-      const rowWidth = nodesInLane.length * NODE_W + (nodesInLane.length - 1) * COL_GAP;
-      const startX = (svgWidth - rowWidth) / 2;
-      const y = PAD_Y + laneIndex * (NODE_H + ROW_GAP);
-
-      nodesInLane.forEach((node, col) => {
-        const x = startX + col * (NODE_W + COL_GAP);
-        const shapeKind = inferArchNodeKind(
-          `${node.label} ${node.sublabel} ${node.badge ?? ''} ${node.gcpService ?? ''}`,
-        );
-        boxes.set(node.id, {
-          node,
-          shapeKind,
-          x,
-          y,
-          w: NODE_W,
-          h: NODE_H,
-          cx: x + NODE_W / 2,
-          cy: y + NODE_H / 2,
-          col,
-          laneIndex,
-        });
-      });
-    });
-
-    return { svgWidth, svgHeight, boxes };
-  }, [spec.nodes]);
-
-  const visibleLegendKinds = useMemo(() => {
-    const present = new Set(Array.from(layout.boxes.values(), (box) => box.shapeKind));
-    return LEGEND_KINDS.filter((item) => present.has(item.kind));
-  }, [layout.boxes]);
-
-  const activeNodeSet = useMemo(() => new Set(currentStep.activeNodeIds), [currentStep.activeNodeIds]);
-
-  const activeEdgeSet = useMemo(() => {
-    if (currentStep.activeEdgeIndices && currentStep.activeEdgeIndices.length > 0) {
-      return new Set(currentStep.activeEdgeIndices);
-    }
-    const indices = new Set<number>();
-    spec.edges.forEach((edge, idx) => {
-      const bothActive = activeNodeSet.has(edge.from) && activeNodeSet.has(edge.to);
-      const animatedEndpoint =
-        Boolean(edge.animated) && (activeNodeSet.has(edge.from) || activeNodeSet.has(edge.to));
-      if (bothActive || animatedEndpoint) {
-        indices.add(idx);
-      }
-    });
-    return indices;
-  }, [currentStep.activeEdgeIndices, spec.edges, activeNodeSet]);
-
-  const renderedEdges = useMemo(() => {
-    const pairCounts = new Map<string, number>();
-    return spec.edges
-      .map((edge, idx) => {
-        const fromBox = layout.boxes.get(edge.from);
-        const toBox = layout.boxes.get(edge.to);
-        if (!fromBox || !toBox) {
-          return null;
-        }
-        const pairKey = [edge.from, edge.to].sort().join('::');
-        const seenCount = pairCounts.get(pairKey) ?? 0;
-        pairCounts.set(pairKey, seenCount + 1);
-        const geom = buildEdgePath(fromBox, toBox, seenCount);
-        return { edge, idx, geom };
-      })
-      .filter(
-        (
-          item,
-        ): item is {
-          edge: FlowEdge;
-          idx: number;
-          geom: { d: string; labelX: number; labelY: number };
-        } => item !== null,
-      );
-  }, [spec.edges, layout.boxes]);
-
-  const selectedNode = useMemo(() => {
-    if (!selectedNodeId) {
-      return null;
-    }
-    return spec.nodes.find((n) => n.id === selectedNodeId) ?? null;
-  }, [spec.nodes, selectedNodeId]);
-
-  const mutedMarkerId = `flow-arrow-muted-${uid}`;
-  const activeMarkerId = `flow-arrow-active-${uid}`;
-
-  return (
-    <div className="visual-card">
-      <div className="visual-card-head">
-        <div>
-          <h2 className="panel-title">{spec.title}</h2>
-          <p className="panel-subtitle">
-            <InlineText text={spec.subtitle} />
-          </p>
-        </div>
-        <span className="badge badge-accent">
-          Step {totalSteps > 0 ? Math.min(stepIndex + 1, totalSteps) : 1}/{Math.max(1, totalSteps)}
-        </span>
-      </div>
-
-      <div className="visual-svg-frame">
-        <div className="visual-svg-scroll">
-          <svg
-            className="visual-svg"
-            viewBox={`0 0 ${layout.svgWidth} ${layout.svgHeight}`}
-            role="img"
-            aria-label={`${spec.title}: ${currentStep.title}`}
-          >
-            <defs>
-              <marker
-                id={mutedMarkerId}
-                markerWidth="8"
-                markerHeight="8"
-                refX="7"
-                refY="4"
-                orient="auto"
-              >
-                <path d="M0,1 L7,4 L0,7 Z" fill="#4f5f7a" />
-              </marker>
-              <marker
-                id={activeMarkerId}
-                markerWidth="8"
-                markerHeight="8"
-                refX="7"
-                refY="4"
-                orient="auto"
-              >
-                <path d="M0,1 L7,4 L0,7 Z" fill="#f97316" />
-              </marker>
-            </defs>
-
-            {/* Layer 1: Edge Curves & Animated Packets */}
-            {renderedEdges.map(({ edge, idx, geom }) => {
-              const isActive = activeEdgeSet.has(idx);
-              return (
-                <g key={`${edge.from}-${edge.to}-${idx}`}>
-                  <path
-                    d={geom.d}
-                    fill="none"
-                    stroke={isActive ? '#f97316' : '#394863'}
-                    strokeWidth={isActive ? 2.4 : 1.6}
-                    strokeDasharray={edge.dashed && !isActive ? '5 5' : undefined}
-                    strokeOpacity={isActive ? 0.95 : 0.72}
-                    markerEnd={`url(#${isActive ? activeMarkerId : mutedMarkerId})`}
-                  />
-
-                  {isActive && animateActiveFlow && (
-                    <>
-                      <path
-                        d={geom.d}
-                        fill="none"
-                        stroke="#fb923c"
-                        strokeWidth={2.8}
-                        className="svg-edge-active"
-                      />
-                      <circle r="4.5" fill="#fb923c" stroke="#0b0e14" strokeWidth="1.2">
-                        <animateMotion dur="1.7s" repeatCount="indefinite" path={geom.d} />
-                      </circle>
-                    </>
-                  )}
-                </g>
-              );
-            })}
-
-            {/* Layer 2: Semantic Architectural Nodes */}
-            {Array.from(layout.boxes.values()).map((box) => {
-              const { node, shapeKind } = box;
-              const isActive = activeNodeSet.has(node.id);
-              const isSelected = selectedNodeId === node.id;
-              const isHighlighted = isActive || isSelected;
-              const style = ACCENT_STYLES[node.accent ?? 'blue'];
-              const titleLines = wrapSvgLines(node.label, 22, 2);
-              const subLines = wrapSvgLines(node.sublabel, 27, 2);
-              const badgeText = node.badge
-                ? node.badge.length > 15
-                  ? `${node.badge.slice(0, 12)}...`
-                  : node.badge
-                : null;
-              const badgeWidth = badgeText
-                ? Math.min(128, Math.max(54, badgeText.length * 7 + 16))
-                : 0;
-
-              return (
-                <g
-                  key={node.id}
-                  role="button"
-                  tabIndex={0}
-                  aria-label={`${node.label} (${ARCH_NODE_META[shapeKind].shortLabel}). Click to inspect details.`}
-                  style={{ cursor: 'pointer' }}
-                  onClick={() => setSelectedNodeId((prev) => (prev === node.id ? null : node.id))}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      setSelectedNodeId((prev) => (prev === node.id ? null : node.id));
-                    }
-                  }}
-                >
-                  <ArchNodeSilhouette
-                    kind={shapeKind}
-                    x={box.x}
-                    y={box.y}
-                    w={box.w}
-                    h={box.h}
-                    fill={isHighlighted ? style.fill : '#121722'}
-                    stroke={isSelected ? '#eef2f8' : isActive ? style.stroke : '#334155'}
-                    strokeWidth={isSelected ? 2.5 : isActive ? 2.25 : 1.25}
-                    accent={style.stroke}
-                    isActive={isHighlighted}
-                  />
-
-                  {/* Top-left role badge pill */}
-                  {badgeText && (
-                    <g transform={`translate(${box.x + 12}, ${box.y - 10})`}>
-                      <rect
-                        x={0}
-                        y={0}
-                        width={badgeWidth}
-                        height={18}
-                        rx={8}
-                        fill={isHighlighted ? style.chipBg : '#141a26'}
-                        stroke={isHighlighted ? style.stroke : '#334155'}
-                        strokeWidth={1}
-                      />
-                      <text
-                        x={badgeWidth / 2}
-                        y={12.5}
-                        textAnchor="middle"
-                        fill={isHighlighted ? style.chipText : '#a8b6cc'}
-                        fontSize="10.5"
-                        fontWeight="700"
-                        fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
-                      >
-                        {badgeText}
-                      </text>
-                    </g>
-                  )}
-
-                  {/* Top-right semantic icon medallion */}
-                  <g transform={`translate(${box.x + box.w - 22}, ${box.y + 1})`}>
-                    <circle
-                      cx={0}
-                      cy={0}
-                      r={13}
-                      fill="#0b1019"
-                      stroke={isSelected ? '#eef2f8' : isActive ? style.stroke : '#334155'}
-                      strokeWidth={1.3}
-                    />
-                    <ArchNodeGlyph
-                      kind={shapeKind}
-                      cx={0}
-                      cy={0}
-                      size={15}
-                      color={isHighlighted ? style.stroke : '#94a3b8'}
-                    />
-                  </g>
-
-                  {node.gcpService && (
-                    <g
-                      transform={`translate(${box.cx - 68}, ${
-                        box.y + box.h - (shapeKind === 'shield' || shapeKind === 'client' ? 31 : 25)
-                      })`}
-                    >
-                      <rect
-                        x={0}
-                        y={0}
-                        width={136}
-                        height={18}
-                        rx={6}
-                        fill={isHighlighted ? '#0f2537' : '#141a26'}
-                        stroke={isHighlighted ? '#38bdf8' : '#334155'}
-                        strokeWidth={0.9}
-                      />
-                      <text
-                        x={68}
-                        y={12.5}
-                        textAnchor="middle"
-                        fill={isHighlighted ? '#bae6fd' : '#a8b6cc'}
-                        fontSize="10.5"
-                        fontWeight="600"
-                        fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
-                      >
-                        {node.gcpService.length > 17
-                          ? `${node.gcpService.slice(0, 15)}..`
-                          : node.gcpService}
-                      </text>
-                    </g>
-                  )}
-
-                  <text
-                    x={box.cx}
-                    y={box.y + (titleLines.length > 1 ? 43 : 49)}
-                    textAnchor="middle"
-                    fill={isHighlighted ? '#eef2f8' : '#cbd5e1'}
-                    fontSize="12.5"
-                    fontWeight="700"
-                  >
-                    {titleLines.map((line, i) => (
-                      <tspan key={i} x={box.cx} dy={i === 0 ? 0 : 14}>
-                        {line}
-                      </tspan>
-                    ))}
-                  </text>
-
-                  <text
-                    x={box.cx}
-                    y={box.y + (titleLines.length > 1 ? 73 : 69)}
-                    textAnchor="middle"
-                    fill={isHighlighted ? '#b8c4d8' : '#94a3b8'}
-                    fontSize="11"
-                  >
-                    {subLines.map((line, i) => (
-                      <tspan key={i} x={box.cx} dy={i === 0 ? 0 : 12.5}>
-                        {line}
-                      </tspan>
-                    ))}
-                  </text>
-                </g>
-              );
-            })}
-
-            {/* Layer 3: Edge Labels (rendered above nodes so they never clip) */}
-            <g className="svg-edge-labels">
-              {renderedEdges.map(({ edge, idx, geom }) => {
-                if (!edge.label) {
-                  return null;
-                }
-                const isActive = activeEdgeSet.has(idx);
-                const text = edge.label.length > 28 ? `${edge.label.slice(0, 25)}...` : edge.label;
-                const pillWidth = Math.max(80, Math.min(216, text.length * 6.6 + 20));
-                const clampedX = Math.max(
-                  pillWidth / 2 + 6,
-                  Math.min(layout.svgWidth - pillWidth / 2 - 6, geom.labelX),
-                );
-                const clampedY = Math.max(12, Math.min(layout.svgHeight - 12, geom.labelY));
-                return (
-                  <g
-                    key={`lbl-${edge.from}-${edge.to}-${idx}`}
-                    transform={`translate(${clampedX}, ${clampedY})`}
-                  >
-                    <rect
-                      x={-pillWidth / 2}
-                      y={-10}
-                      width={pillWidth}
-                      height={19}
-                      rx={6}
-                      fill="#080b10"
-                      fillOpacity={0.96}
-                      stroke={isActive ? '#f97316' : '#283246'}
-                      strokeWidth={1}
-                    />
-                    <text
-                      x={0}
-                      y={3}
-                      textAnchor="middle"
-                      fill={isActive ? '#fed7aa' : '#94a3b8'}
-                      fontSize="10.5"
-                      fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
-                    >
-                      {text}
-                    </text>
-                  </g>
-                );
-              })}
-            </g>
-          </svg>
-        </div>
-
-        {visibleLegendKinds.length > 0 && (
-          <div className="visual-legend" role="group" aria-label="Architecture Symbol Legend">
-            {visibleLegendKinds.map((item) => (
-              <span key={item.kind} className="visual-legend-item">
-                <svg width="15" height="15" viewBox="-9 -9 18 18" aria-hidden="true">
-                  <ArchNodeGlyph kind={item.kind} cx={0} cy={0} size={14} color="#94a3b8" />
-                </svg>
-                <span>{item.label}</span>
-              </span>
-            ))}
-          </div>
-        )}
-      </div>
-
-      <div className="visual-controls">
-        <button
-          type="button"
-          className={`btn btn-sm ${isPlaying ? 'btn-secondary' : 'btn-primary'}`}
-          disabled={totalSteps <= 1}
-          onClick={() => setIsPlaying((prev) => !prev)}
-        >
-          {isPlaying ? 'Pause' : 'Play'}
-        </button>
-        <button
-          type="button"
-          className="btn btn-secondary btn-sm"
-          disabled={totalSteps <= 1}
-          onClick={() => {
-            setIsPlaying(false);
-            setStepIndex((prev) => (prev - 1 + totalSteps) % totalSteps);
-          }}
-        >
-          Prev
-        </button>
-        <button
-          type="button"
-          className="btn btn-secondary btn-sm"
-          disabled={totalSteps <= 1}
-          onClick={() => {
-            setIsPlaying(false);
-            setStepIndex((prev) => (prev + 1) % totalSteps);
-          }}
-        >
-          Next
-        </button>
-        <button
-          type="button"
-          className="btn btn-secondary btn-sm"
-          onClick={() => {
-            setIsPlaying(false);
-            setStepIndex(0);
-            setSelectedNodeId(null);
-          }}
-        >
-          Reset
-        </button>
-
-        {totalSteps > 0 && (
-          <div className="step-dots" role="group" aria-label="Flow Steps">
-            {spec.steps.map((step, idx) => {
-              const trimmedTitle = step.title.trim();
-              const stepAriaLabel = /^step\s+\d+\s*[:.-]/i.test(trimmedTitle)
-                ? trimmedTitle
-                : `Step ${idx + 1}: ${trimmedTitle.replace(/^\d+\.\s+/, '')}`;
-              return (
-                <button
-                  key={`${step.title}-${idx}`}
-                  type="button"
-                  className={`step-dot ${idx === stepIndex ? 'active' : ''}`}
-                  title={step.title}
-                  aria-label={stepAriaLabel}
-                  aria-current={idx === stepIndex ? 'step' : undefined}
-                  onClick={() => {
-                    setIsPlaying(false);
-                    setStepIndex(idx);
-                  }}
-                >
-                  {idx + 1}
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      <div className="visual-caption" aria-live="polite">
-        <div className="visual-caption-title">{currentStep.title}</div>
-        <div className="visual-caption-text">{currentStep.caption}</div>
-      </div>
-
-      {selectedNode ? (
-        <div className="node-detail-drawer">
-          <div className="row-wrap">
-            <strong>{selectedNode.label}</strong>
-            <span className="badge">
-              {
-                ARCH_NODE_META[
-                  inferArchNodeKind(
-                    `${selectedNode.label} ${selectedNode.sublabel} ${selectedNode.badge ?? ''} ${selectedNode.gcpService ?? ''}`,
-                  )
-                ].shortLabel
-              }
-            </span>
-            {selectedNode.badge && <span className="badge badge-accent">{selectedNode.badge}</span>}
-            {selectedNode.gcpService && <span className="badge">{selectedNode.gcpService}</span>}
-            <span className="spacer" />
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => setSelectedNodeId(null)}
-            >
-              Close Inspector
-            </button>
-          </div>
-          <div style={{ color: 'var(--text-secondary)', fontSize: 13 }}>{selectedNode.detail}</div>
-        </div>
-      ) : (
-        <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-          Tip: Click any diagram node to inspect its runtime behavior and production gotchas.
-        </div>
-      )}
-    </div>
-  );
 }
 
 /* ============================================================================
@@ -1056,65 +256,67 @@ function BigQueryScanCostVisualizer({
       </div>
 
       <div className="formula-svg-box">
+        <div className="formula-chart" tabIndex={0} role="region" aria-label="Scrollable chart">
         <svg
           viewBox="0 0 560 215"
           role="img"
           aria-label="BigQuery Full Scan versus Partitioned and Column-Pruned cost comparison"
         >
-          <text x="16" y="24" fill="#eef2f8" fontSize="13" fontWeight="700">
+          <text x="16" y="24" fill="var(--text-primary)" fontSize="13" fontWeight="700">
             Monthly BigQuery Scan Volume ($6.25/TiB after {res.freeTierTb} TiB Free Tier)
           </text>
 
-          <text x="16" y="56" fill="#fca5a5" fontSize="11.5" fontWeight="600">
+          <text x="16" y="56" fill="var(--err-text)" fontSize="11.5" fontWeight="600">
             SELECT * Full Scan ({res.unoptimizedMonthlyTb.toFixed(1)} TiB/mo)
           </text>
-          <rect x="16" y="64" width="380" height="24" rx="5" fill="#1e293b" />
+          <rect x="16" y="64" width="380" height="24" rx="5" fill="var(--bg-elevated)" />
           <rect
             x="16"
             y="64"
             width={naiveWidth}
             height="24"
             rx="5"
-            fill="#ef4444"
+            fill="var(--err)"
             className="svg-bar-transition"
           />
-          <text x="406" y="80" fill="#fecaca" fontSize="12" fontFamily="ui-monospace, monospace" fontWeight="700">
+          <text x="406" y="80" fill="var(--err-text)" fontSize="12" fontFamily="ui-monospace, monospace" fontWeight="700">
             ${res.unoptimizedMonthlyCostUsd.toFixed(0)}/mo
           </text>
 
-          <text x="16" y="114" fill="#bbf7d0" fontSize="11.5" fontWeight="600">
+          <text x="16" y="114" fill="var(--ok-text)" fontSize="11.5" fontWeight="600">
             Active Query Plan ({res.monthlyScannedTb.toFixed(1)} TiB/mo, {res.billableTb.toFixed(1)} TiB billable)
           </text>
-          <rect x="16" y="122" width="380" height="24" rx="5" fill="#1e293b" />
+          <rect x="16" y="122" width="380" height="24" rx="5" fill="var(--bg-elevated)" />
           <rect
             x="16"
             y="122"
             width={optWidth}
             height="24"
             rx="5"
-            fill={res.budgetBurnPct > 100 ? '#eab308' : '#22c55e'}
+            fill={res.budgetBurnPct > 100 ? 'var(--warn)' : 'var(--ok)'}
             className="svg-bar-transition"
           />
-          <text x="406" y="138" fill="#bbf7d0" fontSize="12" fontFamily="ui-monospace, monospace" fontWeight="700">
+          <text x="406" y="138" fill="var(--ok-text)" fontSize="12" fontFamily="ui-monospace, monospace" fontWeight="700">
             ${res.monthlyCostUsd.toFixed(2)}/mo
           </text>
 
-          <text x="16" y="174" fill="#b6c2d6" fontSize="11.5" fontWeight="600">
+          <text x="16" y="174" fill="var(--text-secondary)" fontSize="11.5" fontWeight="600">
             ${res.creditBudgetUsd} {res.creditBudgetUsd === 10 ? 'GDP Monthly' : 'Trial'} Budget Burn ({res.budgetBurnPct.toFixed(1)}%)
           </text>
-          <rect x="16" y="182" width="380" height="16" rx="8" fill="#111827" stroke="#394863" />
+          <rect x="16" y="182" width="380" height="16" rx="8" fill="var(--bg-elevated)" stroke="var(--border-strong)" />
           <rect
             x="16"
             y="182"
             width={Math.max(4, Math.round((clampedBurnPct / 100) * 380))}
             height="16"
             rx="8"
-            fill={res.budgetBurnPct >= 90 ? '#ef4444' : res.budgetBurnPct >= 50 ? '#eab308' : '#38bdf8'}
+            fill={res.budgetBurnPct >= 90 ? 'var(--err)' : res.budgetBurnPct >= 50 ? 'var(--warn)' : 'var(--sky)'}
           />
-          <text x="406" y="194" fill="#e2e8f0" fontSize="11.5" fontFamily="ui-monospace, monospace">
+          <text x="406" y="194" fill="var(--text-primary)" fontSize="11.5" fontFamily="ui-monospace, monospace">
             {res.creditRunwayDays === null ? 'Within 1 TiB Free' : `${res.creditRunwayDays}d runway`}
           </text>
         </svg>
+        </div>
 
         <div className="formula-metrics">
           <div className="metric-card">
@@ -1351,27 +553,28 @@ function KvCacheMemoryVisualizer() {
         </div>
 
       <div className="formula-svg-box">
+        <div className="formula-chart" tabIndex={0} role="region" aria-label="Scrollable chart">
         <svg
           viewBox="0 0 560 195"
           role="img"
           aria-label="Model Weights plus exact GQA KV Cache VRAM Footprint versus 8 GiB RTX 4070 and 24 GiB L4"
         >
-          <text x="18" y="24" fill="#eef2f8" fontSize="13" fontWeight="700">
+          <text x="18" y="24" fill="var(--text-primary)" fontSize="13" fontWeight="700">
             Total VRAM: {res.totalVramGb.toFixed(2)} GiB (2 x {preset.layers}L x {preset.kvHeads}kv / {preset.queryHeads}q x {preset.headDim}d)
           </text>
 
-          <rect x={barX} y="66" width={barW} height="38" rx="6" fill="#111827" stroke="#283246" />
-          <rect x={barX} y="66" width={wPx} height="38" rx="4" fill="#38bdf8" />
-          <rect x={barX + wPx} y="66" width={kvPx} height="38" fill="#f97316" />
-          <rect x={barX + wPx + kvPx} y="66" width={ohPx} height="38" rx="3" fill="#a855f7" />
+          <rect x={barX} y="66" width={barW} height="38" rx="6" fill="var(--bg-elevated)" stroke="var(--border-strong)" />
+          <rect x={barX} y="66" width={wPx} height="38" rx="4" fill="var(--sky)" />
+          <rect x={barX + wPx} y="66" width={kvPx} height="38" fill="var(--accent-text)" />
+          <rect x={barX + wPx + kvPx} y="66" width={ohPx} height="38" rx="3" fill="var(--chart-violet)" />
 
           {/* 8 GiB RTX 4070 ceiling */}
-          <line x1={rtxPx} y1="42" x2={rtxPx} y2="128" stroke="#eab308" strokeWidth="2" strokeDasharray="4 3" />
+          <line x1={rtxPx} y1="42" x2={rtxPx} y2="128" stroke="var(--warn)" strokeWidth="2" strokeDasharray="4 3" />
           <text
             x={Math.max(50, Math.min(510, rtxPx))}
             y="38"
             textAnchor="middle"
-            fill="#fef08a"
+            fill="var(--warn-text)"
             fontSize="10.5"
             fontFamily="ui-monospace, monospace"
           >
@@ -1379,12 +582,12 @@ function KvCacheMemoryVisualizer() {
           </text>
 
           {/* 24 GiB Vertex L4 ceiling */}
-          <line x1={l4Px} y1="42" x2={l4Px} y2="128" stroke="#22c55e" strokeWidth="2" strokeDasharray="4 3" />
+          <line x1={l4Px} y1="42" x2={l4Px} y2="128" stroke="var(--ok)" strokeWidth="2" strokeDasharray="4 3" />
           <text
             x={Math.max(54, Math.min(506, l4Px))}
             y={l4Px - rtxPx < 96 ? '139' : '38'}
             textAnchor="middle"
-            fill="#bbf7d0"
+            fill="var(--ok-text)"
             fontSize="10.5"
             fontFamily="ui-monospace, monospace"
           >
@@ -1392,21 +595,22 @@ function KvCacheMemoryVisualizer() {
           </text>
 
           {/* Legend */}
-          <rect x="18" y="148" width="12" height="12" rx="3" fill="#38bdf8" />
-          <text x="36" y="158" fill="#cbd5e1" fontSize="11.5">
+          <rect x="18" y="148" width="12" height="12" rx="3" fill="var(--sky)" />
+          <text x="36" y="158" fill="var(--text-secondary)" fontSize="11.5">
             Weights: {res.modelWeightsGb} GiB
           </text>
 
-          <rect x="175" y="148" width="12" height="12" rx="3" fill="#f97316" />
-          <text x="193" y="158" fill="#cbd5e1" fontSize="11.5">
+          <rect x="175" y="148" width="12" height="12" rx="3" fill="var(--accent-text)" />
+          <text x="193" y="158" fill="var(--text-secondary)" fontSize="11.5">
             KV Cache: {res.totalKvGb} GiB
           </text>
 
-          <rect x="342" y="148" width="12" height="12" rx="3" fill="#a855f7" />
-          <text x="360" y="158" fill="#cbd5e1" fontSize="11.5">
+          <rect x="342" y="148" width="12" height="12" rx="3" fill="var(--chart-violet)" />
+          <text x="360" y="158" fill="var(--text-secondary)" fontSize="11.5">
             CUDA Overhead: {res.cudaOverheadGb} GiB
           </text>
         </svg>
+        </div>
 
         <div className="row-wrap">
           <span className={`badge ${res.fitsRtx4070_8Gb ? 'badge-ok' : 'badge-err'}`}>
@@ -1615,6 +819,7 @@ function LittlesLawQueueVisualizer() {
         </div>
 
       <div className="formula-svg-box">
+        <div className="formula-chart" tabIndex={0} role="region" aria-label="Scrollable chart">
         <svg
           viewBox="0 0 560 210"
           role="img"
@@ -1627,35 +832,36 @@ function LittlesLawQueueVisualizer() {
             height={plotH}
             fill="rgba(239,68,68,0.12)"
           />
-          <line x1={plotLeft} y1={plotBottom} x2={plotRight} y2={plotBottom} stroke="#475569" strokeWidth="1.2" />
-          <line x1={plotLeft} y1={plotTop} x2={plotLeft} y2={plotBottom} stroke="#475569" strokeWidth="1.2" />
+          <line x1={plotLeft} y1={plotBottom} x2={plotRight} y2={plotBottom} stroke="var(--border-strong)" strokeWidth="1.2" />
+          <line x1={plotLeft} y1={plotTop} x2={plotLeft} y2={plotBottom} stroke="var(--border-strong)" strokeWidth="1.2" />
 
-          <line x1={dangerX} y1={plotTop} x2={dangerX} y2={plotBottom} stroke="#ef4444" strokeDasharray="4 4" />
-          <text x={plotRight - 4} y={plotTop + 28} textAnchor="end" fill="#fca5a5" fontSize="10.5">
+          <line x1={dangerX} y1={plotTop} x2={dangerX} y2={plotBottom} stroke="var(--err)" strokeDasharray="4 4" />
+          <text x={plotRight - 4} y={plotTop + 28} textAnchor="end" fill="var(--err-text)" fontSize="10.5">
             80%+ Saturation Elbow
           </text>
 
-          <polyline fill="none" stroke="#38bdf8" strokeWidth="2.6" points={curvePoints.join(' ')} />
+          <polyline fill="none" stroke="var(--sky)" strokeWidth="2.6" points={curvePoints.join(' ')} />
 
-          <line x1={markerX} y1={plotTop} x2={markerX} y2={plotBottom} stroke="#f97316" strokeDasharray="3 3" />
+          <line x1={markerX} y1={plotTop} x2={markerX} y2={plotBottom} stroke="var(--accent-text)" strokeDasharray="3 3" />
           <circle
             cx={markerX}
             cy={markerY}
             r="6"
-            fill={res.isUnstable ? '#ef4444' : '#f97316'}
-            stroke="#0b0e14"
+            fill={res.isUnstable ? 'var(--err)' : 'var(--accent-text)'}
+            stroke="var(--bg-surface)"
             strokeWidth="2"
           />
 
-          <text x={plotLeft} y="196" fill="#94a3b8" fontSize="10.5">0% Util</text>
-          <text x={plotRight - 52} y="196" fill="#94a3b8" fontSize="10.5">100% Util</text>
-          <text x={plotLeft + 8} y={plotTop + 14} fill="#eef2f8" fontSize="12" fontWeight="700">
+          <text x={plotLeft} y="196" fill="var(--text-muted)" fontSize="10.5">0% Util</text>
+          <text x={plotRight - 52} y="196" fill="var(--text-muted)" fontSize="10.5">100% Util</text>
+          <text x={plotLeft + 8} y={plotTop + 14} fill="var(--text-primary)" fontSize="12" fontWeight="700">
             rho = {(res.utilizationRho * 100).toFixed(0)}% |{' '}
             {res.isUnstable || res.wipItemsL === null
               ? `UNSTABLE (+${res.lagGrowthPerSec}/s lag)`
               : `L = ${res.wipItemsL.toFixed(1)} in-flight`}
           </text>
         </svg>
+        </div>
 
         <div className="formula-metrics">
           <div className="metric-card">
@@ -1713,11 +919,11 @@ function PrThresholdMatrixVisualizer() {
     {
       label: 'Accuracy',
       value: accuracyPct,
-      color: res.accuracyTrapTriggered ? '#eab308' : '#38bdf8',
+      color: res.accuracyTrapTriggered ? 'var(--warn)' : 'var(--sky)',
     },
-    { label: 'Precision', value: precisionPct, color: '#a855f7' },
-    { label: 'Recall', value: recallPct, color: '#22c55e' },
-    { label: 'F1 Score', value: f1Pct, color: '#f97316' },
+    { label: 'Precision', value: precisionPct, color: 'var(--chart-violet)' },
+    { label: 'Recall', value: recallPct, color: 'var(--ok)' },
+    { label: 'F1 Score', value: f1Pct, color: 'var(--accent-text)' },
   ];
 
   return (
@@ -1857,8 +1063,9 @@ function PrThresholdMatrixVisualizer() {
         </div>
 
       <div className="formula-svg-box">
+        <div className="formula-chart" tabIndex={0} role="region" aria-label="Scrollable chart">
         <svg viewBox="0 0 560 190" role="img" aria-label="Precision Recall Accuracy F1 bar comparison">
-          <text x="16" y="24" fill="#eef2f8" fontSize="13" fontWeight="700">
+          <text x="16" y="24" fill="var(--text-primary)" fontSize="13" fontWeight="700">
             Threshold Trade-Off (10,000 Events, {res.positives} positives) | Total Cost (10k events): ${res.expectedCostUsd.toLocaleString()}
           </text>
           {bars.map((bar, idx) => {
@@ -1866,18 +1073,19 @@ function PrThresholdMatrixVisualizer() {
             const w = Math.max(4, Math.round((bar.value / 100) * 350));
             return (
               <g key={bar.label}>
-                <text x="16" y={y + 16} fill="#cbd5e1" fontSize="12" fontWeight="600">
+                <text x="16" y={y + 16} fill="var(--text-secondary)" fontSize="12" fontWeight="600">
                   {bar.label}
                 </text>
-                <rect x="108" y={y + 2} width="350" height="20" rx="5" fill="#1e293b" />
+                <rect x="108" y={y + 2} width="350" height="20" rx="5" fill="var(--bg-elevated)" />
                 <rect x="108" y={y + 2} width={w} height="20" rx="5" fill={bar.color} />
-                <text x="468" y={y + 16} fill="#eef2f8" fontSize="12" fontFamily="ui-monospace, monospace" fontWeight="700">
+                <text x="468" y={y + 16} fill="var(--text-primary)" fontSize="12" fontFamily="ui-monospace, monospace" fontWeight="700">
                   {bar.value.toFixed(1)}%
                 </text>
               </g>
             );
           })}
         </svg>
+        </div>
 
         {res.accuracyTrapTriggered && (
           <div className="callout callout-warn">
@@ -2069,12 +1277,13 @@ function SparkShuffleSkewVisualizer() {
         </div>
 
       <div className="formula-svg-box">
+        <div className="formula-chart" tabIndex={0} role="region" aria-label="Scrollable chart">
         <svg viewBox="0 0 560 205" role="img" aria-label="Spark shuffle partition size skew histogram">
-          <text x="16" y="22" fill="#eef2f8" fontSize="13" fontWeight="700">
+          <text x="16" y="22" fill="var(--text-primary)" fontSize="13" fontWeight="700">
             Partition Shuffle Payload (Max Task = {res.maxPartitionMb.toFixed(0)} MB)
           </text>
 
-          <line x1={chartX} y1={chartBottom} x2={chartX + chartW} y2={chartBottom} stroke="#475569" />
+          <line x1={chartX} y1={chartBottom} x2={chartX + chartW} y2={chartBottom} stroke="var(--border-strong)" />
           {res.partitionSizesMb.map((sizeMb, idx) => {
             const barH = Math.max(6, (sizeMb / maxMb) * chartH);
             const x = chartX + idx * slotW + 2;
@@ -2089,13 +1298,13 @@ function SparkShuffleSkewVisualizer() {
                   width={w}
                   height={barH}
                   rx="3"
-                  fill={isStraggler ? '#ef4444' : '#22c55e'}
+                  fill={isStraggler ? 'var(--err)' : 'var(--ok)'}
                 />
                 <text
                   x={x + w / 2}
                   y={chartBottom + 14}
                   textAnchor="middle"
-                  fill="#94a3b8"
+                  fill="var(--text-muted)"
                   fontSize="10.5"
                   fontFamily="ui-monospace, monospace"
                 >
@@ -2110,7 +1319,7 @@ function SparkShuffleSkewVisualizer() {
             y1={medianY}
             x2={chartX + chartW}
             y2={medianY}
-            stroke="#38bdf8"
+            stroke="var(--sky)"
             strokeDasharray="4 3"
             strokeWidth="1.6"
           />
@@ -2118,12 +1327,13 @@ function SparkShuffleSkewVisualizer() {
             x={chartX + chartW - 4}
             y={Math.max(chartTop + 10, medianY - 6)}
             textAnchor="end"
-            fill="#bae6fd"
+            fill="var(--sky)"
             fontSize="10.5"
           >
             Median: {res.medianPartitionMb.toFixed(0)} MB
           </text>
         </svg>
+        </div>
 
         <div className="row-wrap">
           <span
@@ -2261,8 +1471,9 @@ function RrfHybridFusionVisualizer() {
         </div>
 
       <div className="formula-svg-box">
+        <div className="formula-chart" tabIndex={0} role="region" aria-label="Scrollable chart">
         <svg viewBox="0 0 560 195" role="img" aria-label="Reciprocal Rank Fusion combined ranking chart">
-          <text x="16" y="22" fill="#eef2f8" fontSize="13" fontWeight="700">
+          <text x="16" y="22" fill="var(--text-primary)" fontSize="13" fontWeight="700">
             Live Fused Rank Order (BM25 Exact Code + Dense Semantic)
           </text>
           {res.rankings.map((doc, idx) => {
@@ -2271,22 +1482,23 @@ function RrfHybridFusionVisualizer() {
             const denseW = Math.round((doc.denseContribution / maxScore) * 240);
             return (
               <g key={doc.id}>
-                <text x="16" y={y + 15} fill="#eef2f8" fontSize="11.5" fontWeight="700">
+                <text x="16" y={y + 15} fill="var(--text-primary)" fontSize="11.5" fontWeight="700">
                   #{doc.finalRank} {doc.label.slice(0, 29)}
                 </text>
-                <text x="16" y={y + 28} fill="#7b89a2" fontSize="10" fontFamily="ui-monospace, monospace">
+                <text x="16" y={y + 28} fill="var(--text-muted)" fontSize="10" fontFamily="ui-monospace, monospace">
                   BM25 r={doc.lexicalRank} | Dense r={doc.denseRank}
                 </text>
-                <rect x="242" y={y + 5} width="240" height="18" rx="4" fill="#1e293b" />
-                <rect x="242" y={y + 5} width={bm25W} height="18" rx="3" fill="#f97316" />
-                <rect x={242 + bm25W} y={y + 5} width={denseW} height="18" rx="3" fill="#38bdf8" />
-                <text x="490" y={y + 18} fill="#cbd5e1" fontSize="11" fontFamily="ui-monospace, monospace">
+                <rect x="242" y={y + 5} width="240" height="18" rx="4" fill="var(--bg-elevated)" />
+                <rect x="242" y={y + 5} width={bm25W} height="18" rx="3" fill="var(--accent-text)" />
+                <rect x={242 + bm25W} y={y + 5} width={denseW} height="18" rx="3" fill="var(--sky)" />
+                <text x="490" y={y + 18} fill="var(--text-secondary)" fontSize="11" fontFamily="ui-monospace, monospace">
                   {doc.rrfScore.toFixed(4)}
                 </text>
               </g>
             );
           })}
         </svg>
+        </div>
       </div>
       </div>
     </div>
@@ -2317,10 +1529,10 @@ function StorageIoScanVisualizer() {
   );
 
   const colorByEngine: Record<string, string> = {
-    pandas: '#ef4444',
-    'polars-lazy': '#38bdf8',
-    duckdb: '#22c55e',
-    spark: '#a855f7',
+    pandas: 'var(--err)',
+    'polars-lazy': 'var(--sky)',
+    duckdb: 'var(--ok)',
+    spark: 'var(--chart-violet)',
   };
 
   const shortLabelByEngine: Record<string, string> = {
@@ -2492,12 +1704,13 @@ function StorageIoScanVisualizer() {
         </div>
 
       <div className="formula-svg-box">
+        <div className="formula-chart" tabIndex={0} role="region" aria-label="Scrollable chart">
         <svg
           viewBox="0 0 560 212"
           role="img"
           aria-label="Pandas, Polars, DuckDB, and Spark Peak RAM and Bytes Scanned comparison"
         >
-          <text x="16" y="22" fill="#eef2f8" fontSize="13" fontWeight="700">
+          <text x="16" y="22" fill="var(--text-primary)" fontSize="13" fontWeight="700">
             Peak RAM Footprint vs {availableRamGb} GB Workstation Ceiling ({executionMode})
           </text>
           <line
@@ -2505,7 +1718,7 @@ function StorageIoScanVisualizer() {
             y1="32"
             x2={ramCeilingX}
             y2="182"
-            stroke="#eab308"
+            stroke="var(--warn)"
             strokeDasharray="4 3"
             strokeWidth="1.6"
           />
@@ -2513,7 +1726,7 @@ function StorageIoScanVisualizer() {
             x={clampedCeilingLabelX}
             y="198"
             textAnchor="middle"
-            fill="#fef08a"
+            fill="var(--warn-text)"
             fontSize="10.5"
           >
             {availableRamGb} GB RAM Limit
@@ -2522,18 +1735,18 @@ function StorageIoScanVisualizer() {
           {scanResult.benchmarks.map((eng, idx) => {
             const y = 42 + idx * 34;
             const w = Math.max(4, Math.min(ioBarW, Math.round((eng.peakRamGb / maxRam) * ioBarW)));
-            const barFill = eng.willOom ? '#ef4444' : (colorByEngine[eng.engine] ?? '#38bdf8');
+            const barFill = eng.willOom ? 'var(--err)' : (colorByEngine[eng.engine] ?? 'var(--sky)');
             return (
               <g key={eng.engine}>
-                <text x="16" y={y + 16} fill="#cbd5e1" fontSize="11.5" fontWeight="600">
+                <text x="16" y={y + 16} fill="var(--text-secondary)" fontSize="11.5" fontWeight="600">
                   {shortLabelByEngine[eng.engine] ?? eng.label}
                 </text>
-                <rect x={ioBarX} y={y + 2} width={ioBarW} height="20" rx="5" fill="#1e293b" />
+                <rect x={ioBarX} y={y + 2} width={ioBarW} height="20" rx="5" fill="var(--bg-elevated)" />
                 <rect x={ioBarX} y={y + 2} width={w} height="20" rx="5" fill={barFill} />
                 <text
                   x={ioBarX + ioBarW + 8}
                   y={y + 16}
-                  fill={eng.willOom ? '#fecaca' : '#eef2f8'}
+                  fill={eng.willOom ? 'var(--err-text)' : 'var(--text-primary)'}
                   fontSize="10.5"
                   fontFamily="ui-monospace, monospace"
                 >
@@ -2544,6 +1757,7 @@ function StorageIoScanVisualizer() {
             );
           })}
         </svg>
+        </div>
 
         <div className="row-wrap">
           {eagerEngineOom ? (
@@ -2860,16 +2074,17 @@ function K8sPodSizingVisualizer() {
       </div>
 
       <div className="formula-svg-box">
+        <div className="formula-chart" tabIndex={0} role="region" aria-label="Scrollable chart">
         <svg
           viewBox="0 0 560 205"
           role="img"
           aria-label="Kubernetes Pod Memory Request versus Limit, QoS Class, and OOMKilled Exit 137 Meter"
         >
-          <text x="16" y="22" fill="#eef2f8" fontSize="13" fontWeight="700">
+          <text x="16" y="22" fill="var(--text-primary)" fontSize="13" fontWeight="700">
             Pod cgroup Sizing (QoS: {res.qosClass} | CPU {res.effectiveCpuRequestMillicores}m/{effectiveCpuLimit || 'inf'} | Mem {res.effectiveMemoryRequestMiB}/{res.effectiveMemoryLimitMiB || 'inf'} MiB)
           </text>
 
-          <rect x={boxX} y="56" width={boxW} height="38" rx="6" fill="#111827" stroke="#283246" />
+          <rect x={boxX} y="56" width={boxW} height="38" rx="6" fill="var(--bg-elevated)" stroke="var(--border-strong)" />
           {res.effectiveMemoryLimitMiB > 0 && (
             <rect
               x={limX}
@@ -2888,17 +2103,17 @@ function K8sPodSizingVisualizer() {
             rx="4"
             fill={
               res.oomKilledRisk
-                ? '#ef4444'
+                ? 'var(--err)'
                 : res.effectiveMemoryRequestMiB > 0 && peakAppMemoryMiB > res.effectiveMemoryRequestMiB
-                  ? '#eab308'
-                  : '#22c55e'
+                  ? 'var(--warn)'
+                  : 'var(--ok)'
             }
           />
 
           {res.effectiveMemoryRequestMiB > 0 && (
             <>
-              <line x1={reqX} y1="42" x2={reqX} y2="108" stroke="#38bdf8" strokeWidth="2" strokeDasharray="4 3" />
-              <text x={Math.max(72, Math.min(488, reqX))} y="38" textAnchor="middle" fill="#bae6fd" fontSize="12.5">
+              <line x1={reqX} y1="42" x2={reqX} y2="108" stroke="var(--sky)" strokeWidth="2" strokeDasharray="4 3" />
+              <text x={Math.max(72, Math.min(488, reqX))} y="38" textAnchor="middle" fill="var(--sky)" fontSize="12.5">
                 Req {res.effectiveMemoryRequestMiB}M
               </text>
             </>
@@ -2906,8 +2121,8 @@ function K8sPodSizingVisualizer() {
 
           {res.effectiveMemoryLimitMiB > 0 && (
             <>
-              <line x1={limX} y1="42" x2={limX} y2="108" stroke="#ef4444" strokeWidth="2" />
-              <text x={Math.max(82, Math.min(478, limX))} y="124" textAnchor="middle" fill="#fecaca" fontSize="12.5">
+              <line x1={limX} y1="42" x2={limX} y2="108" stroke="var(--err)" strokeWidth="2" />
+              <text x={Math.max(82, Math.min(478, limX))} y="124" textAnchor="middle" fill="var(--err-text)" fontSize="12.5">
                 Limit {res.effectiveMemoryLimitMiB}M (Exit 137)
               </text>
             </>
@@ -2917,7 +2132,7 @@ function K8sPodSizingVisualizer() {
           <text
             x="16"
             y="152"
-            fill={hpaBlocked ? '#fecaca' : '#cbd5e1'}
+            fill={hpaBlocked ? 'var(--err-text)' : 'var(--text-secondary)'}
             fontSize="12"
             fontWeight="600"
           >
@@ -2931,14 +2146,14 @@ function K8sPodSizingVisualizer() {
                 width="36"
                 height="24"
                 rx="4"
-                fill={res.oomKilledRisk ? '#3d171c' : hpaBlocked ? '#3a2e10' : '#143321'}
-                stroke={res.oomKilledRisk ? '#ef4444' : hpaBlocked ? '#eab308' : '#22c55e'}
+                fill={res.oomKilledRisk ? 'var(--err-soft)' : hpaBlocked ? 'var(--warn-soft)' : 'var(--ok-soft)'}
+                stroke={res.oomKilledRisk ? 'var(--err)' : hpaBlocked ? 'var(--warn)' : 'var(--ok)'}
               />
               <text
                 x="18"
                 y="16"
                 textAnchor="middle"
-                fill="#eef2f8"
+                fill="var(--text-primary)"
                 fontSize="10"
                 fontFamily="ui-monospace, monospace"
               >
@@ -2947,6 +2162,7 @@ function K8sPodSizingVisualizer() {
             </g>
           ))}
         </svg>
+        </div>
 
         <div className="row-wrap">
           <span className={`badge ${res.oomKilledRisk ? 'badge-err' : 'badge-ok'}`}>
@@ -3204,24 +2420,25 @@ function ShardingReplicationVisualizer() {
       </div>
 
       <div className="formula-svg-box">
+        <div className="formula-chart" tabIndex={0} role="region" aria-label="Scrollable chart">
         <svg viewBox="0 0 560 220" role="img" aria-label="Database Sharding Consistent Hashing Rebalance and Quorum Safety">
-          <text x="16" y="22" fill="#eef2f8" fontSize="13" fontWeight="700">
+          <text x="16" y="22" fill="var(--text-primary)" fontSize="13" fontWeight="700">
             Keys Moved When Adding 1 Shard (Scale S={shardCount} to {shardCount + 1})
           </text>
 
-          <text x="16" y="52" fill="#cbd5e1" fontSize="11.5">
+          <text x="16" y="52" fill="var(--text-secondary)" fontSize="11.5">
             Consistent Hash (1/(S+1)): {metrics.consistentHashMovedPct}%
           </text>
-          <rect x="248" y="39" width={barMaxW} height="16" rx="4" fill="#1e293b" />
-          <rect x="248" y="39" width={chBarW} height="16" rx="4" fill="#22c55e" />
+          <rect x="248" y="39" width={barMaxW} height="16" rx="4" fill="var(--bg-elevated)" />
+          <rect x="248" y="39" width={chBarW} height="16" rx="4" fill="var(--ok)" />
 
-          <text x="16" y="80" fill="#cbd5e1" fontSize="11.5">
+          <text x="16" y="80" fill="var(--text-secondary)" fontSize="11.5">
             Naive hash % S (S/(S+1)): {metrics.naiveModuloMovedPct}%
           </text>
-          <rect x="248" y="67" width={barMaxW} height="16" rx="4" fill="#1e293b" />
-          <rect x="248" y="67" width={modBarW} height="16" rx="4" fill="#ef4444" />
+          <rect x="248" y="67" width={barMaxW} height="16" rx="4" fill="var(--bg-elevated)" />
+          <rect x="248" y="67" width={modBarW} height="16" rx="4" fill="var(--err)" />
 
-          <text x="16" y="114" fill="#eef2f8" fontSize="12" fontWeight="700">
+          <text x="16" y="114" fill="var(--text-primary)" fontSize="12" fontWeight="700">
             Shard Layout ({shardCount} shards &times; {metrics.perShardStorageGb} GiB &middot; W+R={clampedW + clampedR} vs N={replicationFactorN})
           </text>
 
@@ -3231,23 +2448,24 @@ function ShardingReplicationVisualizer() {
                 width="58"
                 height="46"
                 rx="6"
-                fill={metrics.stronglyConsistentQuorum ? '#14261c' : '#2d1c16'}
-                stroke={metrics.stronglyConsistentQuorum ? '#22c55e' : '#eab308'}
+                fill={metrics.stronglyConsistentQuorum ? 'var(--ok-soft)' : 'var(--warn-soft)'}
+                stroke={metrics.stronglyConsistentQuorum ? 'var(--ok)' : 'var(--warn)'}
               />
-              <text x="29" y="20" textAnchor="middle" fill="#eef2f8" fontSize="11" fontWeight="700">
+              <text x="29" y="20" textAnchor="middle" fill="var(--text-primary)" fontSize="11" fontWeight="700">
                 Shard {idx + 1}
               </text>
-              <text x="29" y="36" textAnchor="middle" fill="#a8b6cc" fontSize="10.5">
+              <text x="29" y="36" textAnchor="middle" fill="var(--text-secondary)" fontSize="10.5">
                 {metrics.perShardStorageGb.toFixed(0)} GiB
               </text>
             </g>
           ))}
 
-          <text x="16" y="202" fill="#94a3b8" fontSize="11.5">
+          <text x="16" y="202" fill="var(--text-muted)" fontSize="11.5">
             {shardCount > 8 ? `+${shardCount - 8} additional shards active · ` : ''}
             Est. Failover RTO: ~{metrics.rtoMinutesEstimate} min &middot; Tier: {metrics.tierLabel}
           </text>
         </svg>
+        </div>
 
         <div className="row-wrap">
           <span className={`badge ${metrics.stronglyConsistentQuorum ? 'badge-ok' : 'badge-warn'}`}>
@@ -3308,6 +2526,18 @@ function renderFormulaBody(
   }
 }
 
+const prompts: Record<FormulaId, string> = {
+  'bigquery-scan-cost': 'Turn off the partition filter. How much of the monthly budget do the same queries use now?',
+  'kv-cache-memory': 'Double the context length. Which part of the memory budget grows while model weights stay fixed?',
+  'littles-law-queue': 'Raise the arrival rate until the queue becomes unstable. How many workers bring it back?',
+  'pr-threshold-matrix': 'Lower the threshold. Does catching more positives make up for the extra false alarms?',
+  'spark-shuffle-skew': 'Increase the salt buckets. Can the largest partition fit in memory without adding RAM?',
+  'rrf-hybrid-fusion': 'Move the mix from lexical to dense search. Which document takes the lead?',
+  'storage-io-scan': 'Select fewer columns. Which storage format saves the most I/O?',
+  'k8s-pod-sizing': 'Raise peak memory past the limit. Compare what happens when you change the request and the limit.',
+  'sharding-replication-sizing': 'Reduce the read quorum until the read and write sets can miss each other. What changed?',
+};
+
 export function InteractiveFormulaLab({
   spec,
   gcpBudgetMode,
@@ -3317,8 +2547,9 @@ export function InteractiveFormulaLab({
   gcpBudgetMode?: GcpBudgetMode;
   onBudgetModeChange?: (mode: GcpBudgetMode) => void;
 }) {
+  const [revision, setRevision] = useState(0);
   return (
-    <div className="visual-card">
+    <div className="visual-card formula-experiment">
       <div className="visual-card-head">
         <div>
           <h2 className="panel-title">{spec.title}</h2>
@@ -3326,12 +2557,25 @@ export function InteractiveFormulaLab({
             <InlineText text={spec.subtitle} />
           </p>
         </div>
-        <span className="badge badge-accent">Interactive Formula</span>
       </div>
-      {renderFormulaBody(spec.formulaId, gcpBudgetMode, onBudgetModeChange)}
+      <div className="formula-prompt">
+        <span><strong>Try this</strong> {prompts[spec.formulaId]}</span>
+        <button className="btn btn-secondary btn-sm" onClick={() => setRevision(n => n + 1)}>Reset inputs</button>
+      </div>
+      <div key={revision}>{renderFormulaBody(spec.formulaId, gcpBudgetMode, onBudgetModeChange)}</div>
     </div>
   );
 }
+
+const LinuxVisuals = lazy(() => import('./LinuxVisuals').then(m => ({ default: m.LinuxVisuals })));
+const SqlVisuals = lazy(() => import('./SqlVisuals').then(m => ({ default: m.SqlVisuals })));
+
+const lessonVisuals: Record<string, typeof SqlVisuals> = {
+  'flow-ch-0-1-net-tls': LinuxVisuals,
+  'struct-0-1-cgroup-memory': LinuxVisuals,
+  'flow-ch-0-3-sql-mvcc': SqlVisuals,
+  'struct-0-3-mvcc-snapshot': SqlVisuals,
+};
 
 export function VisualSpecRenderer({
   spec,
@@ -3348,8 +2592,15 @@ export function VisualSpecRenderer({
   gcpBudgetMode?: GcpBudgetMode;
   onBudgetModeChange?: (mode: GcpBudgetMode) => void;
 }) {
+  const LessonVisual = lessonVisuals[spec.id];
+  if (LessonVisual) {
+    return <Suspense fallback={<p role="status">Loading experiment…</p>}>
+      <LessonVisual visual={spec} />
+    </Suspense>;
+  }
+
   if (spec.kind === 'animated-flow') {
-    return <AnimatedFlowDiagram spec={spec} />;
+    return <AnimatedFlowDiagram key={spec.id} spec={spec} />;
   }
 
   if (spec.kind === 'formula-explorer') {
@@ -3366,69 +2617,25 @@ export function VisualSpecRenderer({
     return <StructuralDiagramRenderer spec={spec} />;
   }
 
-  const targetTab = EMBEDDED_SIM_TARGET_TAB[spec.simId];
-
-  if (spec.simId === 'git-dag' || spec.simId === 'gcp-blueprint' || spec.simId === 'gcp-privacy') {
-    const gitCloudInitialTab =
-      spec.simId === 'gcp-blueprint'
-        ? 'gcp'
-        : spec.simId === 'gcp-privacy'
-          ? 'privacy'
-          : 'git';
-    return (
-      <div className="visual-card">
-        <div className="visual-card-head">
-          <div>
-            <h2 className="panel-title">{spec.title}</h2>
-            <p className="panel-subtitle">
-              <InlineText text={spec.subtitle} />
-            </p>
-          </div>
-          <div className="row-wrap">
-            <span className="badge badge-accent">Embedded Interactive Lab</span>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => onJumpToTrack(spec.targetTrack, { tab: targetTab, simId: spec.simId })}
-            >
-              <span>Open Full Lab</span>
-              <ArrowRightIcon />
-            </button>
-          </div>
-        </div>
-        <Suspense fallback={<div className="panel">Loading Git &amp; Cloud Lab...</div>}>
-          <GitCloudLab
-            completedActivities={completedActivities}
-            onCompleteActivity={onCompleteActivity}
-            initialTab={gitCloudInitialTab}
-            initialBudgetMode={gcpBudgetMode}
-            onBudgetModeChange={onBudgetModeChange}
-          />
-        </Suspense>
-      </div>
-    );
-  }
-
+  const target = simTargets[spec.simId];
+  const shared = { completedActivities, onCompleteActivity };
   return (
-    <div className="embed-launch-card">
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-        <div className="row-wrap">
-          <span className="badge badge-accent">Interactive Sandbox</span>
-          <span className="badge mono">{spec.simId}</span>
-        </div>
-        <h2 style={{ margin: 0, fontSize: 15, fontWeight: 700 }}>{spec.title}</h2>
-        <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
-          <InlineText text={spec.subtitle} />
-        </span>
+    <section className="embedded-experiment" aria-label={spec.title}>
+      <div className="experiment-intro">
+        <p><InlineText text={spec.subtitle} /></p>
+        <button type="button" className="btn btn-secondary btn-sm"
+          onClick={() => onJumpToTrack(target.track, { tab: target.tab, simId: spec.simId })}>
+          Open in sandbox <ArrowRightIcon />
+        </button>
       </div>
-      <button
-        type="button"
-        className="btn btn-primary"
-        onClick={() => onJumpToTrack(spec.targetTrack, { tab: targetTab, simId: spec.simId })}
-      >
-        <span>Launch Sandbox Simulator</span>
-        <ArrowRightIcon />
-      </button>
-    </div>
+      <Suspense fallback={<p role="status">Loading experiment…</p>}>
+        {target.track === 'git-cloud' && <GitCloudLab {...shared} initialTab={target.tab}
+          initialBudgetMode={gcpBudgetMode} onBudgetModeChange={onBudgetModeChange} />}
+        {target.track === 'de' && <DataEngineeringLab embedded {...shared} initialTab={target.tab} />}
+        {target.track === 'mlops' && <MlOpsGenAiLab embedded {...shared} initialTab={target.tab} />}
+        {target.track === 'rust-go' && <RustGoLab {...shared} initialTab={target.tab} />}
+        {target.track === 'scala-spark' && <ScalaSparkLab {...shared} initialTab={target.tab} />}
+      </Suspense>
+    </section>
   );
 }

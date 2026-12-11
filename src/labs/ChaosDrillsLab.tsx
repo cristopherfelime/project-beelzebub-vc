@@ -12,9 +12,10 @@ import type { ChaosDrill, ProgressSnapshot } from '../types/sandbox';
 
 type TrackFilter = 'all' | ChaosDrill['track'];
 type SeverityFilter = 'all' | ChaosDrill['severity'];
+type DrillStage = 'hypothesis' | 'choose' | 'debrief';
 
 const TRACK_OPTIONS: { id: TrackFilter; label: string }[] = [
-  { id: 'all', label: 'All Tracks' },
+  { id: 'all', label: 'All tracks' },
   { id: 'de', label: 'DE' },
   { id: 'mlops', label: 'MLOps' },
   { id: 'genai', label: 'GenAI' },
@@ -28,11 +29,28 @@ const TRACK_OPTIONS: { id: TrackFilter; label: string }[] = [
 ];
 
 const SEVERITY_OPTIONS: { id: SeverityFilter; label: string }[] = [
-  { id: 'all', label: 'All Severities' },
+  { id: 'all', label: 'All severities' },
   { id: 'critical', label: 'Critical' },
   { id: 'important', label: 'Important' },
   { id: 'subtle', label: 'Subtle' },
 ];
+
+const STAGES: { id: DrillStage | 'evidence'; label: string; short: string }[] = [
+  { id: 'evidence', label: 'Read the evidence', short: 'Evidence' },
+  { id: 'hypothesis', label: 'Form a hypothesis', short: 'Hypothesis' },
+  { id: 'choose', label: 'Pick the root cause', short: 'Root cause' },
+  { id: 'debrief', label: 'Debrief', short: 'Debrief' },
+];
+
+const severityTone = (severity: ChaosDrill['severity']) => {
+  if (severity === 'critical') {
+    return 'tone-err';
+  }
+  if (severity === 'important') {
+    return 'tone-warn';
+  }
+  return 'tone-info';
+};
 
 export function ChaosDrillsLab({
   solvedDrills,
@@ -115,6 +133,15 @@ export function ChaosDrillsLab({
       ? Math.round((totalSolvedCount / CHAOS_DRILLS.length) * 100)
       : 0;
 
+  const activeFilterCount =
+    (trackFilter !== 'all' ? 1 : 0) +
+    (severityFilter !== 'all' ? 1 : 0) +
+    (unsolvedOnly ? 1 : 0);
+
+  const activeIndex = activeDrill
+    ? filteredDrills.findIndex((drill) => drill.id === activeDrill.id)
+    : -1;
+
   const chosenOptionId = activeDrill
     ? selectedOptionByDrill[activeDrill.id]
     : undefined;
@@ -144,6 +171,16 @@ export function ChaosDrillsLab({
   const hypothesisFeedback = activeDrill
     ? hypothesisFeedbackByDrill[activeDrill.id]
     : undefined;
+  const currentAttempts = activeDrill
+    ? (attemptsByDrill[activeDrill.id] ?? solvedDrills[activeDrill.id]?.attempts ?? 0)
+    : 0;
+
+  const stage: DrillStage = isSolvedInSessionOrStore
+    ? 'debrief'
+    : optionsUnlocked
+      ? 'choose'
+      : 'hypothesis';
+  const stageIndex = STAGES.findIndex((item) => item.id === stage);
 
   const handleCheckHypothesis = (drill: ChaosDrill) => {
     const keywords =
@@ -219,313 +256,413 @@ export function ChaosDrillsLab({
     }
   };
 
-  const severityBadgeClass = (severity: ChaosDrill['severity']) => {
-    if (severity === 'critical') {
-      return 'badge-err';
+  const stepDrill = (delta: number) => {
+    if (filteredDrills.length === 0) {
+      return;
     }
-    if (severity === 'important') {
-      return 'badge-warn';
+    const base = activeIndex < 0 ? 0 : activeIndex;
+    const next =
+      filteredDrills[(base + delta + filteredDrills.length) % filteredDrills.length];
+    if (next) {
+      setSelectedDrillId(next.id);
     }
-    return 'badge-accent';
+  };
+
+  const resetFilters = () => {
+    setTrackFilter('all');
+    setSeverityFilter('all');
+    setUnsolvedOnly(false);
   };
 
   return (
-    <div className="stack">
-      <div className="panel stack">
-        <div className="panel-header">
+    <div className="stack ax-page">
+      <section className="panel lx ax-hero" aria-labelledby="chaos-title">
+        <div className="ax-hero-head">
           <div>
-            <h2 className="panel-title">Chaos Drills: Production Failure Diagnostics</h2>
-            <p className="panel-subtitle">
-              Inspect realistic logs, configs, and code snippets across DE, MLOps/GenAI, Rust, Go,
-              Scala, VM, Git, GCP, and K8s operations — pinpoint the root cause before fixing.
+            <h2 id="chaos-title" className="lx-title">Incident queue</h2>
+            <p className="lx-lede">
+              Read the incident evidence, name the failure mechanism in your own words,
+              then confirm the root cause. One incident at a time.
             </p>
           </div>
-          <span className="badge badge-ok">
-            Solved: {totalSolvedCount} / {CHAOS_DRILLS.length} ({progressPct}%)
-          </span>
+          <dl className="ax-score" aria-label="Drill progress">
+            <dt>Solved</dt>
+            <dd>
+              {totalSolvedCount}
+              <span className="ax-score-of"> / {CHAOS_DRILLS.length}</span>
+            </dd>
+          </dl>
+        </div>
+        <div
+          className="ax-meter"
+          role="progressbar"
+          aria-label="Drills solved"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={progressPct}
+          aria-valuetext={`${totalSolvedCount} of ${CHAOS_DRILLS.length} solved`}
+        >
+          <span style={{ width: `${progressPct}%` }} />
         </div>
 
-        <div className="progress-bar">
-          <div className="progress-fill" style={{ width: `${progressPct}%` }} />
-        </div>
-
-        <div className="row-wrap" role="group" aria-label="Filter drills by track">
-          {TRACK_OPTIONS.map((track) => (
+        <div className="ax-toolbar">
+          <div className="ax-nav" role="group" aria-label="Scenario navigation">
             <button
-              key={track.id}
               type="button"
-              aria-pressed={trackFilter === track.id}
-              className={`pill ${trackFilter === track.id ? 'active' : ''}`}
-              onClick={() => setTrackFilter(track.id)}
+              className="lx-btn"
+              disabled={filteredDrills.length <= 1}
+              onClick={() => stepDrill(-1)}
+              aria-label="Previous scenario"
             >
-              {track.label}
+              Prev
             </button>
-          ))}
-        </div>
-
-        <div className="row-wrap" role="group" aria-label="Filter drills by severity">
-          {SEVERITY_OPTIONS.map((sev) => (
-            <button
-              key={sev.id}
-              type="button"
-              aria-pressed={severityFilter === sev.id}
-              className={`pill ${severityFilter === sev.id ? 'active' : ''}`}
-              onClick={() => setSeverityFilter(sev.id)}
-            >
-              {sev.label}
-            </button>
-          ))}
-          <label className="row" htmlFor="chaos-unsolved-only">
-            <input
-              id="chaos-unsolved-only"
-              type="checkbox"
-              checked={unsolvedOnly}
-              onChange={(e) => setUnsolvedOnly(e.target.checked)}
-            />
-            Unsolved Only
-          </label>
-        </div>
-      </div>
-
-      {filteredDrills.length === 0 || !activeDrill ? (
-        <div className="panel stack">
-          <div className="callout callout-ok">
-            <strong>All matching drills cleared!</strong> Broaden your track/severity filters or
-            uncheck &ldquo;Unsolved Only&rdquo; to review solved drills.
-          </div>
-          <div>
+            <span className="ax-nav-count" aria-live="polite">
+              {filteredDrills.length > 0
+                ? `Scenario ${activeIndex + 1} of ${filteredDrills.length}`
+                : 'No scenarios'}
+            </span>
             <button
               type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => {
-                setTrackFilter('all');
-                setSeverityFilter('all');
-                setUnsolvedOnly(false);
-              }}
+              className="lx-btn"
+              disabled={filteredDrills.length <= 1}
+              onClick={() => stepDrill(1)}
+              aria-label="Next scenario"
             >
-              Reset Filters
+              Next
             </button>
           </div>
+          <button type="button" className="lx-btn" onClick={jumpToNextUnsolved}>
+            Next unsolved
+          </button>
         </div>
-      ) : (
-        <div className="grid-2">
-          <div className="panel stack">
-            <div className="panel-header">
-              <h3 className="panel-title">Scenarios ({filteredDrills.length})</h3>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={jumpToNextUnsolved}
-              >
-                Next Unsolved
-              </button>
-            </div>
 
-            <div className="stack">
-              {filteredDrills.map((drill) => {
-                const solvedRecord = solvedDrills[drill.id];
-                const isSelected = drill.id === activeDrill.id;
-                return (
-                  <button
-                    key={drill.id}
-                    type="button"
-                    aria-current={isSelected ? 'true' : undefined}
-                    className={`btn ${isSelected ? 'btn-primary' : 'btn-secondary'}`}
-                    style={{
-                      justifyContent: 'space-between',
-                      textAlign: 'left',
-                    }}
-                    onClick={() => setSelectedDrillId(drill.id)}
-                  >
-                    <span>
-                      [{drill.track.toUpperCase()}] {drill.title}
-                    </span>
-                    <span
-                      className={`badge ${
-                        solvedRecord
-                          ? 'badge-ok'
-                          : severityBadgeClass(drill.severity)
-                      }`}
+        <div className="ax-disclosures">
+          <details className="ax-disclosure">
+            <summary>
+              <span className="ax-disclosure-title">Filters</span>
+              <span className="ax-disclosure-meta">
+                {activeFilterCount > 0 ? `${activeFilterCount} active` : 'Showing everything'}
+              </span>
+            </summary>
+            <div className="ax-disclosure-body">
+              <div className="ax-field">
+                <span className="ax-field-label" id="chaos-track-label">Track</span>
+                <div
+                  className="lx-segmented ax-chips"
+                  role="group"
+                  aria-labelledby="chaos-track-label"
+                >
+                  {TRACK_OPTIONS.map((track) => (
+                    <button
+                      key={track.id}
+                      type="button"
+                      aria-pressed={trackFilter === track.id}
+                      className="lx-chip"
+                      onClick={() => setTrackFilter(track.id)}
                     >
-                      {solvedRecord ? `Solved (${solvedRecord.attempts})` : drill.severity}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="panel stack">
-            <div className="panel-header">
-              <div>
-                <h3 className="panel-title">{activeDrill.title}</h3>
-                <p className="panel-subtitle">
-                  <InlineText text={activeDrill.symptom} />
-                </p>
+                      {track.label}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div className="row-wrap">
-                <span className="badge badge-accent">
-                  {activeDrill.track.toUpperCase()}
-                </span>
-                <span className={`badge ${severityBadgeClass(activeDrill.severity)}`}>
-                  {activeDrill.severity}
-                </span>
-                {solvedDrills[activeDrill.id] && (
-                  <span className="badge badge-ok">Solved</span>
+              <div className="ax-field">
+                <span className="ax-field-label" id="chaos-severity-label">Severity</span>
+                <div
+                  className="lx-segmented ax-chips"
+                  role="group"
+                  aria-labelledby="chaos-severity-label"
+                >
+                  {SEVERITY_OPTIONS.map((sev) => (
+                    <button
+                      key={sev.id}
+                      type="button"
+                      aria-pressed={severityFilter === sev.id}
+                      className="lx-chip"
+                      onClick={() => setSeverityFilter(sev.id)}
+                    >
+                      {sev.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="ax-inline-actions">
+                <label className="ax-check" htmlFor="chaos-unsolved-only">
+                  <input
+                    id="chaos-unsolved-only"
+                    type="checkbox"
+                    checked={unsolvedOnly}
+                    onChange={(e) => setUnsolvedOnly(e.target.checked)}
+                  />
+                  Unsolved only
+                </label>
+                {activeFilterCount > 0 && (
+                  <button type="button" className="lx-btn" onClick={resetFilters}>
+                    Reset filters
+                  </button>
                 )}
               </div>
             </div>
+          </details>
 
-            <div className="stack">
-              <strong>Artifact: {activeDrill.artifactTitle}</strong>
-              <pre className="code-block">{activeDrill.artifactCode}</pre>
+          {filteredDrills.length > 0 && activeDrill && (
+            <details className="ax-disclosure">
+              <summary>
+                <span className="ax-disclosure-title">All scenarios</span>
+                <span className="ax-disclosure-meta">{filteredDrills.length} in view</span>
+              </summary>
+              <ul className="ax-list ax-disclosure-body" aria-label="Scenarios">
+                {filteredDrills.map((drill) => {
+                  const solvedRecord = solvedDrills[drill.id];
+                  const isSelected = drill.id === activeDrill.id;
+                  return (
+                    <li key={drill.id}>
+                      <button
+                        type="button"
+                        aria-current={isSelected ? 'true' : undefined}
+                        className={`ax-list-row ${solvedRecord ? 'tone-ok' : severityTone(drill.severity)}`}
+                        onClick={() => setSelectedDrillId(drill.id)}
+                      >
+                        <span className="ax-list-dot" aria-hidden="true" />
+                        <span className="ax-list-main">
+                          <span className="ax-list-title">{drill.title}</span>
+                          <span className="ax-list-meta">
+                            {drill.track.toUpperCase()} · {drill.severity}
+                          </span>
+                        </span>
+                        <span className="ax-list-status">
+                          {solvedRecord ? `Solved in ${solvedRecord.attempts}` : 'Open'}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </details>
+          )}
+        </div>
+      </section>
+
+      {filteredDrills.length === 0 || !activeDrill ? (
+        <section className="panel lx ax-empty-state">
+          <div className="lx-verdict tone-ok">
+            <div className="lx-verdict-text">
+              <p className="lx-verdict-title">All matching drills cleared</p>
+              <p className="lx-verdict-body">
+                Broaden the track or severity filters, or turn off &ldquo;Unsolved only&rdquo; to
+                review solved drills.
+              </p>
             </div>
+            <button type="button" className="lx-btn lx-btn-go" onClick={resetFilters}>
+              Reset filters
+            </button>
+          </div>
+        </section>
+      ) : (
+        <article className="panel lx ax-task" aria-labelledby="chaos-drill-title">
+          <ol className="ax-steps" aria-label="Drill progress">
+            {STAGES.map((item, idx) => {
+              const state =
+                idx < stageIndex ? 'done' : idx === stageIndex ? 'current' : 'todo';
+              return (
+                <li
+                  key={item.id}
+                  className={`ax-step is-${state}`}
+                  aria-current={state === 'current' ? 'step' : undefined}
+                >
+                  <span className="ax-step-num" aria-hidden="true">
+                    {idx + 1}
+                  </span>
+                  <span className="step-name">{item.label}</span>
+                  <span className="step-short">{item.short}</span>
+                  {state === 'done' && <span className="lx-sr"> (done)</span>}
+                </li>
+              );
+            })}
+          </ol>
 
-            <div className="stack">
-              <strong>
-                <InlineText text={activeDrill.question} />
-              </strong>
-
-              {!optionsUnlocked ? (
-                <div className="hypothesis-box">
-                  <div className="field">
-                    <label className="field-label" htmlFor="drill-hypothesis-input">
-                      Step 1: Active Diagnosis Hypothesis
-                    </label>
-                    <textarea
-                      id="drill-hypothesis-input"
-                      className="input"
-                      rows={3}
-                      placeholder="Diagnose the failure mechanism from the artifact above before viewing options..."
-                      value={hypothesisText}
-                      onChange={(e) =>
-                        setHypothesisByDrill((prev) => ({
-                          ...prev,
-                          [activeDrill.id]: e.target.value,
-                        }))
-                      }
-                    />
-                  </div>
-                  <div className="hypothesis-actions">
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-sm"
-                      onClick={() => handleCheckHypothesis(activeDrill)}
-                    >
-                      Check Hypothesis
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={() => handleRevealOptions(activeDrill)}
-                    >
-                      Stuck? Reveal Options (+1 attempt)
-                    </button>
-                  </div>
-                  {hypothesisFeedback && !hypothesisFeedback.passed && (
-                    <div className="callout callout-warn" role="status" aria-live="polite">
-                      {hypothesisFeedback.feedback}
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <div className="stack">
-                  {hypothesisFeedback?.passed && (
-                    <div className="callout callout-ok" role="status" aria-live="polite">
-                      {hypothesisFeedback.feedback}
-                    </div>
-                  )}
-                  <div className="quiz-options">
-                    {shuffledOptions.map((option, optIdx) => {
-                      const displayLetter = String.fromCharCode(65 + optIdx);
-                      const isChosen = chosenOptionId === option.id;
-                      const isCorrect = option.id === activeDrill.correctOptionId;
-                      const isEliminated = eliminatedIds.includes(option.id);
-                      let optionClass = 'quiz-option-btn';
-                      if ((isChosen && isCorrect) || (isSolvedInSessionOrStore && isCorrect)) {
-                        optionClass += ' correct';
-                      } else if (isChosen && !isCorrect) {
-                        optionClass += ' wrong';
-                      }
-                      if (isEliminated) {
-                        optionClass += ' eliminated';
-                      }
-
-                      return (
-                        <div key={option.id} className="stack" style={{ gap: 4 }}>
-                          <button
-                            type="button"
-                            className={optionClass}
-                            disabled={isEliminated}
-                            aria-pressed={isChosen}
-                            onClick={() => handleSelectOption(activeDrill, option.id)}
-                          >
-                            <span className="quiz-option-key">{displayLetter}</span>
-                            <span>
-                              <InlineText text={option.label} />
-                            </span>
-                          </button>
-                          {isEliminated && (
-                            <div className="quiz-explanation">
-                              <strong>Eliminated:</strong>{' '}
-                              <InlineText text={option.explanation} />
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
+          <header className="ax-task-head">
+            <div className="ax-tags">
+              <span className="ax-tag">{activeDrill.track.toUpperCase()}</span>
+              <span className={`ax-tag ${severityTone(activeDrill.severity)}`}>
+                {activeDrill.severity}
+              </span>
+              {solvedDrills[activeDrill.id] && (
+                <span className="ax-tag tone-ok">Solved</span>
+              )}
+              {currentAttempts > 0 && !isSolvedInSessionOrStore && (
+                <span className="ax-tag">Attempts {currentAttempts}</span>
               )}
             </div>
+            <h3 id="chaos-drill-title" className="ax-task-title">
+              {activeDrill.title}
+            </h3>
+            <p className="ax-task-symptom">
+              <InlineText text={activeDrill.symptom} />
+            </p>
+          </header>
 
-            {chosenOption && (
-              <div
-                className={`callout ${
-                  chosenOption.id === activeDrill.correctOptionId
-                    ? 'callout-ok'
-                    : 'callout-warn'
-                }`}
-                role={chosenOption.id === activeDrill.correctOptionId ? undefined : 'status'}
-                aria-live={chosenOption.id === activeDrill.correctOptionId ? undefined : 'polite'}
-              >
-                <strong>
-                  {chosenOption.id === activeDrill.correctOptionId
-                    ? `Root Cause Identified (Attempts: ${
-                        attemptsByDrill[activeDrill.id] ??
-                        solvedDrills[activeDrill.id]?.attempts ??
-                        1
-                      })`
-                    : 'Not quite — try another diagnosis:'}
-                </strong>
-                <div style={{ marginTop: 4 }}>
-                  <InlineText text={chosenOption.explanation} />
-                </div>
-              </div>
-            )}
+          <section className="ax-evidence" aria-label="Evidence">
+            <p className="ax-evidence-title">{activeDrill.artifactTitle}</p>
+            <pre className="code-block ax-code" tabIndex={0}>
+              {activeDrill.artifactCode}
+            </pre>
+          </section>
 
-            {isSolvedInSessionOrStore && (
-              <div className="callout callout-ok stack">
-                <div>
-                  <strong>Root Cause:</strong> <InlineText text={activeDrill.rootCause} />
-                </div>
-                <div>
-                  <strong>Prevention Rule:</strong>{' '}
-                  <InlineText text={activeDrill.preventionRule} />
-                </div>
-                <div>
+          <section className="ax-question" aria-labelledby="chaos-question">
+            <p id="chaos-question" className="ax-question-text">
+              <InlineText text={activeDrill.question} />
+            </p>
+
+            {!optionsUnlocked ? (
+              <div className="ax-work">
+                <label className="ax-field-label" htmlFor="drill-hypothesis-input">
+                  Your diagnosis
+                </label>
+                <p className="lx-hint" id="drill-hypothesis-hint">
+                  Name the mechanism before you see any options. Keywords from the artifact help.
+                </p>
+                <textarea
+                  id="drill-hypothesis-input"
+                  className="input ax-textarea"
+                  rows={4}
+                  aria-describedby="drill-hypothesis-hint"
+                  placeholder="What is failing, and why?"
+                  value={hypothesisText}
+                  onChange={(e) =>
+                    setHypothesisByDrill((prev) => ({
+                      ...prev,
+                      [activeDrill.id]: e.target.value,
+                    }))
+                  }
+                />
+                <div className="ax-actions">
                   <button
                     type="button"
-                    className="btn btn-primary btn-sm"
-                    onClick={jumpToNextUnsolved}
+                    className="lx-btn lx-btn-go"
+                    onClick={() => handleCheckHypothesis(activeDrill)}
                   >
-                    Next Unsolved Drill
+                    Check hypothesis
                   </button>
+                  <button
+                    type="button"
+                    className="lx-btn"
+                    onClick={() => handleRevealOptions(activeDrill)}
+                  >
+                    Stuck? Show options (+1 attempt)
+                  </button>
+                </div>
+                <div role="status" aria-live="polite">
+                  {hypothesisFeedback && !hypothesisFeedback.passed && (
+                    <div className="lx-verdict tone-warn">
+                      <div className="lx-verdict-text">
+                        <p className="lx-verdict-title">Not there yet</p>
+                        <p className="lx-verdict-body">{hypothesisFeedback.feedback}</p>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="ax-work">
+                <div role="status" aria-live="polite">
+                  {hypothesisFeedback?.passed && stage === 'choose' && (
+                    <div className="lx-verdict tone-ok">
+                      <div className="lx-verdict-text">
+                        <p className="lx-verdict-title">Hypothesis accepted</p>
+                        <p className="lx-verdict-body">{hypothesisFeedback.feedback}</p>
+                      </div>
+                    </div>
+                  )}
+                </div>
+                <div className="quiz-options ax-options" role="group" aria-label="Root cause options">
+                  {shuffledOptions.map((option, optIdx) => {
+                    const displayLetter = String.fromCharCode(65 + optIdx);
+                    const isChosen = chosenOptionId === option.id;
+                    const isCorrect = option.id === activeDrill.correctOptionId;
+                    const isEliminated = eliminatedIds.includes(option.id);
+                    let optionClass = 'quiz-option-btn';
+                    if ((isChosen && isCorrect) || (isSolvedInSessionOrStore && isCorrect)) {
+                      optionClass += ' correct';
+                    } else if (isChosen && !isCorrect) {
+                      optionClass += ' wrong';
+                    }
+                    if (isEliminated) {
+                      optionClass += ' eliminated';
+                    }
+
+                    return (
+                      <div key={option.id} className="ax-option">
+                        <button
+                          type="button"
+                          className={optionClass}
+                          disabled={isEliminated}
+                          aria-pressed={isChosen}
+                          onClick={() => handleSelectOption(activeDrill, option.id)}
+                        >
+                          <span className="quiz-option-key">{displayLetter}</span>
+                          <span>
+                            <InlineText text={option.label} />
+                          </span>
+                        </button>
+                        {isEliminated && (
+                          <p className="ax-option-note">
+                            <strong>Ruled out.</strong> <InlineText text={option.explanation} />
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             )}
-          </div>
-        </div>
+          </section>
+
+          {chosenOption && chosenOption.id !== activeDrill.correctOptionId && (
+            <div className="lx-verdict tone-warn" role="status" aria-live="polite">
+              <div className="lx-verdict-text">
+                <p className="lx-verdict-title">Not quite. Try another diagnosis.</p>
+                <p className="lx-verdict-body">
+                  <InlineText text={chosenOption.explanation} />
+                </p>
+              </div>
+            </div>
+          )}
+
+          {isSolvedInSessionOrStore && (
+            <section className="ax-debrief" aria-label="Debrief">
+              <div className="lx-verdict tone-ok">
+                <div className="lx-verdict-text">
+                  <p className="lx-verdict-title">
+                    Root cause identified
+                    {currentAttempts > 0 ? ` in ${currentAttempts} attempt${currentAttempts === 1 ? '' : 's'}` : ''}
+                  </p>
+                  {chosenOption && chosenOption.id === activeDrill.correctOptionId && (
+                    <p className="lx-verdict-body">
+                      <InlineText text={chosenOption.explanation} />
+                    </p>
+                  )}
+                </div>
+                <button type="button" className="lx-btn lx-btn-go" onClick={jumpToNextUnsolved}>
+                  Next unsolved drill
+                </button>
+              </div>
+              <dl className="ax-facts">
+                <div>
+                  <dt>Root cause</dt>
+                  <dd>
+                    <InlineText text={activeDrill.rootCause} />
+                  </dd>
+                </div>
+                <div>
+                  <dt>Prevention rule</dt>
+                  <dd>
+                    <InlineText text={activeDrill.preventionRule} />
+                  </dd>
+                </div>
+              </dl>
+            </section>
+          )}
+        </article>
       )}
 
       {activeDrill && (

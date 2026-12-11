@@ -100,6 +100,39 @@ describe('deSimulator engines', () => {
     expect(blindSim.lostOffsets).toHaveLength(2);
   });
 
+  it('logs clean Step 1 commits instead of a false "Lag is 0" (regression)', () => {
+    const fresh = createKafkaSimulation(3, 6);
+    expect(fresh.lastBatch).toEqual([]);
+
+    const step1 = stepKafkaConsumer(fresh, 'rewind_batch', 3);
+    expect(getTotalLag(step1)).toBe(15);
+    expect(step1.committedOffsets[0]).toBe(3);
+    expect(step1.lastBatch.map((e) => [e.partition, e.offset, e.outcome])).toEqual([
+      [0, 0, 'committed'],
+      [0, 1, 'committed'],
+      [0, 2, 'committed'],
+    ]);
+    expect(step1.eventsLog[0]).not.toMatch(/Lag is 0/);
+    expect(step1.eventsLog[0]).toContain('[Step 1 / rewind_batch]');
+    expect(step1.eventsLog[0]).toContain('P0@0..2: 3 records committed.');
+    expect(step1.eventsLog[0]).toContain('Lag now 15.');
+
+    // Step 2 hits the transient error at P0@3: rewound, then P1 is polled.
+    const step2 = stepKafkaConsumer(step1, 'rewind_batch', 3);
+    expect(step2.lastBatch[0]).toMatchObject({ partition: 0, offset: 3, outcome: 'rewound' });
+    expect(step2.lastBatch.slice(1).every((e) => e.partition === 1)).toBe(true);
+
+    // A genuinely drained topic is the only case allowed to say "Lag is 0".
+    let drained = createKafkaSimulation(3, 6);
+    for (let i = 0; i < 6; i += 1) {
+      drained = stepKafkaConsumer(drained, 'dlq_route', 6);
+    }
+    expect(getTotalLag(drained)).toBe(0);
+    const idle = stepKafkaConsumer(drained, 'dlq_route', 6);
+    expect(idle.lastBatch).toEqual([]);
+    expect(idle.eventsLog[0]).toMatch(/Lag is 0/);
+  });
+
   it('models Flink event-time watermark late-data drop, side-output, and allowed lateness', () => {
     const droppedRun = simulateFlinkWatermark(SAMPLE_WATERMARK_EVENTS, {
       windowSizeSec: 30,

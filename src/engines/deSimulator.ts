@@ -21,6 +21,23 @@ export interface DlqEntry {
   reason: string;
 }
 
+export type KafkaBatchOutcome =
+  | 'committed'
+  | 'retry_cleared'
+  | 'rewound'
+  | 'dlq'
+  | 'lost'
+  | 'stuck';
+
+/** One record touched by the most recent poll, in poll order. */
+export interface KafkaBatchEvent {
+  partition: number;
+  offset: number;
+  kind: KafkaMessageKind;
+  outcome: KafkaBatchOutcome;
+  detail: string;
+}
+
 export interface KafkaSimState {
   partitionCount: number;
   partitions: KafkaMessageRecord[][];
@@ -32,6 +49,8 @@ export interface KafkaSimState {
   poisonLoopDetected: boolean;
   stepCount: number;
   eventsLog: string[];
+  /** Records touched by the most recent poll (empty before the first step). */
+  lastBatch: KafkaBatchEvent[];
 }
 
 export function createKafkaSimulation(
@@ -88,20 +107,63 @@ export function createKafkaSimulation(
     consecutiveStalls: 0,
     poisonLoopDetected: false,
     stepCount: 0,
+    lastBatch: [],
     eventsLog: [
       `Initialized ${safePartitions} partitions (${safePartitions * safeMessages} messages). Poison pill DataError at P${poisonPartition}@offset=2; transient OperationalError at P${transientPartition}@offset=3.`,
     ],
   };
 }
 
-export function getTotalLag(state: KafkaSimState): number {
+function computeLag(
+  partitions: KafkaMessageRecord[][],
+  committedOffsets: Record<number, number>,
+  partitionCount: number,
+): number {
   let lag = 0;
-  for (let p = 0; p < state.partitionCount; p += 1) {
-    const records = state.partitions[p] ?? [];
-    const committed = state.committedOffsets[p] ?? 0;
+  for (let p = 0; p < partitionCount; p += 1) {
+    const records = partitions[p] ?? [];
+    const committed = committedOffsets[p] ?? 0;
     lag += Math.max(0, records.length - committed);
   }
   return lag;
+}
+
+export function getTotalLag(state: KafkaSimState): number {
+  return computeLag(state.partitions, state.committedOffsets, state.partitionCount);
+}
+
+/**
+ * Collapse a poll's per-record events into readable log fragments. Consecutive
+ * plain commits on one partition become a single range ("P0@0..2: 3 committed").
+ */
+function summarizeBatchEvents(events: KafkaBatchEvent[]): string[] {
+  const parts: string[] = [];
+  let i = 0;
+  while (i < events.length) {
+    const ev = events[i];
+    if (ev.outcome !== 'committed') {
+      parts.push(ev.detail);
+      i += 1;
+      continue;
+    }
+    let j = i;
+    while (
+      j + 1 < events.length &&
+      events[j + 1].outcome === 'committed' &&
+      events[j + 1].partition === ev.partition &&
+      events[j + 1].offset === events[j].offset + 1
+    ) {
+      j += 1;
+    }
+    const count = j - i + 1;
+    parts.push(
+      count === 1
+        ? `P${ev.partition}@${ev.offset}: committed.`
+        : `P${ev.partition}@${ev.offset}..${events[j].offset}: ${count} records committed.`,
+    );
+    i = j + 1;
+  }
+  return parts;
 }
 
 export function stepKafkaConsumer(
@@ -114,7 +176,14 @@ export function stepKafkaConsumer(
   const committedOffsets: Record<number, number> = { ...state.committedOffsets };
   const dlqMessages = [...state.dlqMessages];
   const lostOffsets = [...state.lostOffsets];
-  const stepLogs: string[] = [];
+  const batch: KafkaBatchEvent[] = [];
+  const record = (
+    rec: KafkaMessageRecord,
+    outcome: KafkaBatchOutcome,
+    detail: string,
+  ): void => {
+    batch.push({ partition: rec.partition, offset: rec.offset, kind: rec.kind, outcome, detail });
+  };
 
   let processedCount = state.processedCount;
   let consecutiveStalls = state.consecutiveStalls;
@@ -122,7 +191,8 @@ export function stepKafkaConsumer(
   let hitPoisonRewind = false;
   let advancedAnyOffset = false;
 
-  // Poll round-robin across partitions up to safeBatch total records.
+  // Poll partitions in index order (drain P0 first, then P1, ...) up to safeBatch
+  // total records, mirroring a single getmany(max_records=N) call.
   let remaining = safeBatch;
   for (let p = 0; p < state.partitionCount && remaining > 0; p += 1) {
     const records = partitions[p];
@@ -138,6 +208,7 @@ export function stepKafkaConsumer(
         committedOffsets[p] = cursor;
         processedCount += 1;
         advancedAnyOffset = true;
+        record(rec, 'committed', `P${p}@${rec.offset}: committed.`);
         continue;
       }
 
@@ -147,7 +218,7 @@ export function stepKafkaConsumer(
         committedOffsets[p] = cursor;
         processedCount += 1;
         advancedAnyOffset = true;
-        stepLogs.push(`P${p}@${rec.offset}: OperationalError cleared on retry -> committed.`);
+        record(rec, 'retry_cleared', `P${p}@${rec.offset}: OperationalError cleared on retry -> committed.`);
         continue;
       }
 
@@ -163,11 +234,15 @@ export function stepKafkaConsumer(
           cursor += 1;
           committedOffsets[p] = cursor;
           advancedAnyOffset = true;
-          stepLogs.push(
+          record(
+            rec,
+            'lost',
             `P${p}@${rec.offset}: OperationalError committed blindly -> SILENT DATA LOSS.`,
           );
         } else {
-          stepLogs.push(
+          record(
+            rec,
+            'rewound',
             `P${p}@${rec.offset}: OperationalError raised (attempt ${rec.transientAttempts}) -> rewound P${p} without committing.`,
           );
           break;
@@ -186,7 +261,9 @@ export function stepKafkaConsumer(
         cursor += 1;
         committedOffsets[p] = cursor;
         advancedAnyOffset = true;
-        stepLogs.push(
+        record(
+          rec,
+          'lost',
           `P${p}@${rec.offset}: Poison DataError committed blindly -> unrecorded drop.`,
         );
       } else if (policy === 'dlq_route') {
@@ -201,12 +278,16 @@ export function stepKafkaConsumer(
         cursor += 1;
         committedOffsets[p] = cursor;
         advancedAnyOffset = true;
-        stepLogs.push(
+        record(
+          rec,
+          'dlq',
           `P${p}@${rec.offset}: DataError isolated to DLQ -> offset committed past poison pill.`,
         );
       } else {
         hitPoisonRewind = true;
-        stepLogs.push(
+        record(
+          rec,
+          'stuck',
           `P${p}@${rec.offset}: DataError in rewind_batch -> seek(${committedOffsets[p] ?? 0}) keeps partition stuck!`,
         );
         break;
@@ -224,10 +305,16 @@ export function stepKafkaConsumer(
   }
 
   const nextStep = state.stepCount + 1;
+  const lagAfter = computeLag(partitions, committedOffsets, state.partitionCount);
+  // Only claim "lag is 0" when the poll genuinely found nothing to read. A batch
+  // of clean commits must still be logged (regression: Step 1 used to report
+  // "Lag is 0" after committing three valid records with lag 15 remaining).
   const summaryLog =
-    stepLogs.length > 0
-      ? `[Step ${nextStep} / ${policy}] ${stepLogs.join(' | ')}`
-      : `[Step ${nextStep} / ${policy}] Lag is 0 — no new messages to consume.`;
+    batch.length > 0
+      ? `[Step ${nextStep} / ${policy}] ${summarizeBatchEvents(batch).join(' | ')} Lag now ${lagAfter}.`
+      : lagAfter === 0
+        ? `[Step ${nextStep} / ${policy}] Lag is 0 — no new messages to consume.`
+        : `[Step ${nextStep} / ${policy}] No records polled; lag ${lagAfter} remains.`;
 
   return {
     partitionCount: state.partitionCount,
@@ -239,6 +326,7 @@ export function stepKafkaConsumer(
     consecutiveStalls,
     poisonLoopDetected,
     stepCount: nextStep,
+    lastBatch: batch,
     eventsLog: [summaryLog, ...state.eventsLog].slice(0, 14),
   };
 }

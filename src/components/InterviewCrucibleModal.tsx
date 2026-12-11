@@ -47,6 +47,8 @@ export interface InterviewCrucibleModalProps {
 const DIAGNOSTIC_BUDGET_SEC = 15 * 60;
 const INTERVIEW_BUDGET_SEC = 30 * 60;
 const CRUCIBLE_MODAL_TABS: readonly ('diagnostic' | 'interview')[] = ['diagnostic', 'interview'];
+type SprintSection = 'drills' | 'sql' | 'design' | 'recall';
+const SPRINT_SECTIONS: readonly SprintSection[] = ['drills', 'sql', 'design', 'recall'];
 
 let cachedChaptersPromise: Promise<ChapterDefinition[]> | null = null;
 
@@ -155,6 +157,7 @@ export function InterviewCrucibleModal({
   const [diagResult, setDiagResult] = useState<DiagnosticScoreResult | null>(null);
   const [diagSecondsLeft, setDiagSecondsLeft] = useState<number>(DIAGNOSTIC_BUDGET_SEC);
   const [diagTimerRunning, setDiagTimerRunning] = useState<boolean>(false);
+  const [diagIndex, setDiagIndex] = useState<number>(0);
 
   const ensureDiagnosticChapters = useCallback(() => {
     if (diagChapters) {
@@ -238,6 +241,7 @@ export function InterviewCrucibleModal({
     setDiagSeed((prev) => prev + 1);
     setDiagAnswers({});
     setDiagResult(null);
+    setDiagIndex(0);
     setDiagSecondsLeft(DIAGNOSTIC_BUDGET_SEC);
     setDiagTimerRunning(true);
   };
@@ -248,6 +252,7 @@ export function InterviewCrucibleModal({
   const [sprintSeed, setSprintSeed] = useState<number>(1);
   const [sprintSecondsLeft, setSprintSecondsLeft] = useState<number>(INTERVIEW_BUDGET_SEC);
   const [sprintTimerRunning, setSprintTimerRunning] = useState<boolean>(true);
+  const [sprintSection, setSprintSection] = useState<SprintSection>('drills');
 
   const [drillHypotheses, setDrillHypotheses] = useState<Record<string, string>>({});
   const [drillHypothesisFeedback, setDrillHypothesisFeedback] = useState<
@@ -388,6 +393,7 @@ export function InterviewCrucibleModal({
     setRevealedCardIds({});
     setCardGrades({});
     setSprintScore(null);
+    setSprintSection('drills');
   };
 
   const sprintLocked = Boolean(sprintScore);
@@ -417,6 +423,53 @@ export function InterviewCrucibleModal({
 
   const savedDiagnostic = progress.diagnosticResult;
 
+  const diagCurrentIndex = Math.min(diagIndex, Math.max(0, diagQuestions.length - 1));
+  const diagCurrent = diagQuestions[diagCurrentIndex];
+  const diagTimerPct = Math.max(
+    0,
+    Math.min(100, Math.round((diagSecondsLeft / DIAGNOSTIC_BUDGET_SEC) * 100)),
+  );
+  const diagCorrectCount = diagResult
+    ? diagQuestions.filter((q) => diagAnswers[q.examQuestionId] === q.correctOptionId).length
+    : 0;
+
+  const { getTabProps: getSectionTabProps } = useTablistKeyboardNav(
+    SPRINT_SECTIONS,
+    sprintSection,
+    setSprintSection,
+  );
+  const designTotal = sprint.designScenario?.pushbackQuestions.length ?? 0;
+  const sectionMeta: Record<SprintSection, { label: string; weight: string; done: number; total: number }> = {
+    drills: { label: 'Chaos triage', weight: '25%', done: drillsAnsweredCount, total: sprint.drills.length },
+    sql: { label: 'SQL', weight: '35%', done: sqlEditedCount, total: sprint.sqlChallenges.length },
+    design: { label: 'Design pushback', weight: '25%', done: designAnsweredCount, total: designTotal },
+    recall: { label: 'Recall', weight: '15%', done: cardsGradedCount, total: sprint.flashcards.length },
+  };
+  const visibleSections = SPRINT_SECTIONS.filter(
+    (id) => id !== 'design' || Boolean(sprint.designScenario),
+  );
+
+  const timerTone = (secondsLeft: number) =>
+    secondsLeft <= 120 ? 'urgent' : secondsLeft <= 300 ? 'warn' : '';
+
+  const openChapter = (chId: string) => {
+    onOpenChapter(chId);
+    onClose(false);
+  };
+
+  const renderChapterChips = (chapterIds: string[], limit: number) => (
+    <div className="diagnostic-rec-list">
+      {chapterIds.slice(0, limit).map((chId) => {
+        const entry = getChapterIndexById(chId);
+        return (
+          <button key={chId} type="button" className="lx-btn ax-chapter-chip" onClick={() => openChapter(chId)}>
+            {entry ? `${entry.chapter.number} · ${entry.chapter.title}` : chId}
+          </button>
+        );
+      })}
+    </div>
+  );
+
   return (
     <div
       className="modal-backdrop"
@@ -427,42 +480,43 @@ export function InterviewCrucibleModal({
     >
       <div
         ref={dialogRef}
-        className="modal-dialog crucible-modal-dialog"
+        className="modal-dialog crucible-modal-dialog lx ax-crucible"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="panel-header">
+        <header className="ax-crucible-head">
           <div>
-            <h2 id="crucible-modal-title" className="panel-title">
-              Employment Crucible: Diagnostic &amp; Timed Mock Interview
+            <h2 id="crucible-modal-title" className="lx-title">
+              Employment crucible
             </h2>
-            <p className="panel-subtitle">
-              100% offline readiness assessment across all 8 curriculum units, Chaos triage, SQL
-              queries, Staff design pushback, and active-recall cards.
+            <p className="lx-lede">
+              Offline readiness checks: a placement diagnostic across all 8 units, and a timed mock
+              interview covering triage, SQL, design pushback and recall.
             </p>
           </div>
           <button
             ref={closeBtnRef}
             type="button"
-            className="btn btn-secondary btn-sm"
+            className="lx-btn ax-close"
             onClick={() => onClose(true)}
           >
             <span>Close</span>
             <span className="kbd-chip">Esc</span>
           </button>
-        </div>
+        </header>
 
-        <div className="tabs" role="tablist" aria-label="Crucible Assessment Modes">
+        <div className="lx-segmented ax-mode-tabs" role="tablist" aria-label="Crucible Assessment Modes">
           <button
             id="crucible-modal-tab-diagnostic"
             type="button"
             role="tab"
             aria-selected={activeTab === 'diagnostic'}
             aria-controls="crucible-modal-panel-diagnostic"
-            className={`tab-btn ${activeTab === 'diagnostic' ? 'active' : ''}`}
+            className={`lx-seg ${activeTab === 'diagnostic' ? 'is-active' : ''}`}
             onClick={() => setActiveTab('diagnostic')}
             {...getModalTabProps('diagnostic')}
           >
-            15-Min Diagnostic Placement Exam
+            Diagnostic
+            <span className="lx-seg-sub">15 min placement exam</span>
           </button>
           <button
             id="crucible-modal-tab-interview"
@@ -470,11 +524,12 @@ export function InterviewCrucibleModal({
             role="tab"
             aria-selected={activeTab === 'interview'}
             aria-controls="crucible-modal-panel-interview"
-            className={`tab-btn ${activeTab === 'interview' ? 'active' : ''}`}
+            className={`lx-seg ${activeTab === 'interview' ? 'is-active' : ''}`}
             onClick={() => setActiveTab('interview')}
             {...getModalTabProps('interview')}
           >
-            30-Min Timed Mock-Interview Crucible
+            Mock interview
+            <span className="lx-seg-sub">30 min timed sprint</span>
           </button>
         </div>
 
@@ -483,233 +538,233 @@ export function InterviewCrucibleModal({
             id="crucible-modal-panel-diagnostic"
             role="tabpanel"
             aria-labelledby="crucible-modal-tab-diagnostic"
-            className="stack"
+            className="ax-panel"
           >
-            <div className="crucible-timer-bar">
-              <div className="crucible-timer-row">
-                <div className="row-wrap">
-                  <span
-                    className={`crucible-timer-clock mono ${
-                      diagSecondsLeft <= 120
-                        ? 'urgent'
-                        : diagSecondsLeft <= 300
-                          ? 'warn'
-                          : ''
-                    }`}
-                  >
-                    {formatCountdown(diagSecondsLeft)}
-                  </span>
-                  <span className="badge badge-accent">
-                    Answered: {diagAnsweredCount}/{diagQuestions.length || 16}
-                  </span>
-                  <span className="badge mono">Exam Seed #{diagSeed}</span>
-                </div>
-                <div className="row-wrap">
+            <div className="crucible-timer-bar ax-timer">
+              <div className="ax-timer-main">
+                <span
+                  className={`crucible-timer-clock mono ${timerTone(diagSecondsLeft)}`}
+                  role="timer"
+                  aria-label={`Time left ${formatCountdown(diagSecondsLeft)}`}
+                >
+                  {formatCountdown(diagSecondsLeft)}
+                </span>
+                <span className="ax-timer-state">
+                  {diagResult
+                    ? 'Scored'
+                    : diagSecondsLeft === 0
+                      ? "Time's up"
+                      : diagTimerRunning
+                        ? 'Running'
+                        : 'Paused'}
+                </span>
+                <span className="ax-timer-meta">
+                  {diagAnsweredCount}/{diagQuestions.length || 16} answered · seed #{diagSeed}
+                </span>
+              </div>
+              <div className="ax-control-groups">
+                <div className="ax-control-group" role="group" aria-label="Timer">
                   <button
                     type="button"
-                    className="btn btn-secondary btn-sm"
+                    className="lx-btn"
                     disabled={Boolean(diagResult) || diagSecondsLeft === 0}
                     onClick={() => setDiagTimerRunning((prev) => !prev)}
                   >
-                    {diagTimerRunning ? 'Pause Timer' : 'Start 15m Timer'}
+                    {diagTimerRunning ? 'Pause timer' : 'Start 15m timer'}
                   </button>
+                </div>
+                <div className="ax-control-group" role="group" aria-label="Exam">
                   <button
                     type="button"
-                    className="btn btn-secondary btn-sm"
+                    className="lx-btn"
                     disabled={diagLoading}
                     onClick={handleResetDiagnostic}
                   >
-                    New Diagnostic Exam
+                    New exam
                   </button>
                 </div>
               </div>
               <div className="crucible-timer-track" aria-hidden="true">
-                <div
-                  className="crucible-timer-fill"
-                  style={{
-                    width: `${Math.max(
-                      0,
-                      Math.min(100, Math.round((diagSecondsLeft / DIAGNOSTIC_BUDGET_SEC) * 100)),
-                    )}%`,
-                  }}
-                />
+                <div className="crucible-timer-fill" style={{ width: `${diagTimerPct}%` }} />
               </div>
             </div>
 
             {savedDiagnostic && !diagResult && (
-              <div className="callout stack" style={{ gap: 8 }}>
-                <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-                  <strong>
-                    Latest Saved Diagnostic ({formatShortDate(savedDiagnostic.takenAt)}):{' '}
+              <details className="ax-disclosure">
+                <summary>
+                  <span className="ax-disclosure-title">Last saved result</span>
+                  <span className="ax-disclosure-meta">
                     {savedDiagnostic.totalCorrect}/{savedDiagnostic.totalQuestions} (
                     {Math.round(
-                      (savedDiagnostic.totalCorrect /
-                        Math.max(1, savedDiagnostic.totalQuestions)) *
+                      (savedDiagnostic.totalCorrect / Math.max(1, savedDiagnostic.totalQuestions)) *
                         100,
                     )}
-                    %)
-                  </strong>
-                  <span className="badge badge-accent">
-                    {savedDiagnostic.recommendedChapters.length} recommended
+                    %) · {formatShortDate(savedDiagnostic.takenAt)}
                   </span>
+                </summary>
+                <div className="ax-disclosure-body">
+                  {savedDiagnostic.recommendedChapters.length > 0 ? (
+                    <>
+                      <p className="lx-hint">
+                        {savedDiagnostic.recommendedChapters.length} recommended chapters. Open one
+                        to study it now.
+                      </p>
+                      {renderChapterChips(savedDiagnostic.recommendedChapters, 8)}
+                    </>
+                  ) : (
+                    <p className="lx-hint">No chapters were flagged for review.</p>
+                  )}
                 </div>
-                {savedDiagnostic.recommendedChapters.length > 0 && (
-                  <div className="diagnostic-rec-list">
-                    {savedDiagnostic.recommendedChapters.slice(0, 8).map((chId) => {
-                      const entry = getChapterIndexById(chId);
-                      return (
-                        <button
-                          key={chId}
-                          type="button"
-                          className="btn btn-secondary btn-sm"
-                          onClick={() => {
-                            onOpenChapter(chId);
-                            onClose(false);
-                          }}
-                        >
-                          {entry ? `${entry.chapter.number}: ${entry.chapter.title}` : chId}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
+              </details>
             )}
 
             {diagLoading && (
-              <div className="callout">
-                Loading full 8-Act diagnostic quiz bank asynchronously...
+              <div className="lx-verdict tone-info" role="status">
+                <p className="lx-verdict-body">Loading the 8-unit diagnostic question bank...</p>
               </div>
             )}
 
             {diagLoadError && (
-              <div className="callout callout-err row-wrap" role="alert">
-                <span>{diagLoadError}</span>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => ensureDiagnosticChapters()}
-                >
-                  Retry Load
+              <div className="lx-verdict tone-err" role="alert">
+                <div className="lx-verdict-text">
+                  <p className="lx-verdict-title">Could not load the question bank</p>
+                  <p className="lx-verdict-body">{diagLoadError}</p>
+                </div>
+                <button type="button" className="lx-btn" onClick={() => ensureDiagnosticChapters()}>
+                  Retry load
                 </button>
               </div>
             )}
 
             {diagResult && (
-              <div
-                className={`callout stack ${
+              <section
+                className={`ax-result ${
                   diagResult.readinessScorePct >= 75
-                    ? 'callout-ok'
+                    ? 'tone-ok'
                     : diagResult.readinessScorePct >= 50
-                      ? 'callout-warn'
-                      : 'callout-err'
+                      ? 'tone-warn'
+                      : 'tone-err'
                 }`}
                 role="status"
                 aria-live="polite"
               >
-                <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-                  <strong>{diagResult.summary}</strong>
-                  <span className="badge badge-accent mono">
-                    Readiness: {diagResult.readinessScorePct}%
-                  </span>
+                <div className="ax-result-head">
+                  <div>
+                    <p className="ax-eyebrow">Readiness</p>
+                    <p className="ax-result-score">{diagResult.readinessScorePct}%</p>
+                  </div>
+                  <p className="ax-result-summary">{diagResult.summary}</p>
                 </div>
-
-                <div className="diagnostic-act-bars">
-                  {diagResult.actBreakdown.map((row) => (
-                    <div key={row.actId} className="diagnostic-act-row">
-                      <div className="diagnostic-act-head">
-                        <span>{actTitleById.get(row.actId) ?? row.actId}</span>
-                        <span className="mono">
-                          {row.correct}/{row.total} ({row.accuracyPct}%)
-                        </span>
-                      </div>
-                      <div className="progress-bar">
-                        <div
-                          className={`diagnostic-bar-fill ${
-                            row.accuracyPct >= 100
-                              ? 'strong'
-                              : row.accuracyPct >= 50
-                                ? 'mid'
-                                : 'weak'
-                          }`}
-                          style={{ width: `${row.accuracyPct}%` }}
-                        />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                {diagResult.recommendedChapters.length > 0 && (
-                  <div className="stack" style={{ gap: 6 }}>
-                    <span className="field-label">
-                      Recommended Chapters to Study First (click to jump):
+                <details className="ax-disclosure" open>
+                  <summary>
+                    <span className="ax-disclosure-title">By unit</span>
+                    <span className="ax-disclosure-meta">
+                      {diagResult.totalCorrect}/{diagResult.totalQuestions} correct
                     </span>
-                    <div className="diagnostic-rec-list">
-                      {diagResult.recommendedChapters.slice(0, 10).map((chId) => {
-                        const entry = getChapterIndexById(chId);
-                        return (
-                          <button
-                            key={chId}
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            onClick={() => {
-                              onOpenChapter(chId);
-                              onClose(false);
-                            }}
-                          >
-                            {entry ? `${entry.chapter.number}: ${entry.chapter.title}` : chId}
-                          </button>
-                        );
-                      })}
-                    </div>
+                  </summary>
+                  <div className="ax-disclosure-body diagnostic-act-bars">
+                    {diagResult.actBreakdown.map((row) => (
+                      <div key={row.actId} className="diagnostic-act-row">
+                        <div className="diagnostic-act-head">
+                          <span>{actTitleById.get(row.actId) ?? row.actId}</span>
+                          <span className="mono">
+                            {row.correct}/{row.total} ({row.accuracyPct}%)
+                          </span>
+                        </div>
+                        <div className="progress-bar">
+                          <div
+                            className={`diagnostic-bar-fill ${
+                              row.accuracyPct >= 100
+                                ? 'strong'
+                                : row.accuracyPct >= 50
+                                  ? 'mid'
+                                  : 'weak'
+                            }`}
+                            style={{ width: `${row.accuracyPct}%` }}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </details>
+                {diagResult.recommendedChapters.length > 0 && (
+                  <div className="ax-field">
+                    <span className="ax-field-label">Study these first</span>
+                    {renderChapterChips(diagResult.recommendedChapters, 10)}
                   </div>
                 )}
-              </div>
+              </section>
             )}
 
-            {!diagLoading && !diagLoadError && diagQuestions.length > 0 && (
-              <div className="stack">
-                {diagQuestions.map((item, idx) => {
+            {!diagLoading && !diagLoadError && diagQuestions.length > 0 && diagCurrent && (
+              <>
+                <nav className="ax-qnav" aria-label="Diagnostic questions">
+                  {diagQuestions.map((item, idx) => {
+                    const chosen = diagAnswers[item.examQuestionId];
+                    const state = diagResult
+                      ? chosen === item.correctOptionId
+                        ? 'is-right'
+                        : 'is-wrong'
+                      : chosen
+                        ? 'is-answered'
+                        : '';
+                    const stateLabel = diagResult
+                      ? chosen === item.correctOptionId
+                        ? 'correct'
+                        : 'missed'
+                      : chosen
+                        ? 'answered'
+                        : 'unanswered';
+                    return (
+                      <button
+                        key={item.examQuestionId}
+                        type="button"
+                        className={`ax-qnav-dot ${state}`}
+                        aria-current={idx === diagCurrentIndex ? 'step' : undefined}
+                        aria-label={`Question ${idx + 1}, ${stateLabel}`}
+                        onClick={() => setDiagIndex(idx)}
+                      >
+                        {idx + 1}
+                      </button>
+                    );
+                  })}
+                </nav>
+
+                {(() => {
+                  const item = diagCurrent;
                   const chosen = diagAnswers[item.examQuestionId];
                   const isCorrect = chosen === item.correctOptionId;
                   return (
-                    <div key={item.examQuestionId} className="quiz-question-card">
-                      <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-                        <div className="row-wrap">
-                          <span className="chapter-num-tag mono">Q{idx + 1}</span>
-                          <span className="badge">
-                            {actTitleById.get(item.actId) ?? item.actId}
-                          </span>
-                          <span className="badge mono">
-                            Ch {item.chapterNumber}
-                          </span>
+                    <article
+                      key={item.examQuestionId}
+                      className="ax-qcard"
+                      aria-labelledby="crucible-diag-question"
+                    >
+                      <div className="ax-card-top">
+                        <div className="ax-tags">
+                          <span className="ax-tag">Q{diagCurrentIndex + 1} of {diagQuestions.length}</span>
+                          <span className="ax-tag">{actTitleById.get(item.actId) ?? item.actId}</span>
+                          <span className="ax-tag">Ch {item.chapterNumber}</span>
                         </div>
                         {diagResult && (
-                          <span className={`badge ${isCorrect ? 'badge-ok' : 'badge-err'}`}>
-                            {isCorrect ? (
-                              <>
-                                <CheckIcon size={12} />
-                                <span>Correct</span>
-                              </>
-                            ) : (
-                              <>
-                                <XMarkIcon size={12} />
-                                <span>Missed</span>
-                              </>
-                            )}
+                          <span className={`ax-tag ${isCorrect ? 'tone-ok' : 'tone-err'}`}>
+                            {isCorrect ? <CheckIcon size={12} /> : <XMarkIcon size={12} />}
+                            <span>{isCorrect ? 'Correct' : chosen ? 'Missed' : 'Unanswered'}</span>
                           </span>
                         )}
                       </div>
 
-                      <div>
-                        <strong>
-                          <InlineText text={item.question} />
-                        </strong>
-                      </div>
+                      <p id="crucible-diag-question" className="ax-question-text">
+                        <InlineText text={item.question} />
+                      </p>
 
-                      {item.codeSnippet && <pre className="code-block">{item.codeSnippet}</pre>}
+                      {item.codeSnippet && (
+                        <pre className="code-block ax-code" tabIndex={0}>
+                          {item.codeSnippet}
+                        </pre>
+                      )}
 
-                      <div className="quiz-options">
+                      <div className="quiz-options ax-options" role="group" aria-label="Answer options">
                         {item.options.map((opt, optIdx) => {
                           const letter = String.fromCharCode(65 + optIdx);
                           const isChosen = chosen === opt.id;
@@ -724,7 +779,7 @@ export function InterviewCrucibleModal({
                           }
 
                           return (
-                            <div key={opt.id} className="stack" style={{ gap: 4 }}>
+                            <div key={opt.id} className="ax-option">
                               <button
                                 type="button"
                                 className={cls}
@@ -751,41 +806,64 @@ export function InterviewCrucibleModal({
                                 </span>
                               </button>
                               {diagResult && (isChosen || isRight) && (
-                                <div className="quiz-explanation">
-                                  <strong>
-                                    {isRight ? 'Correct Explanation:' : 'Your Choice:'}
-                                  </strong>{' '}
+                                <p className="ax-option-note">
+                                  <strong>{isRight ? 'Why this is right.' : 'Your choice.'}</strong>{' '}
                                   <InlineText text={opt.explanation} />
-                                </div>
+                                </p>
                               )}
                             </div>
                           );
                         })}
                       </div>
-                    </div>
+                    </article>
                   );
-                })}
+                })()}
 
-                <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    disabled={Boolean(diagResult) || diagAnsweredCount === 0}
-                    onClick={handleSubmitDiagnostic}
-                  >
-                    Score Diagnostic Exam ({diagAnsweredCount}/{diagQuestions.length} answered)
-                  </button>
-                  {diagResult && (
+                <footer className="ax-footer">
+                  <div className="ax-nav" role="group" aria-label="Question navigation">
                     <button
                       type="button"
-                      className="btn btn-secondary"
-                      onClick={handleResetDiagnostic}
+                      className="lx-btn"
+                      disabled={diagCurrentIndex === 0}
+                      onClick={() => setDiagIndex(diagCurrentIndex - 1)}
                     >
-                      Retake with Fresh Sample
+                      Prev
                     </button>
-                  )}
-                </div>
-              </div>
+                    <span className="ax-nav-count" aria-live="polite">
+                      {diagCurrentIndex + 1} / {diagQuestions.length}
+                    </span>
+                    <button
+                      type="button"
+                      className="lx-btn"
+                      disabled={diagCurrentIndex >= diagQuestions.length - 1}
+                      onClick={() => setDiagIndex(diagCurrentIndex + 1)}
+                    >
+                      Next
+                    </button>
+                  </div>
+                  <div className="ax-actions">
+                    {diagResult ? (
+                      <>
+                        <span className="ax-timer-meta">
+                          {diagCorrectCount}/{diagQuestions.length} correct
+                        </span>
+                        <button type="button" className="lx-btn lx-btn-go" onClick={handleResetDiagnostic}>
+                          Retake with a fresh sample
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        className="lx-btn lx-btn-go"
+                        disabled={diagAnsweredCount === 0}
+                        onClick={handleSubmitDiagnostic}
+                      >
+                        Score exam ({diagAnsweredCount}/{diagQuestions.length} answered)
+                      </button>
+                    )}
+                  </div>
+                </footer>
+              </>
             )}
 
             <AiStudioTip
@@ -804,474 +882,530 @@ export function InterviewCrucibleModal({
             id="crucible-modal-panel-interview"
             role="tabpanel"
             aria-labelledby="crucible-modal-tab-interview"
-            className="stack"
+            className="ax-panel"
           >
-            <div className="crucible-timer-bar">
-              <div className="crucible-timer-row">
-                <div className="row-wrap">
-                  <span
-                    className={`crucible-timer-clock mono ${
-                      sprintSecondsLeft <= 120
-                        ? 'urgent'
-                        : sprintSecondsLeft <= 300
-                          ? 'warn'
-                          : ''
-                    }`}
-                  >
-                    {formatCountdown(sprintSecondsLeft)}
-                  </span>
-                  <span className="badge">Drills {drillsAnsweredCount}/{sprint.drills.length}</span>
-                  <span className="badge">SQL {sqlEditedCount}/{sprint.sqlChallenges.length}</span>
-                  <span className="badge">
-                    Design {designAnsweredCount}/
-                    {sprint.designScenario?.pushbackQuestions.length ?? 0}
-                  </span>
-                  <span className="badge">Cards {cardsGradedCount}/{sprint.flashcards.length}</span>
-                </div>
-                <div className="row-wrap">
+            <div className="crucible-timer-bar ax-timer">
+              <div className="ax-timer-main">
+                <span
+                  className={`crucible-timer-clock mono ${timerTone(sprintSecondsLeft)}`}
+                  role="timer"
+                  aria-label={`Time left ${formatCountdown(sprintSecondsLeft)}`}
+                >
+                  {formatCountdown(sprintSecondsLeft)}
+                </span>
+                <span className="ax-timer-state">
+                  {sprintLocked
+                    ? 'Recorded'
+                    : sprintSecondsLeft === 0
+                      ? "Time's up"
+                      : sprintTimerRunning
+                        ? 'Running'
+                        : 'Paused'}
+                </span>
+                <span className="ax-timer-meta">Sprint #{sprintSeed}</span>
+              </div>
+              <div className="ax-control-groups">
+                <div className="ax-control-group" role="group" aria-label="Timer">
                   <button
                     type="button"
-                    className="btn btn-secondary btn-sm"
+                    className="lx-btn"
                     disabled={sprintLocked || sprintSecondsLeft === 0}
                     onClick={() => setSprintTimerRunning((prev) => !prev)}
                   >
                     {sprintTimerRunning ? 'Pause' : 'Resume'}
                   </button>
+                </div>
+                <div className="ax-control-group" role="group" aria-label="Sprint">
+                  <button type="button" className="lx-btn" onClick={handleNewSprint}>
+                    New sprint (#{sprintSeed + 1})
+                  </button>
                   <button
                     type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={handleNewSprint}
+                    className="lx-btn lx-btn-go"
+                    disabled={sprintLocked}
+                    onClick={handleSubmitSprint}
                   >
-                    New Sprint (#{sprintSeed + 1})
+                    {sprintLocked ? 'Recorded' : 'Submit & grade'}
                   </button>
                 </div>
               </div>
               <div className="crucible-timer-track" aria-hidden="true">
-                <div
-                  className="crucible-timer-fill"
-                  style={{ width: `${sprintTimerPct}%` }}
-                />
+                <div className="crucible-timer-fill" style={{ width: `${sprintTimerPct}%` }} />
               </div>
             </div>
 
             {sprintScore && (
-              <div
-                className={`callout stack ${
+              <section
+                className={`ax-result ${
                   sprintScore.scorePct >= 80
-                    ? 'callout-ok'
+                    ? 'tone-ok'
                     : sprintScore.scorePct >= 55
-                      ? 'callout-warn'
-                      : 'callout-err'
+                      ? 'tone-warn'
+                      : 'tone-err'
                 }`}
                 role="status"
                 aria-live="polite"
               >
-                <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-                  <strong>Verdict: {sprintScore.readinessBand}</strong>
-                  <span className="badge badge-accent mono">
-                    Composite Score: {sprintScore.scorePct}% ({formatCountdown(sprintScore.durationSec)} used)
-                  </span>
+                <div className="ax-result-head">
+                  <div>
+                    <p className="ax-eyebrow">Composite score</p>
+                    <p className="ax-result-score">{sprintScore.scorePct}%</p>
+                  </div>
+                  <p className="ax-result-summary">
+                    <strong>{sprintScore.readinessBand}</strong>
+                    <span className="ax-timer-meta">
+                      {' '}
+                      · {formatCountdown(sprintScore.durationSec)} used
+                    </span>
+                  </p>
                 </div>
-                <div className="metric-grid">
-                  <div className="metric-card">
-                    <span className="metric-value">
+                <dl className="lx-stats ax-stats">
+                  <div className="lx-stat">
+                    <dt>Chaos drills (25%)</dt>
+                    <dd>
                       {sprintScore.sectionBreakdown.drills.passed}/
                       {sprintScore.sectionBreakdown.drills.total}
-                    </span>
-                    <span className="metric-label">Chaos Drills (25%)</span>
+                    </dd>
                   </div>
-                  <div className="metric-card">
-                    <span className="metric-value">
-                      {sprintScore.sectionBreakdown.sql.passed}/
-                      {sprintScore.sectionBreakdown.sql.total}
-                    </span>
-                    <span className="metric-label">SQL Crucible (35%)</span>
+                  <div className="lx-stat">
+                    <dt>SQL (35%)</dt>
+                    <dd>
+                      {sprintScore.sectionBreakdown.sql.passed}/{sprintScore.sectionBreakdown.sql.total}
+                    </dd>
                   </div>
-                  <div className="metric-card">
-                    <span className="metric-value">
-                      {sprintScore.sectionBreakdown.design.scorePct}%
-                    </span>
-                    <span className="metric-label">Design Pushback (25%)</span>
+                  <div className="lx-stat">
+                    <dt>Design (25%)</dt>
+                    <dd>{sprintScore.sectionBreakdown.design.scorePct}%</dd>
                   </div>
-                  <div className="metric-card">
-                    <span className="metric-value">
+                  <div className="lx-stat">
+                    <dt>Recall (15%)</dt>
+                    <dd>
                       {sprintScore.sectionBreakdown.flashcards.passed}/
                       {sprintScore.sectionBreakdown.flashcards.total}
-                    </span>
-                    <span className="metric-label">Active Recall (15%)</span>
+                    </dd>
                   </div>
-                </div>
-                <ul className="lesson-bullets">
-                  {sprintScore.feedback.map((line, i) => (
-                    <li key={i}>
-                      <InlineText text={line} />
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
-            {/* Section 1: 2 Chaos Drills */}
-            <section className="crucible-section-card stack" aria-label="Chaos Triage Drills">
-              <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-                <h3 className="panel-title">Part 1: Production Chaos Triage (25% Weight)</h3>
-                <span className="badge mono">{sprint.drills.length} Incidents</span>
-              </div>
-
-              {sprint.drills.map((item, idx) => {
-                const { drill, shuffledOptions } = item;
-                const chosen = drillAnswers[drill.id];
-                const hypFeedback = drillHypothesisFeedback[drill.id];
-                const isCorrect = chosen === drill.correctOptionId;
-
-                return (
-                  <div key={drill.id} className="quiz-question-card">
-                    <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-                      <div className="row-wrap">
-                        <span className="chapter-num-tag mono">Drill {idx + 1}</span>
-                        <span className="badge badge-accent">{drill.track.toUpperCase()}</span>
-                        <span className="badge">{drill.severity.toUpperCase()}</span>
-                      </div>
-                      {sprintScore && (
-                        <span className={`badge ${isCorrect ? 'badge-ok' : 'badge-err'}`}>
-                          {isCorrect ? 'Passed' : 'Missed'}
-                        </span>
-                      )}
-                    </div>
-
-                    <strong>{drill.title}</strong>
-                    <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)' }}>
-                      {drill.symptom}
-                    </p>
-                    <pre className="code-block">{drill.artifactCode}</pre>
-
-                    <div className="hypothesis-box">
-                      <label className="field-label" htmlFor={`sprint-hyp-${drill.id}`}>
-                        Root-Cause Hypothesis (optional drill prep before picking an option)
-                      </label>
-                      <textarea
-                        id={`sprint-hyp-${drill.id}`}
-                        className="input"
-                        rows={2}
-                        disabled={sprintLocked}
-                        placeholder="Identify the failing component or invariant..."
-                        value={drillHypotheses[drill.id] ?? ''}
-                        onChange={(e) =>
-                          setDrillHypotheses((prev) => ({
-                            ...prev,
-                            [drill.id]: e.target.value,
-                          }))
-                        }
-                      />
-                      <div className="hypothesis-actions">
-                        <button
-                          type="button"
-                          className="btn btn-secondary btn-sm"
-                          disabled={sprintLocked}
-                          onClick={() =>
-                            handleCheckDrillHypothesis(
-                              drill.id,
-                              drill.rootCause,
-                              drill.diagnosticKeywords,
-                            )
-                          }
-                        >
-                          Check Hypothesis Signal
-                        </button>
-                      </div>
-                      {hypFeedback && (
-                        <div
-                          role="status"
-                          aria-live="polite"
-                          className={`callout ${
-                            hypFeedback.passed ? 'callout-ok' : 'callout-warn'
-                          }`}
-                        >
-                          {hypFeedback.feedback}
-                        </div>
-                      )}
-                    </div>
-
-                    <div>
-                      <strong>
-                        <InlineText text={drill.question} />
-                      </strong>
-                    </div>
-
-                    <div className="quiz-options">
-                      {shuffledOptions.map((opt, optIdx) => {
-                        const letter = String.fromCharCode(65 + optIdx);
-                        const isChosen = chosen === opt.id;
-                        const isRight = opt.id === drill.correctOptionId;
-                        let cls = 'quiz-option-btn';
-                        if (!sprintScore && isChosen) {
-                          cls += ' selected';
-                        } else if (sprintScore && isRight) {
-                          cls += ' correct';
-                        } else if (sprintScore && isChosen && !isRight) {
-                          cls += ' wrong';
-                        }
-
-                        return (
-                          <div key={opt.id} className="stack" style={{ gap: 4 }}>
-                            <button
-                              type="button"
-                              className={cls}
-                              aria-pressed={isChosen}
-                              disabled={Boolean(sprintScore)}
-                              onClick={() =>
-                                setDrillAnswers((prev) => ({ ...prev, [drill.id]: opt.id }))
-                              }
-                            >
-                              <span className="quiz-option-key">{letter}</span>
-                              <span>
-                                <InlineText text={opt.label} />
-                              </span>
-                            </button>
-                            {sprintScore && (isChosen || isRight) && (
-                              <div className="quiz-explanation">
-                                <strong>{isRight ? 'Root Cause:' : 'Your Choice:'}</strong>{' '}
-                                <InlineText text={opt.explanation} />
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })}
-            </section>
-
-            {/* Section 2: 2 SQL Crucible Prompts */}
-            <section className="crucible-section-card stack" aria-label="SQL Crucible Prompts">
-              <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-                <h3 className="panel-title">Part 2: SQL Crucible Prompts (35% Weight)</h3>
-                <span className="badge mono">{sprint.sqlChallenges.length} Queries</span>
-              </div>
-
-              {sprint.sqlChallenges.map((challenge, idx) => {
-                const sqlText = sqlAnswers[challenge.id] ?? challenge.starterSql;
-                const evalRes = sqlFeedbackById[challenge.id];
-
-                return (
-                  <div key={challenge.id} className="quiz-question-card">
-                    <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-                      <div className="row-wrap">
-                        <span className="chapter-num-tag mono">SQL {idx + 1}</span>
-                        <span className="badge badge-accent">{challenge.dialect}</span>
-                        <span className="badge">{challenge.difficulty.toUpperCase()}</span>
-                      </div>
-                      {evalRes && (
-                        <span className={`badge ${evalRes.passed ? 'badge-ok' : 'badge-err'}`}>
-                          {evalRes.passed ? 'Passed' : `Score ${evalRes.scorePct}%`}
-                        </span>
-                      )}
-                    </div>
-
-                    <strong>{challenge.title}</strong>
-                    <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)' }}>
-                      {challenge.prompt}
-                    </p>
-                    <pre className="code-block">{challenge.schemaSql}</pre>
-
-                    <div className="field">
-                      <label className="field-label" htmlFor={`sprint-sql-${challenge.id}`}>
-                        Your SQL Solution
-                      </label>
-                      <textarea
-                        id={`sprint-sql-${challenge.id}`}
-                        className="input mono crucible-editor"
-                        rows={7}
-                        spellCheck={false}
-                        disabled={sprintLocked}
-                        value={sqlText}
-                        onChange={(e) =>
-                          setSqlAnswers((prev) => ({
-                            ...prev,
-                            [challenge.id]: e.target.value,
-                          }))
-                        }
-                      />
-                    </div>
-
-                    <div className="row-wrap">
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        disabled={sprintLocked}
-                        onClick={() => handleCheckSql(challenge.id)}
-                      >
-                        Check SQL Structure
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        disabled={sprintLocked}
-                        onClick={() =>
-                          setSqlAnswers((prev) => ({
-                            ...prev,
-                            [challenge.id]: challenge.starterSql,
-                          }))
-                        }
-                      >
-                        Reset Starter
-                      </button>
-                    </div>
-
-                    {evalRes && (
-                      <div
-                        className={`callout ${evalRes.passed ? 'callout-ok' : 'callout-err'}`}
-                        role="status"
-                      >
-                        <div>
-                          <strong>{evalRes.summary}</strong>
-                        </div>
-                        {evalRes.failedChecks.length > 0 && (
-                          <div style={{ marginTop: 4, fontSize: 12 }}>
-                            Missing: {evalRes.failedChecks.join('; ')}
-                          </div>
-                        )}
-                        {evalRes.antiPatternsTriggered.length > 0 && (
-                          <div style={{ marginTop: 4, fontSize: 12 }}>
-                            Anti-patterns: {evalRes.antiPatternsTriggered.join('; ')}
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </section>
-
-            {/* Section 3: 1 Staff System Design Pushback */}
-            {sprint.designScenario && (
-              <section
-                className="crucible-section-card stack"
-                aria-label="Staff System Design Pushback"
-              >
-                <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-                  <h3 className="panel-title">Part 3: Staff Design Pushback (25% Weight)</h3>
-                  <span className="badge badge-accent">{sprint.designScenario.roleBar}</span>
-                </div>
-
-                <strong>{sprint.designScenario.title}</strong>
-                <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)' }}>
-                  {sprint.designScenario.prompt}
-                </p>
-
-                <div className="stack">
-                  {sprint.designScenario.pushbackQuestions.map((question, qIdx) => (
-                    <div key={qIdx} className="field">
-                      <label
-                        className="field-label"
-                        htmlFor={`sprint-design-q-${qIdx}`}
-                      >
-                        Pushback {qIdx + 1}: {question}
-                      </label>
-                      <textarea
-                        id={`sprint-design-q-${qIdx}`}
-                        className="input"
-                        rows={3}
-                        disabled={sprintLocked}
-                        placeholder="Defend concrete mechanisms, invariants, failure modes, and quantitative trade-offs..."
-                        value={designAnswers[qIdx] ?? ''}
-                        onChange={(e) =>
-                          setDesignAnswers((prev) => ({
-                            ...prev,
-                            [qIdx]: e.target.value,
-                          }))
-                        }
-                      />
-                    </div>
-                  ))}
-                </div>
-
-                <div className="row-wrap">
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    disabled={sprintLocked}
-                    onClick={handleCheckDesign}
-                  >
-                    Evaluate Design Defense
-                  </button>
-                  {designFeedback && (
-                    <span
-                      className={`badge ${
-                        designFeedback.passed ? 'badge-ok' : 'badge-warn'
-                      }`}
-                    >
-                      {designFeedback.scorePct}% ({designFeedback.passed ? 'Pass >= 70%' : 'Revise'})
-                    </span>
-                  )}
-                </div>
-
-                {designFeedback && (
-                  <div
-                    className={`callout ${
-                      designFeedback.passed ? 'callout-ok' : 'callout-warn'
-                    }`}
-                  >
-                    <strong>{designFeedback.feedback}</strong>
-                    {designFeedback.missingPrompts.length > 0 && (
-                      <ul className="lesson-bullets" style={{ marginTop: 6 }}>
-                        {designFeedback.missingPrompts.map((msg, i) => (
-                          <li key={i}>{msg}</li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
+                </dl>
+                {sprintScore.feedback.length > 0 && (
+                  <details className="ax-disclosure">
+                    <summary>
+                      <span className="ax-disclosure-title">Feedback</span>
+                      <span className="ax-disclosure-meta">{sprintScore.feedback.length} notes</span>
+                    </summary>
+                    <ul className="ax-disclosure-body ax-bullets">
+                      {sprintScore.feedback.map((line, i) => (
+                        <li key={i}>
+                          <InlineText text={line} />
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
                 )}
               </section>
             )}
 
-            {/* Section 4: 5 Active-Recall Flashcards */}
-            <section
-              className="crucible-section-card stack"
-              aria-label="Active Recall Flashcards"
-            >
-              <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-                <h3 className="panel-title">Part 4: Active-Recall Lightning Round (15% Weight)</h3>
-                <span className="badge mono">
-                  {recalledCardIds.length}/{sprint.flashcards.length} Recalled
-                </span>
-              </div>
-
-              {sprint.flashcards.map((card, idx) => {
-                const isRevealed = Boolean(revealedCardIds[card.id]);
-                const grade = cardGrades[card.id];
+            <div className="ax-section-tabs" role="tablist" aria-label="Interview sprint parts">
+              {visibleSections.map((id, idx) => {
+                const meta = sectionMeta[id];
+                const complete = meta.total > 0 && meta.done >= meta.total;
                 return (
-                  <div key={card.id} className="crucible-flashcard">
-                    <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-                      <div className="row-wrap">
-                        <span className="chapter-num-tag mono">Card {idx + 1}</span>
-                        <span className="badge badge-accent">{card.tag.toUpperCase()}</span>
-                        <span className="badge mono">{card.id}</span>
+                  <button
+                    key={id}
+                    id={`crucible-sprint-tab-${id}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={sprintSection === id}
+                    aria-controls={`crucible-sprint-panel-${id}`}
+                    className={`ax-section-tab ${complete ? 'is-complete' : ''}`}
+                    onClick={() => setSprintSection(id)}
+                    {...getSectionTabProps(id)}
+                  >
+                    <span className="ax-section-tab-top">
+                      <span className="ax-step-num" aria-hidden="true">
+                        {complete ? <CheckIcon size={12} /> : idx + 1}
+                      </span>
+                      <span className="ax-section-tab-label">{meta.label}</span>
+                    </span>
+                    <span className="ax-section-tab-meta">
+                      {meta.done}/{meta.total} · {meta.weight}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {sprintSection === 'drills' && (
+              <section
+                id="crucible-sprint-panel-drills"
+                role="tabpanel"
+                aria-labelledby="crucible-sprint-tab-drills"
+                className="crucible-section-card ax-section"
+              >
+                <p className="lx-hint">
+                  Read each artifact and pick the root cause. Testing a hypothesis first is optional.
+                </p>
+                {sprint.drills.map((item, idx) => {
+                  const { drill, shuffledOptions } = item;
+                  const chosen = drillAnswers[drill.id];
+                  const hypFeedback = drillHypothesisFeedback[drill.id];
+                  const isCorrect = chosen === drill.correctOptionId;
+
+                  return (
+                    <article key={drill.id} className="ax-qcard" aria-labelledby={`sprint-drill-title-${drill.id}`}>
+                      <div className="ax-card-top">
+                        <div className="ax-tags">
+                          <span className="ax-tag">Drill {idx + 1}</span>
+                          <span className="ax-tag">{drill.track.toUpperCase()}</span>
+                          <span className="ax-tag">{drill.severity}</span>
+                        </div>
+                        {sprintScore && (
+                          <span className={`ax-tag ${isCorrect ? 'tone-ok' : 'tone-err'}`}>
+                            {isCorrect ? 'Passed' : 'Missed'}
+                          </span>
+                        )}
                       </div>
-                      {grade && (
-                        <span
-                          className={`badge ${grade === 'recalled' ? 'badge-ok' : 'badge-err'}`}
-                        >
-                          {grade === 'recalled' ? 'Recalled' : 'Missed'}
-                        </span>
-                      )}
+
+                      <h3 id={`sprint-drill-title-${drill.id}`} className="ax-task-title">
+                        {drill.title}
+                      </h3>
+                      <p className="ax-task-symptom">{drill.symptom}</p>
+                      <pre className="code-block ax-code" tabIndex={0}>
+                        {drill.artifactCode}
+                      </pre>
+
+                      <details className="ax-disclosure">
+                        <summary>
+                          <span className="ax-disclosure-title">Test a hypothesis (optional)</span>
+                          <span className="ax-disclosure-meta">
+                            {hypFeedback ? (hypFeedback.passed ? 'Strong signal' : 'Weak signal') : 'Not checked'}
+                          </span>
+                        </summary>
+                        <div className="ax-disclosure-body">
+                          <label className="ax-field-label" htmlFor={`sprint-hyp-${drill.id}`}>
+                            Root-cause hypothesis
+                          </label>
+                          <textarea
+                            id={`sprint-hyp-${drill.id}`}
+                            className="input ax-textarea"
+                            rows={3}
+                            disabled={sprintLocked}
+                            placeholder="Identify the failing component or invariant..."
+                            value={drillHypotheses[drill.id] ?? ''}
+                            onChange={(e) =>
+                              setDrillHypotheses((prev) => ({
+                                ...prev,
+                                [drill.id]: e.target.value,
+                              }))
+                            }
+                          />
+                          <div className="ax-actions">
+                            <button
+                              type="button"
+                              className="lx-btn"
+                              disabled={sprintLocked}
+                              onClick={() =>
+                                handleCheckDrillHypothesis(
+                                  drill.id,
+                                  drill.rootCause,
+                                  drill.diagnosticKeywords,
+                                )
+                              }
+                            >
+                              Check hypothesis signal
+                            </button>
+                          </div>
+                          <div role="status" aria-live="polite">
+                            {hypFeedback && (
+                              <div className={`lx-verdict ${hypFeedback.passed ? 'tone-ok' : 'tone-warn'}`}>
+                                <p className="lx-verdict-body">{hypFeedback.feedback}</p>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </details>
+
+                      <p className="ax-question-text">
+                        <InlineText text={drill.question} />
+                      </p>
+
+                      <div className="quiz-options ax-options" role="group" aria-label={`Drill ${idx + 1} options`}>
+                        {shuffledOptions.map((opt, optIdx) => {
+                          const letter = String.fromCharCode(65 + optIdx);
+                          const isChosen = chosen === opt.id;
+                          const isRight = opt.id === drill.correctOptionId;
+                          let cls = 'quiz-option-btn';
+                          if (!sprintScore && isChosen) {
+                            cls += ' selected';
+                          } else if (sprintScore && isRight) {
+                            cls += ' correct';
+                          } else if (sprintScore && isChosen && !isRight) {
+                            cls += ' wrong';
+                          }
+
+                          return (
+                            <div key={opt.id} className="ax-option">
+                              <button
+                                type="button"
+                                className={cls}
+                                aria-pressed={isChosen}
+                                disabled={Boolean(sprintScore)}
+                                onClick={() =>
+                                  setDrillAnswers((prev) => ({ ...prev, [drill.id]: opt.id }))
+                                }
+                              >
+                                <span className="quiz-option-key">{letter}</span>
+                                <span>
+                                  <InlineText text={opt.label} />
+                                </span>
+                              </button>
+                              {sprintScore && (isChosen || isRight) && (
+                                <p className="ax-option-note">
+                                  <strong>{isRight ? 'Root cause.' : 'Your choice.'}</strong>{' '}
+                                  <InlineText text={opt.explanation} />
+                                </p>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </article>
+                  );
+                })}
+              </section>
+            )}
+
+            {sprintSection === 'sql' && (
+              <section
+                id="crucible-sprint-panel-sql"
+                role="tabpanel"
+                aria-labelledby="crucible-sprint-tab-sql"
+                className="crucible-section-card ax-section"
+              >
+                <p className="lx-hint">
+                  Write each query against the schema. Checks are structural and run locally.
+                </p>
+                {sprint.sqlChallenges.map((challenge, idx) => {
+                  const sqlText = sqlAnswers[challenge.id] ?? challenge.starterSql;
+                  const evalRes = sqlFeedbackById[challenge.id];
+
+                  return (
+                    <article key={challenge.id} className="ax-qcard" aria-labelledby={`sprint-sql-title-${challenge.id}`}>
+                      <div className="ax-card-top">
+                        <div className="ax-tags">
+                          <span className="ax-tag">SQL {idx + 1}</span>
+                          <span className="ax-tag">{challenge.dialect}</span>
+                          <span className="ax-tag">{challenge.difficulty}</span>
+                        </div>
+                        {evalRes && (
+                          <span className={`ax-tag ${evalRes.passed ? 'tone-ok' : 'tone-err'}`}>
+                            {evalRes.passed ? 'Passed' : `Score ${evalRes.scorePct}%`}
+                          </span>
+                        )}
+                      </div>
+
+                      <h3 id={`sprint-sql-title-${challenge.id}`} className="ax-task-title">
+                        {challenge.title}
+                      </h3>
+                      <p className="ax-task-symptom">{challenge.prompt}</p>
+                      <details className="ax-disclosure" open>
+                        <summary>
+                          <span className="ax-disclosure-title">Schema</span>
+                        </summary>
+                        <pre className="code-block ax-code ax-flush" tabIndex={0}>
+                          {challenge.schemaSql}
+                        </pre>
+                      </details>
+
+                      <div className="ax-work">
+                        <label className="ax-field-label" htmlFor={`sprint-sql-${challenge.id}`}>
+                          Your SQL
+                        </label>
+                        <textarea
+                          id={`sprint-sql-${challenge.id}`}
+                          className="input mono crucible-editor"
+                          rows={7}
+                          spellCheck={false}
+                          disabled={sprintLocked}
+                          value={sqlText}
+                          onChange={(e) =>
+                            setSqlAnswers((prev) => ({
+                              ...prev,
+                              [challenge.id]: e.target.value,
+                            }))
+                          }
+                        />
+                        <div className="ax-actions">
+                          <button
+                            type="button"
+                            className="lx-btn"
+                            disabled={sprintLocked}
+                            onClick={() => handleCheckSql(challenge.id)}
+                          >
+                            Check SQL structure
+                          </button>
+                          <button
+                            type="button"
+                            className="lx-btn"
+                            disabled={sprintLocked}
+                            onClick={() =>
+                              setSqlAnswers((prev) => ({
+                                ...prev,
+                                [challenge.id]: challenge.starterSql,
+                              }))
+                            }
+                          >
+                            Reset starter
+                          </button>
+                        </div>
+                      </div>
+
+                      <div role="status" aria-live="polite">
+                        {evalRes && (
+                          <div className={`lx-verdict ${evalRes.passed ? 'tone-ok' : 'tone-err'}`}>
+                            <div className="lx-verdict-text">
+                              <p className="lx-verdict-title">{evalRes.summary}</p>
+                              {evalRes.failedChecks.length > 0 && (
+                                <p className="lx-verdict-body">
+                                  Missing: {evalRes.failedChecks.join('; ')}
+                                </p>
+                              )}
+                              {evalRes.antiPatternsTriggered.length > 0 && (
+                                <p className="lx-verdict-body">
+                                  Anti-patterns: {evalRes.antiPatternsTriggered.join('; ')}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </article>
+                  );
+                })}
+              </section>
+            )}
+
+            {sprintSection === 'design' && sprint.designScenario && (
+              <section
+                id="crucible-sprint-panel-design"
+                role="tabpanel"
+                aria-labelledby="crucible-sprint-tab-design"
+                className="crucible-section-card ax-section"
+              >
+                <div className="ax-card-top">
+                  <div className="ax-tags">
+                    <span className="ax-tag">{sprint.designScenario.roleBar}</span>
+                  </div>
+                  {designFeedback && (
+                    <span className={`ax-tag ${designFeedback.passed ? 'tone-ok' : 'tone-warn'}`}>
+                      {designFeedback.scorePct}% · {designFeedback.passed ? 'Pass (70%+)' : 'Revise'}
+                    </span>
+                  )}
+                </div>
+                <h3 className="ax-task-title">{sprint.designScenario.title}</h3>
+                <p className="ax-task-symptom">{sprint.designScenario.prompt}</p>
+
+                <ol className="ax-pushbacks">
+                  {sprint.designScenario.pushbackQuestions.map((question, qIdx) => {
+                    const len = (designAnswers[qIdx] ?? '').trim().length;
+                    return (
+                      <li key={qIdx} className="ax-work">
+                        <label className="ax-field-label" htmlFor={`sprint-design-q-${qIdx}`}>
+                          <span className="ax-step-num" aria-hidden="true">{qIdx + 1}</span>{' '}
+                          {question}
+                        </label>
+                        <textarea
+                          id={`sprint-design-q-${qIdx}`}
+                          className="input ax-textarea"
+                          rows={4}
+                          disabled={sprintLocked}
+                          aria-describedby={`sprint-design-count-${qIdx}`}
+                          placeholder="Defend concrete mechanisms, invariants, failure modes, and quantitative trade-offs..."
+                          value={designAnswers[qIdx] ?? ''}
+                          onChange={(e) =>
+                            setDesignAnswers((prev) => ({
+                              ...prev,
+                              [qIdx]: e.target.value,
+                            }))
+                          }
+                        />
+                        <p id={`sprint-design-count-${qIdx}`} className={`lx-hint ${len >= 20 ? 'ax-ok' : ''}`}>
+                          {len >= 20 ? 'Counts as answered' : `${len}/20 characters to count as answered`}
+                        </p>
+                      </li>
+                    );
+                  })}
+                </ol>
+
+                <div className="ax-actions">
+                  <button
+                    type="button"
+                    className="lx-btn"
+                    disabled={sprintLocked}
+                    onClick={handleCheckDesign}
+                  >
+                    Evaluate design defense
+                  </button>
+                </div>
+
+                <div role="status" aria-live="polite">
+                  {designFeedback && (
+                    <div className={`lx-verdict ${designFeedback.passed ? 'tone-ok' : 'tone-warn'}`}>
+                      <div className="lx-verdict-text">
+                        <p className="lx-verdict-title">{designFeedback.feedback}</p>
+                        {designFeedback.missingPrompts.length > 0 && (
+                          <ul className="ax-bullets">
+                            {designFeedback.missingPrompts.map((msg, i) => (
+                              <li key={i}>{msg}</li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
                     </div>
+                  )}
+                </div>
+              </section>
+            )}
 
-                    <strong>
-                      <InlineText text={card.prompt} />
-                    </strong>
+            {sprintSection === 'recall' && (
+              <section
+                id="crucible-sprint-panel-recall"
+                role="tabpanel"
+                aria-labelledby="crucible-sprint-tab-recall"
+                className="crucible-section-card ax-section"
+              >
+                <p className="lx-hint">
+                  Type a quick recall, flip the card, then grade yourself honestly.{' '}
+                  {recalledCardIds.length}/{sprint.flashcards.length} recalled so far.
+                </p>
+                {sprint.flashcards.map((card, idx) => {
+                  const isRevealed = Boolean(revealedCardIds[card.id]);
+                  const grade = cardGrades[card.id];
+                  return (
+                    <article key={card.id} className="crucible-flashcard ax-recall-card">
+                      <div className="ax-card-top">
+                        <div className="ax-tags">
+                          <span className="ax-tag">Card {idx + 1}</span>
+                          <span className="ax-tag">{card.tag.toUpperCase()}</span>
+                        </div>
+                        {grade && (
+                          <span className={`ax-tag ${grade === 'recalled' ? 'tone-ok' : 'tone-err'}`}>
+                            {grade === 'recalled' ? 'Recalled' : 'Missed'}
+                          </span>
+                        )}
+                      </div>
 
-                    <div className="field">
-                      <label className="field-label" htmlFor={`sprint-card-note-${card.id}`}>
-                        Recall Attempt (type from memory before flipping)
+                      <p className="ax-question-text">
+                        <InlineText text={card.prompt} />
+                      </p>
+
+                      <label className="lx-sr" htmlFor={`sprint-card-note-${card.id}`}>
+                        Recall attempt for card {idx + 1}
                       </label>
                       <input
                         id={`sprint-card-note-${card.id}`}
                         type="text"
-                        className="input"
+                        className="input ax-input"
                         disabled={sprintLocked}
-                        placeholder="Summarize the key invariant or failure mode..."
+                        placeholder="Key invariant or failure mode, from memory..."
                         value={cardDraftNotes[card.id] ?? ''}
                         onChange={(e) =>
                           setCardDraftNotes((prev) => ({
@@ -1280,93 +1414,125 @@ export function InterviewCrucibleModal({
                           }))
                         }
                       />
-                    </div>
 
-                    <div className="row-wrap">
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        disabled={sprintLocked}
-                        onClick={() =>
-                          setRevealedCardIds((prev) => ({
-                            ...prev,
-                            [card.id]: !prev[card.id],
-                          }))
-                        }
-                      >
-                        {isRevealed ? 'Hide Answer' : 'Reveal Answer & Pitfall'}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={sprintLocked || !isRevealed}
-                        aria-pressed={grade === 'recalled'}
-                        title={!isRevealed ? 'Reveal answer before grading recall' : undefined}
-                        className={`btn btn-sm ${
-                          grade === 'recalled' ? 'btn-primary' : 'btn-secondary'
-                        }`}
-                        onClick={() =>
-                          setCardGrades((prev) => ({ ...prev, [card.id]: 'recalled' }))
-                        }
-                      >
-                        Recalled Accurately
-                      </button>
-                      <button
-                        type="button"
-                        disabled={sprintLocked || !isRevealed}
-                        aria-pressed={grade === 'missed'}
-                        title={!isRevealed ? 'Reveal answer before grading recall' : undefined}
-                        className={`btn btn-sm ${
-                          grade === 'missed' ? 'btn-danger' : 'btn-secondary'
-                        }`}
-                        onClick={() =>
-                          setCardGrades((prev) => ({ ...prev, [card.id]: 'missed' }))
-                        }
-                      >
-                        Missed / Review Again
-                      </button>
-                    </div>
-
-                    {(isRevealed || sprintLocked) && (
-                      <div className="callout stack" style={{ gap: 6 }}>
-                        <div>
-                          <strong>Answer:</strong> <InlineText text={card.answer} />
-                        </div>
-                        <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
-                          <strong>Pitfall:</strong> <InlineText text={card.pitfall} />
+                      <div className="ax-actions">
+                        <button
+                          type="button"
+                          className="lx-btn"
+                          disabled={sprintLocked}
+                          aria-expanded={isRevealed || sprintLocked}
+                          onClick={() =>
+                            setRevealedCardIds((prev) => ({
+                              ...prev,
+                              [card.id]: !prev[card.id],
+                            }))
+                          }
+                        >
+                          {isRevealed ? 'Hide answer' : 'Reveal answer'}
+                        </button>
+                        <div className="ax-grade" role="group" aria-label={`Grade card ${idx + 1}`}>
+                          <button
+                            type="button"
+                            disabled={sprintLocked || !isRevealed}
+                            aria-pressed={grade === 'recalled'}
+                            title={!isRevealed ? 'Reveal answer before grading recall' : undefined}
+                            className="lx-chip ax-grade-btn tone-ok"
+                            onClick={() =>
+                              setCardGrades((prev) => ({ ...prev, [card.id]: 'recalled' }))
+                            }
+                          >
+                            Recalled
+                          </button>
+                          <button
+                            type="button"
+                            disabled={sprintLocked || !isRevealed}
+                            aria-pressed={grade === 'missed'}
+                            title={!isRevealed ? 'Reveal answer before grading recall' : undefined}
+                            className="lx-chip ax-grade-btn tone-err"
+                            onClick={() =>
+                              setCardGrades((prev) => ({ ...prev, [card.id]: 'missed' }))
+                            }
+                          >
+                            Missed
+                          </button>
                         </div>
                       </div>
-                    )}
-                  </div>
-                );
-              })}
-            </section>
 
-            <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={sprintLocked}
-                onClick={handleSubmitSprint}
-              >
-                {sprintLocked
-                  ? 'Sprint Recorded (Start Fresh Sprint to Retry)'
-                  : 'Submit & Grade Interview Sprint'}
-              </button>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={handleNewSprint}
-              >
-                Start Fresh Sprint
-              </button>
-            </div>
+                      {(isRevealed || sprintLocked) && (
+                        <dl className="ax-facts">
+                          <div>
+                            <dt>Answer</dt>
+                            <dd>
+                              <InlineText text={card.answer} />
+                            </dd>
+                          </div>
+                          <div>
+                            <dt>Pitfall</dt>
+                            <dd>
+                              <InlineText text={card.pitfall} />
+                            </dd>
+                          </div>
+                        </dl>
+                      )}
+                    </article>
+                  );
+                })}
+              </section>
+            )}
+
+            <footer className="ax-footer">
+              <div className="ax-nav" role="group" aria-label="Part navigation">
+                {(() => {
+                  const pos = visibleSections.indexOf(sprintSection);
+                  const prev = visibleSections[pos - 1];
+                  const next = visibleSections[pos + 1];
+                  return (
+                    <>
+                      <button
+                        type="button"
+                        className="lx-btn"
+                        disabled={!prev}
+                        onClick={() => prev && setSprintSection(prev)}
+                      >
+                        {prev ? `Back: ${sectionMeta[prev].label}` : 'Back'}
+                      </button>
+                      <button
+                        type="button"
+                        className="lx-btn"
+                        disabled={!next}
+                        onClick={() => next && setSprintSection(next)}
+                      >
+                        {next ? `Next: ${sectionMeta[next].label}` : 'Next'}
+                      </button>
+                    </>
+                  );
+                })()}
+              </div>
+              <div className="ax-actions">
+                <button type="button" className="lx-btn" onClick={handleNewSprint}>
+                  Start fresh sprint
+                </button>
+                <button
+                  type="button"
+                  className="lx-btn lx-btn-go"
+                  disabled={sprintLocked}
+                  onClick={handleSubmitSprint}
+                >
+                  {sprintLocked ? 'Sprint recorded (start fresh to retry)' : 'Submit & grade sprint'}
+                </button>
+              </div>
+            </footer>
 
             {pastAttempts.length > 0 && (
-              <div className="stack">
-                <span className="field-label">
-                  Recorded Mock-Interview History ({pastAttempts.length})
-                </span>
-                <div className="table-scroll">
+              <details className="ax-disclosure">
+                <summary>
+                  <span className="ax-disclosure-title">Past attempts</span>
+                  <span className="ax-disclosure-meta">
+                    {pastAttempts.length} recorded · best{' '}
+                    {Math.max(...pastAttempts.map((entry) => entry.scorePct))}%
+                  </span>
+                </summary>
+                <div className="table-scroll ax-flush">
                   <table className="table">
                     <thead>
                       <tr>
@@ -1394,7 +1560,7 @@ export function InterviewCrucibleModal({
                     </tbody>
                   </table>
                 </div>
-              </div>
+              </details>
             )}
 
             <AiStudioTip

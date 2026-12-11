@@ -8,7 +8,7 @@ type TagFilter = 'all' | FlashcardTag;
 type QueueMode = 'due' | 'all';
 
 const TAG_FILTERS: { id: TagFilter; label: string }[] = [
-  { id: 'all', label: 'All Tags' },
+  { id: 'all', label: 'All tags' },
   { id: 'de', label: 'DE' },
   { id: 'mlops', label: 'MLOps' },
   { id: 'genai', label: 'GenAI' },
@@ -25,12 +25,12 @@ const RATING_BUTTONS: {
   rating: ReviewRating;
   label: string;
   sub: string;
-  btnClass: string;
+  tone: string;
 }[] = [
-  { rating: 'again', label: 'Again', sub: 'Reset interval', btnClass: 'btn-danger' },
-  { rating: 'hard', label: 'Hard', sub: 'Short step', btnClass: 'btn-secondary' },
-  { rating: 'good', label: 'Good', sub: 'Standard SM-2', btnClass: 'btn-primary' },
-  { rating: 'easy', label: 'Easy', sub: 'Boost ease', btnClass: 'btn-secondary' },
+  { rating: 'again', label: 'Again', sub: 'Reset interval', tone: 'tone-err' },
+  { rating: 'hard', label: 'Hard', sub: 'Short step', tone: 'tone-warn' },
+  { rating: 'good', label: 'Good', sub: 'Standard SM-2', tone: 'tone-ok' },
+  { rating: 'easy', label: 'Easy', sub: 'Boost ease', tone: 'tone-info' },
 ];
 
 export function RefreshCallbackLab({
@@ -55,6 +55,7 @@ export function RefreshCallbackLab({
   const [showAnswer, setShowAnswer] = useState<boolean>(false);
   const [requireRecallTyping, setRequireRecallTyping] = useState<boolean>(true);
   const [recallDraft, setRecallDraft] = useState<string>('');
+  const [sessionRated, setSessionRated] = useState<number>(0);
 
   const progressiveMode = Boolean(hasCurriculumChapters && unlockedCardIds);
 
@@ -105,6 +106,11 @@ export function RefreshCallbackLab({
     [filteredAllCards, cardReviews],
   );
 
+  const masteredPct =
+    filteredAllCards.length > 0
+      ? Math.round((masteredCount / filteredAllCards.length) * 100)
+      : 0;
+
   const resetRevealState = () => {
     setShowHint(false);
     setShowAnswer(false);
@@ -131,6 +137,7 @@ export function RefreshCallbackLab({
 
   const handleRate = (cardId: string, rating: ReviewRating) => {
     onRateCard(cardId, rating);
+    setSessionRated((prev) => prev + 1);
     resetRevealState();
     if (queueMode === 'all' && activeQueue.length > 0) {
       setCardIndex((prev) => (prev + 1) % activeQueue.length);
@@ -139,203 +146,229 @@ export function RefreshCallbackLab({
     }
   };
 
+  const handleToggleUnlockAll = () => {
+    if (!onToggleUnlockAll) {
+      return;
+    }
+    setCardIndex(0);
+    resetRevealState();
+    onToggleUnlockAll();
+  };
+
   const activeReview = activeCard ? cardReviews[activeCard.id] : undefined;
   const trimmedRecall = recallDraft.trim();
+  const settingsSummary = [
+    tagFilter === 'all' ? 'All tags' : (TAG_FILTERS.find((t) => t.id === tagFilter)?.label ?? tagFilter),
+    requireRecallTyping ? 'typed recall' : 'quick flip',
+    progressiveMode ? (unlockAllCards ? 'full deck' : `${unlockedCount} unlocked`) : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   return (
-    <div className="stack">
-      <div className="panel stack">
-        <div className="panel-header">
+    <div className="stack ax-page">
+      <section className="panel lx ax-hero" aria-labelledby="flashcards-title">
+        <div className="ax-hero-head">
           <div>
-            <h2 className="panel-title">[Refresh Callback] Spaced Repetition Flashcards</h2>
-            <p className="panel-subtitle">
-              Active-recall drills across DE, MLOps, GenAI, Rust, Go, Scala, Git, GCP, K8s, and
-              Distributed Systems Theory using SM-2 scheduling.
+            <h2 id="flashcards-title" className="lx-title">Review queue</h2>
+            <p className="lx-lede">
+              Recall from memory, compare with the canonical answer, then rate yourself. SM-2
+              schedules the next review.
             </p>
           </div>
-          <div className="row-wrap">
-            <label className="row" style={{ gap: 6, cursor: 'pointer', fontSize: 12.5 }}>
+          <dl className="ax-score" aria-label="Due now">
+            <dt>Due now</dt>
+            <dd>{dueCards.length}</dd>
+          </dl>
+        </div>
+
+        <dl className="lx-stats ax-stats">
+          <div className="lx-stat">
+            <dt>Reviewed</dt>
+            <dd>{reviewedCount}</dd>
+          </div>
+          <div className="lx-stat">
+            <dt>Mastered (6d+)</dt>
+            <dd>{masteredCount}</dd>
+          </div>
+          <div className="lx-stat">
+            <dt>In this deck</dt>
+            <dd>{filteredAllCards.length}</dd>
+          </div>
+          <div className="lx-stat">
+            <dt>Rated this session</dt>
+            <dd>{sessionRated}</dd>
+          </div>
+        </dl>
+        <div
+          className="ax-meter tone-ok"
+          role="progressbar"
+          aria-label="Cards mastered"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={masteredPct}
+          aria-valuetext={`${masteredCount} of ${filteredAllCards.length} mastered`}
+        >
+          <span style={{ width: `${masteredPct}%` }} />
+        </div>
+
+        <div className="ax-toolbar">
+          <div className="lx-segmented ax-segmented" role="group" aria-label="Flashcard queue mode">
+            <button
+              type="button"
+              aria-pressed={queueMode === 'due'}
+              className="lx-seg"
+              onClick={() => handleQueueModeChange('due')}
+            >
+              Due now ({dueCards.length})
+            </button>
+            <button
+              type="button"
+              aria-pressed={queueMode === 'all'}
+              className="lx-seg"
+              onClick={() => handleQueueModeChange('all')}
+            >
+              All cards ({filteredAllCards.length})
+            </button>
+          </div>
+        </div>
+
+        <details className="ax-disclosure">
+          <summary>
+            <span className="ax-disclosure-title">Deck settings</span>
+            <span className="ax-disclosure-meta">{settingsSummary}</span>
+          </summary>
+          <div className="ax-disclosure-body">
+            <div className="ax-field">
+              <span className="ax-field-label" id="flashcard-tag-label">Tag</span>
+              <div
+                className="lx-segmented ax-chips"
+                role="group"
+                aria-labelledby="flashcard-tag-label"
+              >
+                {TAG_FILTERS.map((tag) => (
+                  <button
+                    key={tag.id}
+                    type="button"
+                    aria-pressed={tagFilter === tag.id}
+                    className="lx-chip"
+                    onClick={() => handleTagChange(tag.id)}
+                  >
+                    {tag.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <label className="ax-check">
               <input
                 type="checkbox"
                 checked={requireRecallTyping}
                 onChange={(e) => setRequireRecallTyping(e.target.checked)}
               />
-              <span>Require Active Recall Typing</span>
+              Require typed recall before revealing
             </label>
-            <div className="row-wrap" role="group" aria-label="Flashcard Queue Mode">
-              <button
-                type="button"
-                aria-pressed={queueMode === 'due'}
-                className={`pill ${queueMode === 'due' ? 'active' : ''}`}
-                onClick={() => handleQueueModeChange('due')}
-              >
-                Due Now ({dueCards.length})
-              </button>
-              <button
-                type="button"
-                aria-pressed={queueMode === 'all'}
-                className={`pill ${queueMode === 'all' ? 'active' : ''}`}
-                onClick={() => handleQueueModeChange('all')}
-              >
-                All Cards ({filteredAllCards.length})
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {progressiveMode && (
-          <div className="row-wrap">
-            <span className="badge badge-accent">
-              {unlockedCount} / {FLASHCARDS.length} unlocked by chapters
-            </span>
-            {unlockAllCards && (
-              <span className="badge badge-warn">Free Review Mode (All Cards)</span>
-            )}
-            {onToggleUnlockAll && (
-              <button
-                type="button"
-                className={`btn btn-sm ${unlockAllCards ? 'btn-secondary' : 'btn-primary'}`}
-                onClick={() => {
-                  setCardIndex(0);
-                  resetRevealState();
-                  onToggleUnlockAll();
-                }}
-              >
-                {unlockAllCards
-                  ? 'Use Chapter-Unlocked Cards Only'
-                  : 'Unlock All Cards (Free Review Mode)'}
-              </button>
-            )}
-          </div>
-        )}
-
-        <div className="row-wrap" role="group" aria-label="Filter Flashcards by Tag">
-          {TAG_FILTERS.map((tag) => (
-            <button
-              key={tag.id}
-              type="button"
-              aria-pressed={tagFilter === tag.id}
-              className={`pill ${tagFilter === tag.id ? 'active' : ''}`}
-              onClick={() => handleTagChange(tag.id)}
-            >
-              {tag.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="metric-grid">
-        <div className="metric-card">
-          <div className="metric-value">{dueCards.length}</div>
-          <div className="metric-label">Due Now</div>
-        </div>
-        <div className="metric-card">
-          <div className="metric-value">{reviewedCount}</div>
-          <div className="metric-label">Reviewed</div>
-        </div>
-        <div className="metric-card">
-          <div className="metric-value">{masteredCount}</div>
-          <div className="metric-label">Mastered (6d+)</div>
-        </div>
-        <div className="metric-card">
-          <div className="metric-value">{filteredAllCards.length}</div>
-          <div className="metric-label">Cards in Filter</div>
-        </div>
-      </div>
-
-      {!activeCard ? (
-        progressiveMode && !unlockAllCards && availableCards.length === 0 ? (
-          <div className="panel stack">
-            <div className="callout callout-warn">
-              <strong>0 / {FLASHCARDS.length} flashcards unlocked yet.</strong> Pass chapter quiz
-              gates in the Academy Roadmap to progressively unlock cards, or unlock the full deck
-              below for free review.
-            </div>
-            {onToggleUnlockAll && (
-              <div>
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  onClick={() => {
-                    setCardIndex(0);
-                    resetRevealState();
-                    onToggleUnlockAll();
-                  }}
-                >
-                  Unlock All Cards (Sandbox Override)
-                </button>
+            {progressiveMode && (
+              <div className="ax-inline-actions">
+                <span className="lx-hint">
+                  {unlockedCount} / {FLASHCARDS.length} unlocked by chapters
+                  {unlockAllCards ? ' · free review mode is on' : ''}
+                </span>
+                {onToggleUnlockAll && (
+                  <button
+                    type="button"
+                    className={`lx-btn ${unlockAllCards ? '' : 'lx-btn-go'}`}
+                    onClick={handleToggleUnlockAll}
+                  >
+                    {unlockAllCards
+                      ? 'Use chapter-unlocked cards only'
+                      : 'Unlock all cards (free review)'}
+                  </button>
+                )}
               </div>
             )}
           </div>
-        ) : progressiveMode && !unlockAllCards && filteredAllCards.length === 0 ? (
-          <div className="panel stack">
-            <div className="callout">
-              <strong>No unlocked cards in this tag yet.</strong> Switch to All Tags, clear more
-              chapters in this track, or enable Free Review Mode.
-            </div>
-            <div className="row-wrap">
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => handleTagChange('all')}
-              >
-                Show All Tags
-              </button>
+        </details>
+      </section>
+
+      {!activeCard ? (
+        progressiveMode && !unlockAllCards && availableCards.length === 0 ? (
+          <section className="panel lx">
+            <div className="lx-verdict tone-warn">
+              <div className="lx-verdict-text">
+                <p className="lx-verdict-title">
+                  0 / {FLASHCARDS.length} flashcards unlocked yet
+                </p>
+                <p className="lx-verdict-body">
+                  Pass chapter quiz gates in the Academy Roadmap to unlock cards, or open the full
+                  deck for free review.
+                </p>
+              </div>
               {onToggleUnlockAll && (
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  onClick={() => {
-                    setCardIndex(0);
-                    resetRevealState();
-                    onToggleUnlockAll();
-                  }}
-                >
-                  Unlock All Cards (Sandbox Override)
+                <button type="button" className="lx-btn lx-btn-go" onClick={handleToggleUnlockAll}>
+                  Unlock all cards
                 </button>
               )}
             </div>
-          </div>
-        ) : (
-          <div className="panel stack">
-            <div className="callout callout-ok">
-              <strong>Queue caught up!</strong> Zero cards are currently due in this filter. Switch to
-              &ldquo;All Cards&rdquo; for extra cramming or choose another tag above.
+          </section>
+        ) : progressiveMode && !unlockAllCards && filteredAllCards.length === 0 ? (
+          <section className="panel lx">
+            <div className="lx-verdict tone-info">
+              <div className="lx-verdict-text">
+                <p className="lx-verdict-title">No unlocked cards in this tag yet</p>
+                <p className="lx-verdict-body">
+                  Switch to all tags, clear more chapters in this track, or enable free review.
+                </p>
+              </div>
+              <div className="ax-actions">
+                <button type="button" className="lx-btn" onClick={() => handleTagChange('all')}>
+                  Show all tags
+                </button>
+                {onToggleUnlockAll && (
+                  <button type="button" className="lx-btn lx-btn-go" onClick={handleToggleUnlockAll}>
+                    Unlock all cards
+                  </button>
+                )}
+              </div>
             </div>
-            <div>
+          </section>
+        ) : (
+          <section className="panel lx">
+            <div className="lx-verdict tone-ok">
+              <div className="lx-verdict-text">
+                <p className="lx-verdict-title">Queue caught up</p>
+                <p className="lx-verdict-body">
+                  Nothing is due in this deck. Browse all cards for extra practice or pick another
+                  tag in deck settings.
+                </p>
+              </div>
               <button
                 type="button"
-                className="btn btn-primary btn-sm"
+                className="lx-btn lx-btn-go"
                 onClick={() => handleQueueModeChange('all')}
               >
-                Browse All {filteredAllCards.length} Cards
+                Browse all {filteredAllCards.length} cards
               </button>
             </div>
-          </div>
+          </section>
         )
       ) : (
-        <div className="panel stack">
-          <div className="panel-header">
-            <div className="row-wrap">
-              <span className="badge badge-accent">
-                {activeCard.tag.toUpperCase()}
-              </span>
-              <span className="badge">
-                Card {clampedIndex + 1} / {activeQueue.length}
-              </span>
+        <article className="panel lx ax-task ax-flashcard" aria-labelledby="flashcard-prompt">
+          <div className="ax-card-top">
+            <div className="ax-tags">
+              <span className="ax-tag">{activeCard.tag.toUpperCase()}</span>
               {activeReview ? (
-                <span className="badge badge-ok">
-                  Reps: {activeReview.repetitions} · Interval: {activeReview.intervalDays}d · Ease:{' '}
+                <span className="ax-tag tone-ok">
+                  {activeReview.repetitions} reps · {activeReview.intervalDays}d · ease{' '}
                   {activeReview.easeFactor.toFixed(2)}
                 </span>
               ) : (
-                <span className="badge badge-warn">New Card</span>
+                <span className="ax-tag tone-warn">New card</span>
               )}
             </div>
-            <div className="row-wrap">
+            <div className="ax-nav" role="group" aria-label="Card navigation">
               <button
                 type="button"
-                className="btn btn-secondary btn-sm"
+                className="lx-btn"
                 disabled={activeQueue.length <= 1}
                 onClick={() => {
                   resetRevealState();
@@ -346,9 +379,12 @@ export function RefreshCallbackLab({
               >
                 Prev
               </button>
+              <span className="ax-nav-count" aria-live="polite">
+                {clampedIndex + 1} / {activeQueue.length}
+              </span>
               <button
                 type="button"
-                className="btn btn-secondary btn-sm"
+                className="lx-btn"
                 disabled={activeQueue.length <= 1}
                 onClick={() => {
                   resetRevealState();
@@ -360,119 +396,127 @@ export function RefreshCallbackLab({
             </div>
           </div>
 
-          <div className="callout">
-            <h3 className="panel-title" style={{ marginBottom: 0 }}>
+          <div className="ax-prompt-card">
+            <p className="ax-eyebrow">{showAnswer ? 'Prompt' : 'Recall this'}</p>
+            <h3 id="flashcard-prompt" className="ax-prompt">
               {activeCard.prompt}
             </h3>
           </div>
 
-          {!showAnswer && requireRecallTyping && (
-            <div className="hypothesis-box">
-              <div className="field">
-                <label className="field-label" htmlFor="flashcard-recall-input">
-                  Active Recall (write from memory before revealing the answer)
-                </label>
-                <textarea
-                  id="flashcard-recall-input"
-                  className="input"
-                  rows={3}
-                  placeholder="Type your recall from memory before revealing the answer... (Ctrl/Cmd+Enter to reveal)"
-                  value={recallDraft}
-                  onChange={(e) => setRecallDraft(e.target.value)}
-                  onKeyDown={(e) => {
-                    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && trimmedRecall.length > 0) {
-                      e.preventDefault();
-                      setShowAnswer(true);
-                    }
-                  }}
-                />
+          {!showAnswer && (
+            <div className="ax-work">
+              {requireRecallTyping && (
+                <>
+                  <label className="ax-field-label" htmlFor="flashcard-recall-input">
+                    Your answer, from memory
+                  </label>
+                  <textarea
+                    id="flashcard-recall-input"
+                    className="input ax-textarea"
+                    rows={4}
+                    aria-describedby="flashcard-recall-hint"
+                    placeholder="Write what you remember..."
+                    value={recallDraft}
+                    onChange={(e) => setRecallDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && trimmedRecall.length > 0) {
+                        e.preventDefault();
+                        setShowAnswer(true);
+                      }
+                    }}
+                  />
+                  <p className="lx-hint" id="flashcard-recall-hint">
+                    Ctrl/Cmd + Enter reveals the answer once you have written something.
+                  </p>
+                </>
+              )}
+              <div className="ax-actions">
+                <button
+                  type="button"
+                  className="lx-btn lx-btn-go"
+                  disabled={requireRecallTyping && trimmedRecall.length === 0}
+                  onClick={() => setShowAnswer(true)}
+                >
+                  Reveal answer
+                </button>
+                {requireRecallTyping && trimmedRecall.length === 0 && (
+                  <button type="button" className="lx-btn" onClick={() => setShowAnswer(true)}>
+                    Draw a blank &mdash; reveal anyway
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="lx-btn"
+                  aria-expanded={showHint}
+                  aria-controls="flashcard-hint"
+                  onClick={() => setShowHint((prev) => !prev)}
+                >
+                  {showHint ? 'Hide hint' : 'Show hint'}
+                </button>
               </div>
             </div>
           )}
 
-          <div className="row-wrap">
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => setShowHint((prev) => !prev)}
-            >
-              {showHint ? 'Hide Hint' : 'Show Hint'}
-            </button>
-            {!showAnswer && (
-              <>
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  disabled={requireRecallTyping && trimmedRecall.length === 0}
-                  onClick={() => setShowAnswer(true)}
-                >
-                  Reveal Answer
-                </button>
-                {requireRecallTyping && trimmedRecall.length === 0 && (
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={() => setShowAnswer(true)}
-                  >
-                    Draw a Blank &mdash; Reveal Answer
-                  </button>
-                )}
-              </>
-            )}
-          </div>
-
           {showHint && (
-            <div className="callout">
-              <strong>Hint:</strong> {activeCard.hint}
+            <div id="flashcard-hint" className="lx-verdict tone-info">
+              <div className="lx-verdict-text">
+                <p className="lx-verdict-title">Hint</p>
+                <p className="lx-verdict-body">{activeCard.hint}</p>
+              </div>
             </div>
           )}
 
           {showAnswer && (
-            <div className="stack">
-              {trimmedRecall.length > 0 ? (
-                <div className="crucible-grid">
-                  <div className="callout">
-                    <strong>Your Typed Recall</strong>
-                    <p style={{ margin: '6px 0 0', whiteSpace: 'pre-wrap' }}>{trimmedRecall}</p>
-                  </div>
-                  <div className="stack">
-                    <div className="callout callout-ok">
-                      <strong>Canonical Answer:</strong> {activeCard.answer}
-                    </div>
-                    <div className="callout callout-warn">
-                      <strong>Production Pitfall:</strong> {activeCard.pitfall}
-                    </div>
-                  </div>
+            <div className="ax-reveal">
+              <div className={`ax-compare ${trimmedRecall.length > 0 ? 'has-recall' : ''}`}>
+                {trimmedRecall.length > 0 && (
+                  <section className="ax-compare-pane">
+                    <p className="ax-eyebrow">Your recall</p>
+                    <p className="ax-compare-body ax-prewrap">{trimmedRecall}</p>
+                  </section>
+                )}
+                <section className="ax-compare-pane tone-ok">
+                  <p className="ax-eyebrow">Canonical answer</p>
+                  <p className="ax-compare-body">{activeCard.answer}</p>
+                </section>
+              </div>
+              <div className="lx-verdict tone-warn">
+                <div className="lx-verdict-text">
+                  <p className="lx-verdict-title">Production pitfall</p>
+                  <p className="lx-verdict-body">{activeCard.pitfall}</p>
                 </div>
-              ) : (
-                <>
-                  <div className="callout callout-ok">
-                    <strong>Canonical Answer:</strong> {activeCard.answer}
-                  </div>
-                  <div className="callout callout-warn">
-                    <strong>Production Pitfall:</strong> {activeCard.pitfall}
-                  </div>
-                </>
+              </div>
+              {!showHint && (
+                <button
+                  type="button"
+                  className="lx-btn ax-self-start"
+                  aria-expanded={showHint}
+                  aria-controls="flashcard-hint"
+                  onClick={() => setShowHint(true)}
+                >
+                  Show hint
+                </button>
               )}
 
-              <div>
-                <strong>Rate Recall (SM-2 Schedule):</strong>
-                <div className="row-wrap" style={{ marginTop: 8 }}>
+              <fieldset className="ax-rating">
+                <legend className="ax-field-label">How well did you recall it?</legend>
+                <div className="ax-rating-grid">
                   {RATING_BUTTONS.map((btn) => (
                     <button
                       key={btn.rating}
                       type="button"
-                      className={`btn ${btn.btnClass}`}
+                      className={`ax-rate ${btn.tone}`}
                       onClick={() => handleRate(activeCard.id, btn.rating)}
                     >
-                      {btn.label} ({btn.sub})
+                      <span className="ax-rate-label">{btn.label}</span>
+                      <span className="ax-rate-sub">{btn.sub}</span>
                     </button>
                   ))}
                 </div>
-              </div>
+              </fieldset>
             </div>
           )}
-        </div>
+        </article>
       )}
 
       {activeCard && (

@@ -437,6 +437,7 @@ CMD uvicorn app.main:app --host 0.0.0.0 --port 8000`,
       relatedIncidentPaths: ['incidents/inc-01-oom-exit137', 'incidents/inc-10-docker-dns-split-listener'],
       roleCoreTracks: ['platform-sre', 'mlops'],
       relatedLabTrack: 'git-cloud',
+      relatedLabTab: 'gcp',
     },
     {
       id: 'ch-5-2',
@@ -939,6 +940,7 @@ async def predict(req: PredictRequest):
       relatedDsaKatas: ['SlidingWindowRateLimiter', 'WeightedRouter'],
       roleCoreTracks: ['mlops', 'platform-sre', 'applied-genai'],
       relatedLabTrack: 'git-cloud',
+      relatedLabTab: 'gcp',
     },
     {
       id: 'ch-5-3',
@@ -1528,6 +1530,7 @@ spec:
       relatedIncidentPaths: ['incidents/inc-01-oom-exit137', 'incidents/inc-06-k8s-rolling-502'],
       roleCoreTracks: ['platform-sre', 'mlops'],
       relatedLabTrack: 'git-cloud',
+      relatedLabTab: 'gcp',
     },
     {
       id: 'ch-5-4',
@@ -2085,6 +2088,7 @@ def predict(request: Request, payload: dict):
       relatedDsaKatas: ['RunningMedian', 'SlidingWindowRateLimiter'],
       roleCoreTracks: ['mlops', 'platform-sre'],
       relatedLabTrack: 'mlops',
+      relatedLabTab: 'drift-slo',
     },
     {
       id: 'ch-5-5',
@@ -2486,6 +2490,7 @@ git push origin v1.0.1`,
       relatedExercisePath: 'capstones/cap-05',
       roleCoreTracks: ['platform-sre', 'mlops', 'data-engineer', 'applied-genai'],
       relatedLabTrack: 'git-cloud',
+      relatedLabTab: 'git',
     },
     {
       id: 'ch-5-6',
@@ -2934,6 +2939,7 @@ spec:
       relatedIncidentPaths: ['incidents/inc-07-iac-wif-drift'],
       roleCoreTracks: ['platform-sre', 'mlops', 'data-engineer'],
       relatedLabTrack: 'git-cloud',
+      relatedLabTab: 'gcp',
     },
     {
       id: 'ch-5-7',
@@ -3430,6 +3436,7 @@ vpc_access { connector = google_vpc_access_connector.c.id } # + idle VM billing!
       ],
       relatedDsaKatas: ['PrefixRouteTrie', 'SlidingWindowRateLimiter'],
       relatedLabTrack: 'git-cloud',
+      relatedLabTab: 'net-iam',
       roleCoreTracks: ['platform-sre', 'mlops', 'data-engineer'],
     },
   ],

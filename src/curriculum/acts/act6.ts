@@ -561,6 +561,7 @@ llama_bytes = 2 * 32 * 8 * 128 * 8192 * 2`,
       relatedDsaKatas: ['BoundedTTLCache'],
       roleCoreTracks: ['applied-genai', 'mlops'],
       relatedLabTrack: 'mlops',
+      relatedLabTab: 'vram',
     },
     {
       id: 'ch-6-2',
@@ -1107,6 +1108,7 @@ model = get_peft_model(model, lora_cfg)
       relatedDsaKatas: ['BoundedTTLCache'],
       roleCoreTracks: ['applied-genai', 'mlops'],
       relatedLabTrack: 'mlops',
+      relatedLabTab: 'vram',
     },
     {
       id: 'ch-6-3',
@@ -1685,6 +1687,7 @@ CREATE INDEX idx_chunks_hnsw ON kb_chunks USING hnsw (embedding vector_cosine_op
       relatedIncidentPaths: ['incidents/inc-05-rag-injection-mrl'],
       roleCoreTracks: ['applied-genai', 'mlops', 'data-engineer'],
       relatedLabTrack: 'mlops',
+      relatedLabTab: 'rag',
     },
     {
       id: 'ch-6-4',
@@ -2144,6 +2147,7 @@ if not user_confirmed:
       relatedIncidentPaths: ['incidents/inc-05-rag-injection-mrl'],
       roleCoreTracks: ['applied-genai'],
       relatedLabTrack: 'mlops',
+      relatedLabTab: 'rag-eval',
     },
     {
       id: 'ch-6-5',
@@ -2644,6 +2648,7 @@ def cohens_kappa(y_human: list[int], y_judge: list[int]) -> float:
       relatedIncidentPaths: ['incidents/inc-05-rag-injection-mrl'],
       roleCoreTracks: ['applied-genai', 'mlops'],
       relatedLabTrack: 'mlops',
+      relatedLabTab: 'eval-pit',
     },
     {
       id: 'ch-6-6',
@@ -3154,6 +3159,7 @@ chunks = [text[i:i+500] for i in range(0, len(text), 450)]`,
       relatedIncidentPaths: ['incidents/inc-05-rag-injection-mrl'],
       roleCoreTracks: ['applied-genai', 'mlops'],
       relatedLabTrack: 'mlops',
+      relatedLabTab: 'rag-eval',
     },
   ],
 };

@@ -1,9 +1,25 @@
 # AGENTS/STATE.md — `project-beelzebub-vc` (`beelzebub-sandbox`)
 
 ## Current Bookmark
-- **Phase:** **Beelzebub v3.1 — Full-Codebase Audit Fixes, Incident #11 & Hardening Pass Complete & Verified**
-- **Last Updated:** 2026-12-07T12:16:00+08:00
-- **Last Active Agent:** Jasmin (Gemini, Swarm Delivery, Independent Verifier-2 & Final Doc Sync on `main`)
+- **Phase:** Beelzebub v3.1 — Academy-wide visual rollout implemented and verified
+- **Last Updated:** 2026-12-12T06:45:43+08:00
+- **Last Active Agent:** Ren (Codex), with Jasmin and Ezra contributions
+
+## Academy-wide visual rollout
+
+- All 54 chapters use the shared navigation, chapter outline, code reader, quiz navigation and matching practice destinations. The four original Linux and SQL experiments remain available.
+- Across 115 visual entries, 51 additional flows now use guided playback, 27 additional structural diagrams use five interactive layouts, 11 formula explorers offer live comparisons, and 22 sandbox exercises run in the reader. The sidebar and reader share short chapter labels.
+- Updated all 21 tabs in the five technical tracks, drills, flashcards, interview preparation and eight capstones. Progress IDs, existing storage and optional cloud boundaries remain unchanged.
+- Browser sweeps checked the four reading steps at 320 CSS pixels and all 115 visuals together across Full scroll pages at 1150 pixels. The sandbox sweep covered all seven tracks at 320 and 1280 pixels. Checked representative interactions across Midnight, Dusk and Paper. These checks cover rendering and selected interactions, not every possible input combination. Dense formula charts retain local horizontal scrolling on narrow screens.
+- TypeScript passed. Vitest passed 155 tests in 16 files and pytest passed 273 tests. Vite transformed 100 modules without a chunk above 500 kB. The offline and pure-engine CI checks and `git diff --check` passed.
+
+## Earlier five-area frontend reference
+
+- Reworked the roadmap, shared navigation and reader. Added Midnight, Dusk and Paper themes and adjustable reading preferences. The progress format is unchanged.
+- Chapter 0.1 now has a network sequence and cgroup experiment. Chapter 0.3 has an illustrative B-tree plan and MVCC timeline. The original curriculum IDs still select the four visuals.
+- Kafka now shows offset movement, outcomes and matching execution logs. VRAM shows allocations and overflow against a selected machine.
+- Browser checks covered desktop and narrow layouts down to 320 CSS pixels, selected network failures, OOM recovery, index traversal, concurrent readers, code expansion, Kafka rewind and DLQ recovery, VRAM overflow, track filtering and preference persistence. Other chapters and labs have not had individual visual review.
+- TypeScript passed. Vitest passed 149 tests across 15 files. The production build transformed 95 modules with no chunk above 500 kB. The offline and pure-engine CI checks passed. All 273 Python tests passed.
 
 ---
 

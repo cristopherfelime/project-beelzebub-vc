@@ -116,6 +116,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "de-load-dotenv-override"
         ],
         "relatedLabTrack": "de",
+        "relatedLabTab": "dns",
         "relatedIncidentPaths": [
           "incidents/inc-01-oom-exit137"
         ],
@@ -156,6 +157,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "de-load-dotenv-override"
         ],
         "relatedLabTrack": "de",
+        "relatedLabTab": "kafka",
         "relatedExercisePath": "exercises/python",
         "relatedDsaKatas": [
           "BoundedTTLCache",
@@ -197,6 +199,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "de-postgres-uuid-mock-drift"
         ],
         "relatedLabTrack": "de",
+        "relatedLabTab": "crucible",
         "relatedExercisePath": "exercises/sql-de",
         "relatedIncidentPaths": [
           "incidents/inc-02-sql-seqscan-scd2"
@@ -238,6 +241,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "git-force-push-recovery"
         ],
         "relatedLabTrack": "git-cloud",
+        "relatedLabTab": "git",
         "roleCoreTracks": [
           "data-engineer",
           "mlops",
@@ -271,6 +275,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "git-force-push-recovery"
         ],
         "relatedLabTrack": "git-cloud",
+        "relatedLabTab": "git",
         "roleCoreTracks": [
           "data-engineer",
           "mlops",
@@ -309,6 +314,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "vm-systemd-memoryhigh-oomscore"
         ],
         "relatedLabTrack": "de",
+        "relatedLabTab": "dns",
         "relatedExercisePath": "exercises/python",
         "relatedIncidentPaths": [
           "incidents/inc-01-oom-exit137"
@@ -368,6 +374,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "de-duckdb-polars-oom-collect"
         ],
         "relatedLabTrack": "de",
+        "relatedLabTab": "lakehouse",
         "relatedExercisePath": "exercises/data-platform",
         "relatedDsaKatas": [
           "k_way_merge_sorted_runs",
@@ -405,6 +412,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "de-scd2-duplicate-current"
         ],
         "relatedLabTrack": "de",
+        "relatedLabTab": "crucible",
         "relatedExercisePath": "exercises/sql-de",
         "relatedIncidentPaths": [
           "incidents/inc-02-sql-seqscan-scd2"
@@ -445,6 +453,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "mlops-asof-where-ttl-drop"
         ],
         "relatedLabTrack": "de",
+        "relatedLabTab": "lakehouse",
         "relatedExercisePath": "exercises/sql-de/polars_duckdb",
         "relatedDsaKatas": [
           "asof_binary_search",
@@ -480,6 +489,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "de-airflow-poke-starvation"
         ],
         "relatedLabTrack": "de",
+        "relatedLabTab": "airflow-flink",
         "relatedExercisePath": "exercises/data-platform",
         "relatedIncidentPaths": [
           "incidents/inc-08-airflow-backfill-idempotency"
@@ -518,6 +528,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "gcp-bq-unpartitioned-scan"
         ],
         "relatedLabTrack": "de",
+        "relatedLabTab": "lakehouse",
         "relatedExercisePath": "exercises/data-platform",
         "relatedDsaKatas": [
           "SimpleBloomFilter",
@@ -561,6 +572,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "de-duckdb-polars-oom-collect"
         ],
         "relatedLabTrack": "de",
+        "relatedLabTab": "crucible",
         "relatedExercisePath": "exercises/data-platform",
         "relatedIncidentPaths": [
           "incidents/inc-09-db-deadlock-migration-lock"
@@ -609,6 +621,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "de-debezium-wal-disk-full"
         ],
         "relatedLabTrack": "de",
+        "relatedLabTab": "kafka",
         "relatedExercisePath": "exercises/sql-de",
         "relatedDsaKatas": [
           "dag_topological_sort",
@@ -645,6 +658,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "de-airflow-poke-starvation"
         ],
         "relatedLabTrack": "de",
+        "relatedLabTab": "airflow-flink",
         "relatedExercisePath": "exercises/data-platform",
         "relatedIncidentPaths": [
           "incidents/inc-08-airflow-backfill-idempotency"
@@ -749,6 +763,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "de-cdc-unkeyed-out-of-order"
         ],
         "relatedLabTrack": "scala-spark",
+        "relatedLabTab": "theory",
         "relatedExercisePath": "exercises/python",
         "relatedDsaKatas": [
           "ConsistentHashRing",
@@ -790,6 +805,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "gcp-pubsub-ack-deadline"
         ],
         "relatedLabTrack": "de",
+        "relatedLabTab": "kafka",
         "relatedExercisePath": "exercises/python",
         "relatedIncidentPaths": [
           "incidents/inc-03-kafka-poison-dlq",
@@ -831,6 +847,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "gcp-pubsub-ack-deadline"
         ],
         "relatedLabTrack": "de",
+        "relatedLabTab": "airflow-flink",
         "relatedExercisePath": "exercises/scala",
         "relatedIncidentPaths": [
           "incidents/inc-03-kafka-poison-dlq"
@@ -871,6 +888,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "scala-spark-not-serializable"
         ],
         "relatedLabTrack": "scala-spark",
+        "relatedLabTab": "scala",
         "relatedExercisePath": "exercises/scala",
         "roleCoreTracks": [
           "data-engineer"
@@ -906,6 +924,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "scala-spark-not-serializable"
         ],
         "relatedLabTrack": "scala-spark",
+        "relatedLabTab": "spark",
         "relatedExercisePath": "exercises/sql-de",
         "relatedDsaKatas": [
           "top_k_frequent_keys",
@@ -948,6 +967,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "de-pg-migration-access-exclusive-lock"
         ],
         "relatedLabTrack": "de",
+        "relatedLabTab": "crucible",
         "relatedExercisePath": "exercises/python",
         "relatedIncidentPaths": [
           "incidents/inc-09-db-deadlock-migration-lock"
@@ -991,6 +1011,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "git-revert-merge-commit"
         ],
         "relatedLabTrack": "git-cloud",
+        "relatedLabTab": "git",
         "roleCoreTracks": [
           "data-engineer",
           "mlops",
@@ -1045,6 +1066,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "rust-use-after-move-loop"
         ],
         "relatedLabTrack": "rust-go",
+        "relatedLabTab": "memory",
         "relatedExercisePath": "exercises/rust",
         "roleCoreTracks": [
           "platform-sre"
@@ -1077,6 +1099,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "go-missing-ctx-done-leak"
         ],
         "relatedLabTrack": "rust-go",
+        "relatedLabTab": "go",
         "relatedExercisePath": "exercises/go",
         "relatedDsaKatas": [
           "WeightedRouter",
@@ -1116,6 +1139,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "go-missing-ctx-done-leak"
         ],
         "relatedLabTrack": "rust-go",
+        "relatedLabTab": "go",
         "relatedExercisePath": "exercises/go",
         "relatedDsaKatas": [
           "CircularRingBuffer",
@@ -1155,6 +1179,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "rust-use-after-move-loop"
         ],
         "relatedLabTrack": "rust-go",
+        "relatedLabTab": "rust",
         "relatedExercisePath": "exercises/rust",
         "relatedDsaKatas": [
           "PrefixRouteTrie",
@@ -1193,6 +1218,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "rust-mutexguard-across-await"
         ],
         "relatedLabTrack": "rust-go",
+        "relatedLabTab": "rust",
         "relatedExercisePath": "exercises/rust",
         "relatedDsaKatas": [
           "k_way_merge_sorted_runs",
@@ -1247,6 +1273,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "mlops-feast-pit-leakage"
         ],
         "relatedLabTrack": "mlops",
+        "relatedLabTab": "eval-pit",
         "relatedExercisePath": "exercises/python",
         "relatedIncidentPaths": [
           "incidents/inc-04-pit-leakage-ttl"
@@ -1285,6 +1312,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "mlops-feast-pit-leakage"
         ],
         "relatedLabTrack": "mlops",
+        "relatedLabTab": "eval-pit",
         "relatedExercisePath": "exercises/python",
         "relatedDsaKatas": [
           "RunningMedian"
@@ -1318,6 +1346,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "mlops-manglish-macro-f1"
         ],
         "relatedLabTrack": "mlops",
+        "relatedLabTab": "eval-pit",
         "relatedExercisePath": "exercises/python",
         "relatedDsaKatas": [
           "RunningMedian"
@@ -1355,6 +1384,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "mlops-asof-where-ttl-drop"
         ],
         "relatedLabTrack": "mlops",
+        "relatedLabTab": "eval-pit",
         "relatedExercisePath": "exercises/python",
         "relatedIncidentPaths": [
           "incidents/inc-04-pit-leakage-ttl"
@@ -1394,6 +1424,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "gcp-vertex-idle-l4-burn"
         ],
         "relatedLabTrack": "mlops",
+        "relatedLabTab": "drift-slo",
         "relatedExercisePath": "exercises/python",
         "roleCoreTracks": [
           "mlops",
@@ -1431,6 +1462,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "mlops-feast-pit-leakage"
         ],
         "relatedLabTrack": "mlops",
+        "relatedLabTab": "ab-cuped",
         "relatedExercisePath": "exercises/data-platform",
         "relatedDsaKatas": [
           "WeightedRouter",
@@ -1468,6 +1500,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "gcp-vertex-idle-l4-burn"
         ],
         "relatedLabTrack": "mlops",
+        "relatedLabTab": "vram",
         "relatedExercisePath": "exercises/python",
         "roleCoreTracks": [
           "mlops",
@@ -1522,6 +1555,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "vm-systemd-memoryhigh-oomscore"
         ],
         "relatedLabTrack": "git-cloud",
+        "relatedLabTab": "gcp",
         "relatedExercisePath": "exercises/python",
         "relatedIncidentPaths": [
           "incidents/inc-01-oom-exit137",
@@ -1557,6 +1591,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "gcp-vertex-idle-l4-burn"
         ],
         "relatedLabTrack": "git-cloud",
+        "relatedLabTab": "gcp",
         "relatedExercisePath": "exercises/python",
         "relatedIncidentPaths": [
           "incidents/inc-06-k8s-rolling-502"
@@ -1607,6 +1642,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "k8s-rolling-502-prestop"
         ],
         "relatedLabTrack": "git-cloud",
+        "relatedLabTab": "gcp",
         "relatedExercisePath": "exercises/iac",
         "relatedIncidentPaths": [
           "incidents/inc-01-oom-exit137",
@@ -1650,6 +1686,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "gcp-vertex-idle-l4-burn"
         ],
         "relatedLabTrack": "mlops",
+        "relatedLabTab": "drift-slo",
         "relatedExercisePath": "exercises/python",
         "relatedDsaKatas": [
           "RunningMedian",
@@ -1688,6 +1725,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "git-revert-merge-commit"
         ],
         "relatedLabTrack": "git-cloud",
+        "relatedLabTab": "git",
         "relatedExercisePath": "capstones/cap-05",
         "roleCoreTracks": [
           "platform-sre",
@@ -1729,6 +1767,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "gcp-iam-overprivileged-sa"
         ],
         "relatedLabTrack": "git-cloud",
+        "relatedLabTab": "gcp",
         "relatedExercisePath": "exercises/iac",
         "relatedIncidentPaths": [
           "incidents/inc-07-iac-wif-drift"
@@ -1768,6 +1807,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "gcp-iam-sa-impersonation-chain"
         ],
         "relatedLabTrack": "git-cloud",
+        "relatedLabTab": "net-iam",
         "relatedExercisePath": "exercises/iac",
         "relatedIncidentPaths": [
           "incidents/inc-07-iac-wif-drift",
@@ -1831,6 +1871,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "genai-rtx4070-kv-cache-oom"
         ],
         "relatedLabTrack": "mlops",
+        "relatedLabTab": "vram",
         "relatedExercisePath": "exercises/genai",
         "relatedDsaKatas": [
           "BoundedTTLCache"
@@ -1866,6 +1907,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "genai-rtx4070-kv-cache-oom"
         ],
         "relatedLabTrack": "mlops",
+        "relatedLabTab": "vram",
         "relatedExercisePath": "exercises/genai",
         "relatedDsaKatas": [
           "BoundedTTLCache"
@@ -1905,6 +1947,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "genai-pgvector-hnsw-2000-mrl"
         ],
         "relatedLabTrack": "mlops",
+        "relatedLabTab": "rag",
         "relatedExercisePath": "exercises/genai",
         "relatedIncidentPaths": [
           "incidents/inc-05-rag-injection-mrl"
@@ -1950,6 +1993,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "genai-mcp-tool-poisoning"
         ],
         "relatedLabTrack": "mlops",
+        "relatedLabTab": "rag-eval",
         "relatedExercisePath": "exercises/genai",
         "relatedIncidentPaths": [
           "incidents/inc-05-rag-injection-mrl"
@@ -1990,6 +2034,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "genai-agent-passk-collapse"
         ],
         "relatedLabTrack": "mlops",
+        "relatedLabTab": "eval-pit",
         "relatedExercisePath": "exercises/genai",
         "relatedIncidentPaths": [
           "incidents/inc-05-rag-injection-mrl"
@@ -2040,6 +2085,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "genai-llm-gateway-retry-storm"
         ],
         "relatedLabTrack": "mlops",
+        "relatedLabTab": "rag-eval",
         "relatedExercisePath": "exercises/genai",
         "relatedIncidentPaths": [
           "incidents/inc-05-rag-injection-mrl"
@@ -2108,6 +2154,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "genai-pgvector-hnsw-2000-mrl"
         ],
         "relatedLabTrack": "git-cloud",
+        "relatedLabTab": "gcp",
         "relatedExercisePath": "exercises/dsa",
         "relatedDsaKatas": [
           "ConsistentHashRing",
@@ -2152,6 +2199,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "genai-llm-gateway-retry-storm"
         ],
         "relatedLabTrack": "git-cloud",
+        "relatedLabTab": "gcp",
         "relatedExercisePath": "cloud-labs",
         "relatedIncidentPaths": [
           "incidents/inc-07-iac-wif-drift"
@@ -2199,6 +2247,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "genai-prompt-injection-tool-call"
         ],
         "relatedLabTrack": "git-cloud",
+        "relatedLabTab": "net-iam",
         "relatedExercisePath": "exercises/iac",
         "relatedIncidentPaths": [
           "incidents/inc-07-iac-wif-drift"
@@ -2245,6 +2294,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "gcp-iam-overprivileged-sa"
         ],
         "relatedLabTrack": "git-cloud",
+        "relatedLabTab": "gcp",
         "relatedDsaKatas": [
           "ConsistentHashRing",
           "WeightedRouter"
@@ -2289,6 +2339,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "de-cdc-unkeyed-out-of-order"
         ],
         "relatedLabTrack": "git-cloud",
+        "relatedLabTab": "gcp",
         "relatedExercisePath": "exercises/python",
         "relatedIncidentPaths": [
           "incidents/inc-01-oom-exit137",
@@ -2339,6 +2390,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "gcp-iam-sa-impersonation-chain"
         ],
         "relatedLabTrack": "de",
+        "relatedLabTab": "crucible",
         "relatedExercisePath": "exercises/dsa",
         "relatedIncidentPaths": [
           "incidents/inc-07-iac-wif-drift",

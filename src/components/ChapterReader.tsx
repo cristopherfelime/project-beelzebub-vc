@@ -1,10 +1,13 @@
+import { practiceLabel, simTargets } from '../curriculum/simTargets';
+import { lessonGuides } from '../curriculum/lessonGuides';
+import { AcademyIcon, lessonTitle } from './AcademyArt';
+import { CodeSample } from './CodeSample';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { AiStudioTip } from './AiStudioTip';
 import { ColabGpuTip } from './ColabGpuTip';
 import { GlossaryProvider, useGlossary } from './GlossaryContext';
 import { InlineText } from './InlineText';
 import { MathExpression } from './MathExpression';
-import { StructuralDiagramRenderer } from './StructuralDiagrams';
 import {
   AlertTriangleIcon,
   ArrowLeftIcon,
@@ -13,7 +16,7 @@ import {
   ChevronDownIcon,
   XMarkIcon,
 } from './UiIcons';
-import type { ChapterDefinition, EmbeddedSimId, VisualSpec } from '../curriculum/types';
+import type { ChapterDefinition, EmbeddedSimId } from '../curriculum/types';
 import { getColabLabsForChapter } from '../curriculum/colabLabsIndex';
 import { deterministicShuffleOptions } from '../engines/assessmentEngine';
 import { detectChapterGlossaryIds, getGlossaryEntry } from '../engines/glossaryEngine';
@@ -55,7 +58,7 @@ const TRACK_LABELS: Record<TrackId, string> = {
   'scala-spark': 'Scala, Spark & JVM Lab',
   'git-cloud': 'Git & GCP Cloud Lab',
   chaos: 'Chaos Drills Arena',
-  refresh: 'Refresh Callback Deck',
+  refresh: 'Flashcards',
 };
 
 const EXERCISE_PATH_TO_PACK: Record<string, string> = {
@@ -81,19 +84,6 @@ function extractIncidentId(incidentPath: string): string {
   const cleaned = incidentPath.trim().replace(/\/+$/, '');
   const parts = cleaned.split('/');
   return parts[parts.length - 1] || cleaned;
-}
-
-function getVisualKindLabel(kind: VisualSpec['kind']): string {
-  switch (kind) {
-    case 'formula-explorer':
-      return 'Interactive Formula';
-    case 'animated-flow':
-      return 'Animated System Flow';
-    case 'embedded-sim':
-      return 'Interactive Sandbox';
-    case 'structural-diagram':
-      return 'Structural Diagram';
-  }
 }
 
 function ChapterKeyTermsStrip({ termIds }: { termIds: readonly string[] }) {
@@ -155,11 +145,15 @@ export function ChapterReader({
   onJumpToTrack: (track: TrackId, target?: SandboxJumpTarget) => void;
   onCompleteActivity: (activityId: string) => void;
 }) {
+  const guide = lessonGuides[chapter.id];
+  const [experiment, setExperiment] = useState(chapter.visuals[0]?.id);
   const [selectedAnswers, setSelectedAnswers] = useState<Record<string, string>>({});
   const [submitted, setSubmitted] = useState<boolean>(false);
   const [attemptSeed, setAttemptSeed] = useState<number>(0);
   const [activeStep, setActiveStep] = useState<1 | 2 | 3 | 4>(1);
   const [showAllSections, setShowAllSections] = useState<boolean>(false);
+  const activeLab = showAllSections ? undefined : chapter.visuals.find(v => v.id === experiment);
+  const labTab = activeLab?.kind === 'embedded-sim' ? simTargets[activeLab.simId].tab : chapter.relatedLabTab;
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const stepTabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const copyTimerRef = useRef<number | null>(null);
@@ -215,6 +209,7 @@ export function ChapterReader({
 
   const handleJumpToAnchorVisual = (visualId: string) => {
     if (!showAllSections) {
+      setExperiment(visualId);
       setActiveStep(2);
     }
     if (typeof window !== 'undefined' && typeof document !== 'undefined') {
@@ -224,7 +219,7 @@ export function ChapterReader({
       anchorScrollTimerRef.current = window.setTimeout(() => {
         document
           .getElementById(`visual-${visualId}`)
-          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          ?.scrollIntoView({ block: 'start' });
       }, 40);
     }
   };
@@ -289,7 +284,14 @@ export function ChapterReader({
     }
   };
 
+  const focusQuestion = (index: number) => {
+    const question = document.getElementById(`quiz-question-${index}`);
+    question?.focus({ preventScroll: true });
+    question?.scrollIntoView({ block: 'start' });
+  };
+
   const handleRetakeQuiz = () => {
+    focusQuestion(0);
     setSelectedAnswers({});
     setSubmitted(false);
     setAttemptSeed((prev) => prev + 1);
@@ -332,6 +334,7 @@ export function ChapterReader({
     () =>
       chapter.visuals.find((v) => v.id === chapter.step1AnchorVisualId) ??
       chapter.visuals.find((v) => v.kind === 'structural-diagram') ??
+      chapter.visuals.find((v) => v.kind === 'animated-flow') ??
       chapter.visuals[0],
     [chapter.step1AnchorVisualId, chapter.visuals],
   );
@@ -339,68 +342,28 @@ export function ChapterReader({
   return (
     <GlossaryProvider currentChapterId={chapter.id} onOpenChapter={onSelectChapter}>
       <div className="chapter-shell">
-      {/* Unboxed Editorial Chapter Header & Sibling Strip */}
       <header className="chapter-header">
-        <div className="chapter-header-top">
-          <div className="chapter-header-main stack" style={{ gap: 6 }}>
-            <h1 className="chapter-title">
-              {chapter.number}: {chapter.title}
-            </h1>
-            <p className="chapter-subtitle">
-              <InlineText text={chapter.subtitle} />
-            </p>
-            <div className="chapter-meta-line">
-              <span>~{chapter.estimatedMinutes} min read</span>
-              <span aria-hidden="true">&middot;</span>
-              <span className={`badge ${isCompleted ? 'badge-ok' : 'badge-warn'}`}>
-                {isCompleted ? (
-                  <>
-                    <CheckIcon size={12} />
-                    <span>Completed</span>
-                  </>
-                ) : (
-                  'In Progress'
-                )}
-              </span>
-              {savedQuiz && (
-                <>
-                  <span aria-hidden="true">&middot;</span>
-                  <span className="mono">
-                    Quiz {savedQuiz.score}/{savedQuiz.total}
-                  </span>
-                </>
-              )}
-            </div>
-          </div>
-
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => onOpenCapstone(act.capstoneId)}
-          >
-            <span>Unit {act.number} Capstone</span>
-            <ArrowRightIcon />
+        <div className="chapter-meta-line">
+          <span>Chapter {chapter.number}</span>
+          <AcademyIcon name="time" size={15} /> {chapter.estimatedMinutes} min
+          {isCompleted && <span className="badge badge-ok">Completed</span>}
+          {savedQuiz && <span>Quiz {savedQuiz.score}/{savedQuiz.total}</span>}
+          <span className="spacer" />
+          <button className={`pill chapter-view-toggle ${showAllSections ? 'active' : ''}`}
+            aria-pressed={showAllSections} onClick={() => setShowAllSections(prev => !prev)}>
+            {showAllSections ? 'Step view' : 'Full scroll'}
           </button>
         </div>
-
-        <nav className="chapter-nav-strip" aria-label={`Unit ${act.number} Chapters`}>
-          {act.chapters.map((sibling) => {
-            const sibDone = progress.completedChapters.includes(sibling.id);
-            const sibActive = sibling.id === chapter.id;
-            return (
-              <button
-                key={sibling.id}
-                type="button"
-                title={`${sibling.number}: ${sibling.title}`}
-                className={`chapter-pill ${sibActive ? 'active' : ''} ${sibDone ? 'done' : ''}`}
-                aria-current={sibActive ? 'page' : undefined}
-                onClick={() => onSelectChapter(sibling.id)}
-              >
-                <span>{sibling.number}</span>
-                {sibDone && <CheckIcon size={12} />}
-              </button>
-            );
-          })}
+        <h1 className="chapter-title" title={chapter.title}>{lessonTitle(chapter)}</h1>
+        <p className="chapter-subtitle"><InlineText text={chapter.subtitle} /></p>
+        <nav className="chapter-nav-strip" aria-label={`Unit ${act.number} chapters`}>
+          <select className="map-select" aria-label="Go to chapter" value={chapter.id}
+            onChange={event => onSelectChapter(event.target.value)}>
+            {act.chapters.map(sibling => <option key={sibling.id} value={sibling.id}>
+              {sibling.number} · {lessonTitle(sibling)}
+            </option>)}
+          </select>
+          <button className="btn btn-secondary btn-sm" onClick={() => onOpenCapstone(act.capstoneId)}>Capstone</button>
         </nav>
       </header>
 
@@ -413,10 +376,10 @@ export function ChapterReader({
         >
           {(
             [
-              { id: 1, label: '1. Story & Concepts' },
-              { id: 2, label: `2. Visuals & Labs (${chapter.visuals.length})` },
-              { id: 3, label: '3. Code & Internals' },
-              { id: 4, label: '4. Quiz & Unlock' },
+              { id: 1, label: 'Understand' },
+              { id: 2, label: 'Explore' },
+              { id: 3, label: 'Implement' },
+              { id: 4, label: 'Verify' },
             ] as const
           ).map((tab, idx) => {
             const selected = !showAllSections && activeStep === tab.id;
@@ -440,23 +403,15 @@ export function ChapterReader({
                   handleSelectStep(tab.id);
                 }}
               >
-                <span>{tab.label}</span>
+                <span className="step-index">{tab.id}</span>
+                <span className="step-name">{tab.label}</span>
+                <span className="step-short">{['Read', 'Explore', 'Code', 'Quiz'][idx]}</span>
                 {tab.id === 4 && isCompleted && <CheckIcon size={13} />}
               </button>
             );
           })}
         </div>
 
-        <span className="spacer" />
-
-        <button
-          type="button"
-          className={`pill chapter-view-toggle ${showAllSections ? 'active' : ''}`}
-          aria-pressed={showAllSections}
-          onClick={() => setShowAllSections((prev) => !prev)}
-        >
-          {showAllSections ? 'Step View' : 'Full Scroll'}
-        </button>
       </div>
 
       {/* Step 1: Pain-First Incident Hook + Core Sections */}
@@ -467,8 +422,38 @@ export function ChapterReader({
           aria-labelledby={!showAllSections ? 'chapter-step-tab-1' : undefined}
           className="chapter-step-pane"
         >
+          <div className={guide ? 'reading-layout' : undefined}>
+          {guide && (
+            <details className="mobile-outline">
+              <summary>Lesson outline</summary>
+              {guide.sections.map((label, i) => <a key={label} href={`#topic-${i}`}>{label}</a>)}
+              {chapter.visuals.map((v, i) => <button key={v.id} onClick={() => handleJumpToAnchorVisual(v.id)}>
+                {guide.experiments[i]} <ArrowRightIcon />
+              </button>)}
+            </details>
+          )}
+          {guide && (
+            <nav className="on-this-page" aria-label="On this page">
+              <strong>On this page</strong>
+              {guide.sections.map((label, idx) => (
+                <button key={label} onClick={() => {
+                  const topic = document.getElementById(`topic-${idx}`);
+                  topic?.focus({ preventScroll: true });
+                  topic?.scrollIntoView({ block: 'start' });
+                }}>{label}</button>
+              ))}
+              <strong>Experiments</strong>
+              {chapter.visuals.map((visual, idx) => (
+                <button key={visual.id} onClick={() => handleJumpToAnchorVisual(visual.id)}>
+                  {guide.experiments[idx]} <ArrowRightIcon />
+                </button>
+              ))}
+              <button className="outline-cap" onClick={() => onOpenCapstone(act.capstoneId)}>Unit {act.number} capstone <ArrowRightIcon /></button>
+            </nav>
+          )}
+          <div className="reading-column">
           <section className="intuition-card" aria-label="Intuition First">
-            <div className="intuition-badge">Intuition First</div>
+            <div className="intuition-badge">The mental model</div>
             <p className="intuition-analogy">
               {chapter.intuition ? chapter.intuition.analogy : chapter.subtitle}
             </p>
@@ -480,68 +465,49 @@ export function ChapterReader({
             {keyTermIds.length > 0 && <ChapterKeyTermsStrip termIds={keyTermIds} />}
           </section>
 
-          <section className="pain-first-card" aria-label="Production Failure Scenario">
-            <div className="pain-first-badge">
+          <details className="pain-first-card">
+            <summary>
+            <span className="pain-first-badge">
               <AlertTriangleIcon size={13} />
-              <span>Production Failure</span>
-            </div>
-            <h2 className="pain-first-heading">
-              <InlineText text={chapter.painFirst.headline} />
-            </h2>
-            <p style={{ margin: 0, color: 'var(--text-primary)', lineHeight: 1.6 }}>
+              <span>Production incident</span><ChevronDownIcon />
+            </span>
+            <span className="pain-first-heading">
+              <InlineText text={chapter.painFirst.headline} disableGlossary />
+              </span>
+            </summary>
+            <p style={{ margin: 0 }}>
               <InlineText text={chapter.painFirst.scenario} />
             </p>
             <div className="pain-first-cost">
               <strong>Failure Cost:</strong> <InlineText text={chapter.painFirst.failureCost} />
             </div>
-          </section>
+          </details>
+          </div>
+          </div>
 
-          {anchorVisual && (
+          {anchorVisual && !showAllSections && (
             <section className="step1-anchor-card" aria-label="Visual Mental Model Anchor">
-              {anchorVisual.kind === 'structural-diagram' ? (
-                <>
-                  <StructuralDiagramRenderer spec={anchorVisual} compact />
-                  <div className="row-wrap" style={{ justifyContent: 'flex-end' }}>
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={() => handleJumpToAnchorVisual(anchorVisual.id)}
-                    >
-                      <span>Open Full Visuals &amp; Labs (Step 2)</span>
-                      <ArrowRightIcon />
-                    </button>
-                  </div>
-                </>
-              ) : (
-                <div className="step1-anchor-banner">
-                  <div className="stack" style={{ gap: 4, flex: '1 1 280px' }}>
-                    <div className="row-wrap">
-                      <span className="badge badge-accent">
-                        {getVisualKindLabel(anchorVisual.kind)}
-                      </span>
-                    </div>
-                    <strong style={{ fontSize: 14.5, color: 'var(--text-primary)' }}>
-                      {anchorVisual.title}
-                    </strong>
-                    <p className="panel-subtitle" style={{ margin: 0 }}>
-                      <InlineText text={anchorVisual.subtitle} />
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={() => handleJumpToAnchorVisual(anchorVisual.id)}
-                  >
-                    <span>Explore Interactive Visual (Step 2)</span>
-                    <ArrowRightIcon />
-                  </button>
-                </div>
-              )}
+              <VisualSpecRenderer
+                spec={anchorVisual}
+                completedActivities={progress.completedActivities}
+                onCompleteActivity={onCompleteActivity}
+                onJumpToTrack={onJumpToTrack}
+                gcpBudgetMode={gcpBudgetMode}
+                onBudgetModeChange={onBudgetModeChange}
+              />
+              <div className="row-wrap" style={{ justifyContent: 'flex-end' }}>
+                <button type="button" className="btn btn-secondary btn-sm"
+                  onClick={() => handleJumpToAnchorVisual(anchorVisual.id)}>
+                  <span>Explore experiments</span>
+                  <ArrowRightIcon />
+                </button>
+              </div>
             </section>
           )}
 
+          <div className="reading-column">
           {chapter.sections.map((section, idx) => (
-            <section key={`${section.heading}-${idx}`} className="lesson-section">
+            <section key={`${section.heading}-${idx}`} className="lesson-section" id={`topic-${idx}`} tabIndex={-1}>
               <h2>
                 <InlineText text={section.heading} />
               </h2>
@@ -567,6 +533,7 @@ export function ChapterReader({
             </section>
           ))}
 
+          </div>
           <AiStudioTip
             title={`Deep-Dive Socratic Tutor (${chapter.number}: ${chapter.title})`}
             why="AI Studio can already read this full chapter and its companion extras in your repo — use it for unlimited intuitive explanations, worked numerical examples, and pre-quiz checks without spending Antigravity quota."
@@ -586,8 +553,16 @@ export function ChapterReader({
         >
           {chapter.visuals.length > 0 ? (
             <section className="stack" aria-label="Interactive Visualizations">
-              {chapter.visuals.map((spec) => (
-                <div key={spec.id} id={`visual-${spec.id}`}>
+              {guide && !showAllSections && chapter.visuals.length > 1 && (
+                <div className="row-wrap" role="group" aria-label="Choose experiment">
+                  {chapter.visuals.map((v, idx) => <button className={`pill ${experiment === v.id ? 'active' : ''}`}
+                    key={v.id} aria-pressed={experiment === v.id} onClick={() => setExperiment(v.id)}>
+                    {guide.experiments[idx]}
+                  </button>)}
+                </div>
+              )}
+              {chapter.visuals.filter(v => !guide || showAllSections || experiment === v.id).map((spec) => (
+                <div key={spec.id} className="lesson-visual" id={`visual-${spec.id}`}>
                   <VisualSpecRenderer
                     spec={spec}
                     completedActivities={progress.completedActivities}
@@ -610,7 +585,7 @@ export function ChapterReader({
           {hasBridge && (
             <section className="bridge-card" aria-label="Hands-On Practice Bridge">
               <div className="row-wrap">
-                <h2 className="panel-title">Hands-On Lab &amp; Exercise Bridge</h2>
+                <h2 className="panel-title">Practice</h2>
                 <span className="spacer" />
                 {chapter.relatedLabTrack && (
                   <button
@@ -619,11 +594,11 @@ export function ChapterReader({
                     onClick={() =>
                       onJumpToTrack(
                         chapter.relatedLabTrack!,
-                        chapter.relatedLabTab ? { tab: chapter.relatedLabTab } : undefined,
+                        labTab ? { tab: labTab } : undefined,
                       )
                     }
                   >
-                    <span>Open {TRACK_LABELS[chapter.relatedLabTrack]}</span>
+                    <span>Open {practiceLabel(labTab) ?? TRACK_LABELS[chapter.relatedLabTrack]}</span>
                     <ArrowRightIcon />
                   </button>
                 )}
@@ -635,7 +610,7 @@ export function ChapterReader({
                       onJumpToTrack('chaos', { drillId: chapter.relatedDrillIds[0] })
                     }
                   >
-                    <span>Practice Chaos Drills</span>
+                    <span>Start a drill</span>
                     <ArrowRightIcon />
                   </button>
                 )}
@@ -643,7 +618,7 @@ export function ChapterReader({
 
               {chapter.relatedDrillIds.length > 0 && (
                 <div className="row-wrap">
-                  <span className="field-label">Related Chaos Drills:</span>
+                  <span className="field-label">Related drills</span>
                   {chapter.relatedDrillIds.map((drillId) => {
                     const solved = progress.solvedDrills[drillId] !== undefined;
                     return (
@@ -826,9 +801,8 @@ export function ChapterReader({
                           <AlertTriangleIcon size={13} />
                           <span>Naive: {cmp.badLabel}</span>
                         </span>
-                        <span className="badge badge-err">Avoid</span>
                       </div>
-                      <pre className="code-block">{cmp.badCode}</pre>
+                      <CodeSample language={cmp.language} code={cmp.badCode} label={cmp.badLabel} />
                     </div>
                     <div className="code-compare-pane good">
                       <div className="code-compare-head">
@@ -836,9 +810,8 @@ export function ChapterReader({
                           <CheckIcon size={13} />
                           <span>Production: {cmp.goodLabel}</span>
                         </span>
-                        <span className="badge badge-ok">Use</span>
                       </div>
-                      <pre className="code-block">{cmp.goodCode}</pre>
+                      <CodeSample language={cmp.language} code={cmp.goodCode} label={cmp.goodLabel} />
                     </div>
                   </div>
                   <div className="callout">
@@ -960,7 +933,7 @@ export function ChapterReader({
             onClick={() => handleSelectStep((activeStep - 1) as 1 | 2 | 3 | 4)}
           >
             <ArrowLeftIcon />
-            <span>Previous Step</span>
+            <span>Previous</span>
           </button>
           <span className="badge mono">Step {activeStep} of 4</span>
           <button
@@ -968,7 +941,7 @@ export function ChapterReader({
             className="btn btn-primary btn-sm"
             onClick={() => handleSelectStep((activeStep + 1) as 1 | 2 | 3 | 4)}
           >
-            <span>Continue to Step {activeStep + 1}</span>
+            <span>{['Explore experiments', 'Study the code', 'Take the quiz'][activeStep - 1]}</span>
             <ArrowRightIcon />
           </button>
         </div>
@@ -999,11 +972,11 @@ export function ChapterReader({
           <section className="quiz-panel" aria-label="Chapter Mastery Check">
             <div className="panel-header">
               <div>
-                <h2 className="panel-title">Chapter Mastery Quiz Gate</h2>
+                <h2 className="panel-title">Check your understanding</h2>
                 <p className="panel-subtitle">
                   Score at least {passThreshold}/{Math.max(1, totalQuestions)} to mark{' '}
                   <code>{chapter.number}</code> complete and unlock {chapter.unlocksFlashcardIds.length}{' '}
-                  Refresh Callback flashcards.
+                  flashcards.
                 </p>
               </div>
               {isCompleted && <span className="badge badge-ok">Chapter Passed</span>}
@@ -1031,7 +1004,7 @@ export function ChapterReader({
                       q.options,
                     );
                     return (
-                      <div key={q.id} className="quiz-question-card">
+                      <div key={q.id} id={`quiz-question-${qIdx}`} className="quiz-question-card" tabIndex={-1}>
                         <div className="row-wrap">
                           <strong>
                             Q{qIdx + 1}. <InlineText text={q.question} />
@@ -1109,6 +1082,24 @@ export function ChapterReader({
                   });
                 })()}
 
+                <nav aria-label="Jump to a quiz question" className="row-wrap">
+                  {chapter.quiz.map((question, i) => {
+                    const chosen = selectedAnswers[question.id];
+                    const status = submitted
+                      ? (chosen === question.correctOptionId ? 'right' : 'wrong')
+                      : (chosen ? 'answered' : 'unanswered');
+                    return <button key={question.id} type="button" className={`ax-qnav-dot is-${status}`}
+                      aria-label={`Question ${i + 1}, ${status}`} onClick={() => focusQuestion(i)}>
+                      {i + 1}
+                    </button>;
+                  })}
+                  {!submitted && !allAnswered && (
+                    <button className="btn btn-secondary btn-sm" type="button"
+                      onClick={() => focusQuestion(chapter.quiz.findIndex(q => !selectedAnswers[q.id]))}>
+                      First unanswered
+                    </button>
+                  )}
+                </nav>
                 <div className="stack" aria-live="polite">
                   <div className="row-wrap">
                     {!submitted ? (
@@ -1147,7 +1138,7 @@ export function ChapterReader({
                     <div className="unlock-banner">
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                         <strong>
-                          Refresh Callback: Unlocked {chapter.unlocksFlashcardIds.length} Spaced-Repetition Cards
+                          Unlocked {chapter.unlocksFlashcardIds.length} flashcards
                         </strong>
                         <div className="row-wrap">
                           {chapter.unlocksFlashcardIds.map((cardId) => (
@@ -1162,7 +1153,7 @@ export function ChapterReader({
                         className="btn btn-primary btn-sm"
                         onClick={() => onJumpToTrack('refresh')}
                       >
-                        <span>Review in Refresh Callback</span>
+                        <span>Review flashcards</span>
                         <ArrowRightIcon />
                       </button>
                     </div>

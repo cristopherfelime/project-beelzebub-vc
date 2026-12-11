@@ -1,3 +1,5 @@
+import { AcademyIcon, AcademyMark, lessonTitle } from './components/AcademyArt';
+import { loadReadingPreferences, readingControls, saveReadingPreferences } from './state/readingPreferences';
 import {
   lazy,
   Suspense,
@@ -128,14 +130,14 @@ const LABS: LabMeta[] = [
   },
   {
     id: 'chaos',
-    title: 'Chaos Drills',
+    title: 'Chaos drills',
     subtitle: 'Production incident triage & root-cause proofs',
     shortcut: '5',
     accent: '#ef4444',
   },
   {
     id: 'refresh',
-    title: 'Refresh Callback',
+    title: 'Flashcards',
     subtitle: 'SM-2 spaced repetition recall deck',
     shortcut: '6',
     accent: '#22c55e',
@@ -225,7 +227,14 @@ export function App() {
   const [academyView, setAcademyView] = useState<AcademyViewState>({ kind: 'roadmap' });
   const [activeTrack, setActiveTrack] = useState<TrackId>('de');
   const [sandboxDeepLink, setSandboxDeepLink] = useState<SandboxDeepLink>({});
-  const [focusMode, setFocusMode] = useState<boolean>(false);
+  const [reading, setReading] = useState(loadReadingPreferences);
+  const focusMode = reading.focus === 'on';
+  const setFocusMode = (enabled: boolean) => setReading(prev => ({ ...prev, focus: enabled ? 'on' : 'off' }));
+
+  useEffect(() => {
+    saveReadingPreferences(reading);
+    document.documentElement.dataset.theme = reading.theme;
+  }, [reading]);
   const [mobileNavOpen, setMobileNavOpen] = useState<boolean>(false);
   const [progress, setProgress] = useState<ProgressSnapshot>(() => loadProgress());
   const [modalOpen, setModalOpen] = useState(false);
@@ -894,11 +903,11 @@ export function App() {
   };
 
   return (
-    <div className={`app-shell ${focusMode ? 'focus-mode' : ''}`}>
+    <div data-size={reading.size} data-spacing={reading.spacing} data-width={reading.width} className={`app-shell ${focusMode ? 'focus-mode' : ''}`}>
       <div className="mobile-nav-bar">
         <div className="mobile-brand">
           <div className="brand-mark brand-mark-sm" aria-hidden="true">
-            B
+            <AcademyMark />
           </div>
           <span className="brand-title">Beelzebub</span>
         </div>
@@ -908,8 +917,8 @@ export function App() {
             : `${stats.drillsSolvedCount}/${CHAOS_DRILLS.length} Drills`}
         </span>
         <div className="row" style={{ gap: 8 }}>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={openProgressModal}>
-            Progress JSON
+          <button type="button" className="btn btn-secondary btn-sm mobile-backup" onClick={openProgressModal}>
+            Backup
           </button>
           <button
             ref={mobileMenuBtnRef}
@@ -940,15 +949,14 @@ export function App() {
       >
         <div className="brand">
           <div className="brand-mark" aria-hidden="true">
-            B
+            <AcademyMark />
           </div>
           <div>
             <div className="brand-title">Beelzebub</div>
-            <div className="brand-subtitle">Offline Academy &amp; Sandbox</div>
+            <div className="brand-subtitle">Engineering academy</div>
           </div>
         </div>
 
-        <div className="nav-section-label">Workspace Mode</div>
         <div className="mode-switcher row-wrap" role="group" aria-label="Workspace Mode">
           <button
             type="button"
@@ -959,7 +967,7 @@ export function App() {
               setMobileNavOpen(false);
             }}
           >
-            Academy Roadmap
+            Academy
           </button>
           <button
             type="button"
@@ -970,13 +978,13 @@ export function App() {
               setMobileNavOpen(false);
             }}
           >
-            Free Sandbox
+            Sandbox
           </button>
         </div>
 
         {mode === 'academy' ? (
           <>
-            <div className="nav-section-label">Academy Navigation</div>
+            <div className="nav-section-label">Workspace</div>
             <nav className="nav-list" aria-label="Academy Views">
               <button
                 type="button"
@@ -984,15 +992,10 @@ export function App() {
                 onClick={handleBackToRoadmap}
                 aria-current={academyView.kind === 'roadmap' ? 'page' : undefined}
               >
+                <AcademyIcon name="map" />
                 <span className="nav-item-main">
-                  <span className="nav-item-title">Roadmap Overview</span>
-                  <span className="nav-item-subtitle">
-                    {hasCurriculumChapters
-                      ? 'Guided 8-Act learning path'
-                      : 'Curriculum stub ready'}
-                  </span>
+                  <span className="nav-item-title">Roadmap</span>
                 </span>
-                <span className="nav-meta-tag">8 Acts</span>
               </button>
 
               <button
@@ -1001,18 +1004,15 @@ export function App() {
                 onClick={() => handleOpenCapstone(CAPSTONE_INDEX[0]?.id)}
                 aria-current={academyView.kind === 'capstone' ? 'page' : undefined}
               >
+                <AcademyIcon name="capstone" />
                 <span className="nav-item-main">
                   <span className="nav-item-title">
-                    <span>Capstone Hub</span>
+                    <span>Capstones</span>
                     {passedCapstonesCount > 0 && (
                       <span className="badge badge-ok">{passedCapstonesCount} passed</span>
                     )}
                   </span>
-                  <span className="nav-item-subtitle">
-                    Local bare-remote sim &amp; AI grader reports
-                  </span>
                 </span>
-                <span className="nav-meta-tag">PR</span>
               </button>
 
               <button
@@ -1020,33 +1020,27 @@ export function App() {
                 className={`nav-item ${crucibleModalMode !== null ? 'active' : ''}`}
                 onClick={() => openCrucibleModal('diagnostic')}
               >
+                <AcademyIcon name="interview" />
                 <span className="nav-item-main">
                   <span className="nav-item-title">
-                    <span>Diagnostic &amp; Mock Interview</span>
+                    <span>Interview prep</span>
                     {diagnosticPct !== null && (
                       <span className="badge badge-accent">{diagnosticPct}%</span>
                     )}
                   </span>
-                  <span className="nav-item-subtitle">
-                    15m placement exam &amp; 30m timed crucible
-                  </span>
                 </span>
-                <span className="nav-meta-tag">Exam</span>
               </button>
 
-              {lastChapterMeta && !isViewingLastChapter && (
+              {lastChapterMeta && !isViewingLastChapter && academyView.kind !== 'roadmap' && (
                 <button
                   type="button"
                   className="nav-item"
                   onClick={() => handleOpenChapter(lastChapterMeta.chapter.id)}
                 >
+                  <AcademyIcon name="time" />
                   <span className="nav-item-main">
-                    <span className="nav-item-title">Resume Chapter</span>
-                    <span className="nav-item-subtitle">
-                      {lastChapterMeta.chapter.number} {lastChapterMeta.chapter.title}
-                    </span>
+                    <span className="nav-item-title">Resume chapter</span>
                   </span>
-                  <span className="nav-meta-tag">Go</span>
                 </button>
               )}
 
@@ -1055,23 +1049,33 @@ export function App() {
                 className="nav-item"
                 onClick={() => handleOpenSandbox('refresh')}
               >
+                <AcademyIcon name="cards" />
                 <span className="nav-item-main">
                   <span className="nav-item-title">
-                    <span>Refresh Callback</span>
+                    <span>Flashcards</span>
                     {stats.dueCardsCount > 0 && (
                       <span className="badge badge-warn">{stats.dueCardsCount} due</span>
                     )}
                   </span>
-                  <span className="nav-item-subtitle">SM-2 active-recall flashcards</span>
                 </span>
-                <span className="nav-meta-tag">Lab 6</span>
               </button>
             </nav>
 
+            {academyView.kind === 'chapter' && activeChapterMeta && (
+              <nav className="unit-outline" aria-label="Unit chapters">
+                <div className="nav-section-label">Unit {activeChapterMeta.act.number}</div>
+                {activeChapterMeta.act.chapters.map(ch => (
+                  <button key={ch.id} aria-current={ch.id === activeChapterMeta.chapter.id ? 'page' : undefined}
+                    onClick={() => handleOpenChapter(ch.id)} title={ch.title}>
+                    <span>{ch.number}</span> {lessonTitle(ch)}
+                  </button>
+                ))}
+              </nav>
+            )}
             {ACT_INDEX.length > 0 && (
               <details className="sidebar-acts-drawer">
                 <summary className="sidebar-acts-summary">
-                  <span>Jump to Unit (0-7)</span>
+                  <span>Jump to unit</span>
                   <span className="nav-meta-tag">{ACT_INDEX.length}</span>
                 </summary>
                 <nav className="nav-list sidebar-acts-list" aria-label="Curriculum Acts">
@@ -1156,41 +1160,29 @@ export function App() {
         )}
 
         <div className="sidebar-footer">
-          <div className="sidebar-status-line mono" title={quietProgressTitle}>
-            {quietProgressSummary}
+          <div className="study-progress" title={quietProgressTitle}>
+            <div><strong>Course progress</strong> {Math.round(completedChaptersCount / Math.max(1, ALL_CHAPTER_INDEX.length) * 100)}%</div>
+            <progress aria-label="Chapters completed" value={completedChaptersCount} max={ALL_CHAPTER_INDEX.length || 1} />
+            {completedChaptersCount} / {ALL_CHAPTER_INDEX.length} chapters
           </div>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            aria-pressed={frugalLabProfile}
-            title={
-              frugalLabProfile
-                ? 'Frugal Cloud Profile ($10/mo GDP / $300 Trial): shows GCP cost guardrails prominently. Click for Enterprise mode.'
-                : 'Enterprise Profile: prioritizes multi-cloud crosswalk and collapses $10/mo GDP & $300 Trial guardrails.'
-            }
-            onClick={handleToggleFrugalProfile}
-          >
-            {frugalLabProfile
-              ? 'Frugal Cloud ($10/mo GDP / $300 Trial)'
-              : 'Profile: Enterprise'}
+          <details className="preferences" onToggle={({currentTarget}) => {
+            if (currentTarget.open) currentTarget.scrollIntoView({block: 'nearest'});
+            else sidebarRef.current?.scrollTo({top: 0});
+          }}>
+            <summary><AcademyIcon name="settings"/>Preferences</summary>
+            {readingControls.map(({key, label, choices}) => (
+              <label key={key}>{label}
+                <select value={reading[key]} onChange={event => setReading({...reading, [key]: event.target.value})}>
+                  {choices.map(choice => <option key={choice} value={choice}>{choice[0].toUpperCase() + choice.slice(1)}</option>)}
+                </select>
+              </label>
+            ))}
+            <label>Frugal cloud<input type="checkbox" checked={frugalLabProfile} onChange={handleToggleFrugalProfile} /></label>
+            <button type="button" className="btn btn-secondary" onClick={openProgressModal}>Manage progress JSON</button>
+          </details>
+          <button type="button" className="focus-action desktop-focus-btn" onClick={() => setFocusMode(true)}>
+            <AcademyIcon name="focus" /> Focus mode
           </button>
-          <div className="sidebar-footer-actions">
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm desktop-focus-btn"
-              aria-pressed={focusMode}
-              onClick={() => setFocusMode((prev) => !prev)}
-            >
-              {focusMode ? 'Show Sidebar' : 'Focus Mode'}
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm desktop-backup-btn"
-              onClick={openProgressModal}
-            >
-              Progress JSON
-            </button>
-          </div>
         </div>
       </aside>
 
@@ -1214,6 +1206,11 @@ export function App() {
                   Unit {activeChapterMeta.act.number}: {activeChapterMeta.act.title}
                 </span>
               </div>
+              {!focusMode && (
+                <button className="btn btn-secondary btn-sm desktop-focus-btn" onClick={() => setFocusMode(true)}>
+                  <AcademyIcon name="focus" size={16} /> Focus mode
+                </button>
+              )}
               {focusMode && (
                 <div className="topbar-actions">
                   <button
@@ -1303,7 +1300,9 @@ export function App() {
             <header className="topbar topbar-minimal">
               <div className="topbar-title-group">
                 <h1 className="topbar-title">{topbarMeta.title}</h1>
-                {topbarMeta.subtitle && <p className="topbar-subtitle">{topbarMeta.subtitle}</p>}
+                {topbarMeta.subtitle && activeTrack !== 'chaos' && activeTrack !== 'refresh' && (
+                  <p className="topbar-subtitle">{topbarMeta.subtitle}</p>
+                )}
               </div>
               {focusMode && (
                 <div className="topbar-actions">
@@ -1372,7 +1371,7 @@ export function App() {
                       className="btn btn-secondary"
                       onClick={() => handleOpenSandbox('refresh')}
                     >
-                      Open Refresh Callback ({stats.dueCardsCount} due)
+                      Review flashcards ({stats.dueCardsCount} due)
                     </button>
                   </div>
                 </div>
@@ -1484,7 +1483,7 @@ export function App() {
                   progress={progress}
                   onOpenChapter={handleOpenChapter}
                   onOpenCapstone={handleOpenCapstone}
-                  onOpenSandbox={handleOpenSandbox}
+                  onOpenSandbox={handleJumpToTrack}
                   activeRoleTrack={activeRoleTrack}
                   onChangeRoleTrack={handleChangeRoleTrack}
                   onOpenDiagnostic={() => openCrucibleModal('diagnostic')}

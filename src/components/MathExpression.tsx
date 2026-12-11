@@ -289,19 +289,26 @@ export function LiveEquationRibbon({
   onHoverVar?: (varKey: string | null) => void;
   onSelectVar?: (varKey: string) => void;
 }) {
-  const [mode, setMode] = useState<EquationDisplayMode>('both');
+  const [mode, setMode] = useState<EquationDisplayMode>('live');
+  const [baseline, setBaseline] = useState<string>();
+  const variable = activeVarKey ? spec.variables[activeVarKey] : undefined;
 
   return (
     <div className="math-ribbon" role="region" aria-label="Live Formula Equation Ribbon">
       <div className="math-ribbon-top">
-        <span className="field-label">Live Equation &amp; Substitution</span>
+        <div className="math-comparison">
+          <output><strong>Now</strong> {resultLabel}</output>
+          {baseline && <span><strong>Saved</strong> {baseline}</span>}
+        </div>
         <div className="math-ribbon-actions">
-          <span className="badge badge-accent mono">{resultLabel}</span>
+          <button className="btn btn-secondary btn-sm" onClick={() => setBaseline(baseline ? undefined : resultLabel)}>
+            {baseline ? 'Clear comparison' : 'Save for comparison'}
+          </button>
           <div className="math-mode-switch" role="group" aria-label="Equation display mode">
             {(
               [
-                { id: 'symbolic', label: 'Symbolic' },
-                { id: 'live', label: 'Live Values' },
+                { id: 'symbolic', label: 'Formula' },
+                { id: 'live', label: 'Live' },
                 { id: 'both', label: 'Both' },
               ] as const
             ).map((opt) => (
@@ -345,6 +352,10 @@ export function LiveEquationRibbon({
           />
         </div>
       )}
+      <div className="math-caption">
+        {variable && activeVarKey ? <>{variable.label} · {bindings[activeVarKey]?.display ?? bindings[activeVarKey]?.value} {variable.unit}</>
+          : 'Select a variable to see its meaning. Save a result to compare it with your next change.'}
+      </div>
     </div>
   );
 }

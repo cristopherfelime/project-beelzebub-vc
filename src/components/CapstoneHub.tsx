@@ -49,6 +49,12 @@ function buildGitAuditCommand(capstone: CapstoneDefinition): string {
   return `python3 capstones/tools/git_audit.py ${repoTarget} --json --require-tag${requireRevert}${minConvRate} --max-direct-main ${maxDirectMain} > GIT_AUDIT.json`;
 }
 
+const projectSteps = ['Brief', 'Rubric', 'Workspace', 'Grade'] as const;
+const projectNames = [
+  'Validator CLI', 'Lakehouse', 'Streaming', 'Concurrency',
+  'ML pipeline', 'Serving', 'Hybrid RAG', 'Platform',
+];
+
 export function CapstoneHub({
   capstones,
   acts,
@@ -72,6 +78,8 @@ export function CapstoneHub({
     }
     return capstones[0]?.id ?? '';
   });
+  const [step, setStep] = useState<typeof projectSteps[number]>('Brief');
+  const { getTabProps: getStepProps } = useTablistKeyboardNav(projectSteps, step, setStep);
   const [collabMode, setCollabMode] = useState<'local' | 'github' | 'cloud'>('local');
   const [copyToast, setCopyToast] = useState<{ kind: 'ok' | 'warn'; text: string } | null>(null);
   const [gradeJsonInput, setGradeJsonInput] = useState<string>('');
@@ -91,6 +99,7 @@ export function CapstoneHub({
   useEffect(() => {
     if (initialCapstoneId && capstones.some((c) => c.id === initialCapstoneId)) {
       setSelectedId(initialCapstoneId);
+      setStep('Brief');
       setGradeFeedback(null);
       setCloudAuditFeedback(null);
     }
@@ -295,18 +304,18 @@ export function CapstoneHub({
     `python3 capstones/tools/verify_capstone.py --capstone ${activeCapstone.id} --repo /tmp/beelzebub-${activeCapstone.id} --json > VERIFY_REPORT.json`;
 
   return (
-    <div className="stack">
+    <div className="stack project-studio">
       <header className="capstone-hub-header">
         <div className="row-wrap">
           <h1 className="chapter-title capstone-hub-title">
-            8-Act Capstone &amp; Collab Simulator Hub
+            Capstone projects
           </h1>
           <span className="badge badge-accent">
             {
               capstones.filter((cap) => progress.capstoneGrades[cap.id]?.passed === true)
                 .length
             }
-            /{capstones.length} Passed
+            /{capstones.length} passed
           </span>
         </div>
         {copyToast && (
@@ -321,87 +330,55 @@ export function CapstoneHub({
         )}
       </header>
 
-      <div className="capstone-hub-grid">
-        {/* Left Capstone Selector Rail */}
-        <aside className="capstone-rail" aria-label="Capstone Missions">
-          <div
-            role="group"
-            aria-label="Select Capstone Mission"
-            style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
-          >
-            {capstones.map((cap) => {
-              const act = acts.find((a) => a.id === cap.actId);
-              const grade = progress.capstoneGrades[cap.id];
-              const isSelected = cap.id === activeCapstone.id;
+      <nav className="project-picker" aria-label="Select a capstone">
+        {capstones.map(cap => {
+          const act = acts.find(a => a.id === cap.actId);
+          const grade = progress.capstoneGrades[cap.id];
+          return (
+            <button type="button" key={cap.id} title={cap.title} aria-pressed={cap.id === activeCapstone.id}
+              onClick={() => {
+                if (cap.id === activeCapstone.id) return;
+                setSelectedId(cap.id);
+                setStep('Brief');
+                setGradeFeedback(null);
+                setCloudAuditFeedback(null);
+                setCollabMode('local');
+              }}>
+              <span>Unit {act?.number}</span>
+              <strong>{projectNames[act?.number ?? -1] ?? cap.title}</strong>
+              {grade && <span className={grade.passed ? 'project-pass' : 'project-revise'}>
+                {grade.passed ? 'Passed' : 'Revise'} · {grade.totalScore}/{grade.maxScore}
+              </span>}
+            </button>
+          );
+        })}
+      </nav>
 
-              return (
-                <button
-                  key={cap.id}
-                  type="button"
-                  aria-pressed={isSelected}
-                  className={`capstone-rail-btn ${isSelected ? 'active' : ''}`}
-                  onClick={() => {
-                    setSelectedId(cap.id);
-                    setGradeFeedback(null);
-                    setCloudAuditFeedback(null);
-                    if (!cap.cloudLabMode && collabMode === 'cloud') {
-                      setCollabMode('local');
-                    }
-                  }}
-                >
-                  <div className="row-wrap">
-                    <span className="nav-meta-tag">Act {act?.number ?? '?'}</span>
-                    <span className="badge badge-accent">{formatModeBadge(cap.mode)}</span>
-                    {grade ? (
-                      <span className={`badge ${grade.passed ? 'badge-ok' : 'badge-warn'}`}>
-                        {grade.passed ? (
-                          <>
-                            <CheckIcon size={12} />
-                            <span>Pass</span>
-                          </>
-                        ) : (
-                          'Revise'
-                        )}{' '}
-                        {grade.totalScore}/{grade.maxScore}
-                      </span>
-                    ) : (
-                      <span className="badge">Pending</span>
-                    )}
-                  </div>
-                  <strong style={{ fontSize: 13.5, lineHeight: 1.35 }}>{cap.title}</strong>
-                  <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-                    {cap.difficulty.toUpperCase()} &middot; {cap.estimatedHours}
-                  </span>
-                </button>
-              );
-            })}
+      <div className="capstone-detail">
+        <header className="project-heading">
+          <div className="row-wrap">
+            <strong>Unit {activeAct?.number}</strong>
+            <span>{formatModeBadge(activeCapstone.mode)}</span>
+            <span>{activeCapstone.difficulty}</span>
+            <span>{activeCapstone.estimatedHours}</span>
           </div>
-        </aside>
+          <h2>{activeCapstone.title.replace(/^Capstone \d+: /, '').replaceAll('->', '→')}</h2>
+          <p><InlineText text={activeCapstone.summary} /></p>
+        </header>
 
-        {/* Right Mission Detail Panel */}
-        <div className="capstone-detail">
-          <section className="panel">
-            <div className="panel-header">
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <div className="row-wrap">
-                  <span className="badge badge-accent">{formatModeBadge(activeCapstone.mode)}</span>
-                  <span className="badge">{activeCapstone.difficulty.toUpperCase()}</span>
-                  <span className="badge">{activeCapstone.estimatedHours}</span>
-                  {activeAct && (
-                    <span className="badge">
-                      Act {activeAct.number}: {activeAct.title}
-                    </span>
-                  )}
-                </div>
-                <h2 style={{ margin: 0, fontSize: 19, fontWeight: 800 }}>{activeCapstone.title}</h2>
-                <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: 13.5 }}>
-                  <InlineText text={activeCapstone.summary} />
-                </p>
-              </div>
-            </div>
+        <div className="project-tabs" role="tablist" aria-label="Project stages">
+          {projectSteps.map((name, index) =>
+            <button type="button" key={name} role="tab" aria-selected={step === name}
+              id={`project-tab-${name}`} aria-controls={`project-panel-${name}`}
+              {...getStepProps(name)} onClick={() => setStep(name)}>
+              <span>{index + 1}</span> {name}
+            </button>)}
+        </div>
 
+        {step === 'Brief' && (
+          <section className="panel" role="tabpanel" aria-labelledby="project-tab-Brief" id="project-panel-Brief">
             <div className="row-wrap">
-              <span className="field-label">Spec Path:</span>
+              <span className="field-label">Project spec</span>
               <code className="inline-path-code">{activeCapstone.specPath}</code>
             </div>
             <p className="panel-subtitle" style={{ marginTop: 0 }}>
@@ -437,7 +414,7 @@ export function CapstoneHub({
 
             <div className="grid-2">
               <div className="git-action-group">
-                <strong style={{ fontSize: 13.5 }}>Acceptance Criteria</strong>
+                <strong style={{ fontSize: 16 }}>Acceptance criteria</strong>
                 <ul className="lesson-bullets">
                   {activeCapstone.acceptanceCriteria.map((item, idx) => (
                     <li key={idx}>
@@ -447,7 +424,7 @@ export function CapstoneHub({
                 </ul>
               </div>
               <div className="git-action-group">
-                <strong style={{ fontSize: 13.5 }}>Git Workflow Requirements</strong>
+                <strong style={{ fontSize: 16 }}>Git workflow</strong>
                 <ul className="lesson-bullets">
                   {activeCapstone.gitRequirements.map((req, idx) => (
                     <li key={idx}>
@@ -459,51 +436,40 @@ export function CapstoneHub({
             </div>
           </section>
 
-          {/* Weighted 100-Point Rubric */}
-          <section className="panel">
-            <div className="panel-header">
-              <h3 className="panel-title">Weighted Grading Rubric</h3>
-              <span className="badge badge-accent">{totalMaxRubric} Points Total</span>
-            </div>
-            <div className="table-scroll">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>Criterion</th>
-                    <th>Weight</th>
-                    <th>Expectation</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {activeCapstone.rubric.map((row) => (
-                    <tr key={row.id}>
-                      <td>
-                        <strong>
-                          <InlineText text={row.label} />
-                        </strong>
-                        <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                          {row.id}
-                        </div>
-                      </td>
-                      <td className="mono">{row.maxScore} pts</td>
-                      <td>
-                        <InlineText text={row.description} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
+        )}
 
-          {/* Collaboration Mode Switcher + 1-Click Prompt Kit */}
-          <section className="panel">
+        {step === 'Rubric' && (
+          <section className="panel" role="tabpanel" aria-labelledby="project-tab-Rubric" id="project-panel-Rubric">
+            <div className="panel-header">
+              <h3 className="panel-title">How your work is scored</h3>
+              <span className="badge badge-accent">Pass mark {activeCapstone.passingScore ?? 80} / {totalMaxRubric}</span>
+            </div>
+            {activeCapstone.rubric.map(row => {
+              const grade = activeGrade?.rubricScores.find(item => item.criterionId === row.id);
+              return <article className="project-criterion" key={row.id}>
+                <div className="row-wrap">
+                  <strong><InlineText text={row.label} /></strong>
+                  <span>{grade && `${grade.score} / `}{row.maxScore} points</span>
+                </div>
+                <div className="project-weight" aria-hidden="true">
+                  <div style={{ width: `${100 * row.maxScore / totalMaxRubric}%` }}>
+                    {grade && <span style={{ width: `${100 * grade.score / row.maxScore}%` }} />}
+                  </div>
+                </div>
+                <p><InlineText text={row.description} /></p>
+                <code>{row.id}</code>
+              </article>;
+            })}
+          </section>
+        )}
+
+        {step === 'Workspace' && (
+          <section className="panel" role="tabpanel" aria-labelledby="project-tab-Workspace" id="project-panel-Workspace">
             <div className="panel-header">
               <div>
-                <h3 className="panel-title">Collaboration &amp; Grading Workflow</h3>
+                <h3 className="panel-title">Set up your workspace</h3>
                 <p className="panel-subtitle">
-                  Base 100-pt grading stays 100% offline via bare-remote simulation; pair with
-                  private GitHub PRs or opt into bounded $10/mo live GCP deployment.
+                  The offline simulation covers all grading requirements. You can also practice with private GitHub pull requests{activeCloudLab && ' or the optional GCP lab'}.
                 </p>
               </div>
               <div className="mode-switch" role="tablist" aria-label="Collaboration Mode">
@@ -517,7 +483,7 @@ export function CapstoneHub({
                   onClick={() => setCollabMode('local')}
                   {...getCollabTabProps('local')}
                 >
-                  Mode A: Offline Bare-Remote Sim
+                  A · Offline
                 </button>
                 <button
                   id="capstone-mode-tab-github"
@@ -529,7 +495,7 @@ export function CapstoneHub({
                   onClick={() => setCollabMode('github')}
                   {...getCollabTabProps('github')}
                 >
-                  Mode B: Private GitHub PRs
+                  B · Private GitHub
                 </button>
                 {activeCloudLab && (
                   <button
@@ -542,7 +508,7 @@ export function CapstoneHub({
                     onClick={() => setCollabMode('cloud')}
                     {...getCollabTabProps('cloud')}
                   >
-                    Mode C: Live GCP ($10/mo Optional)
+                    C · Optional GCP ($10/mo)
                   </button>
                 )}
               </div>
@@ -835,13 +801,15 @@ export function CapstoneHub({
             )}
           </section>
 
-          {/* Import GRADE_REPORT.json & Rendered Scorecard */}
-          <section className="panel">
+        )}
+
+        {step === 'Grade' && (
+          <section className="panel" role="tabpanel" aria-labelledby="project-tab-Grade" id="project-panel-Grade">
             <div className="panel-header">
               <div>
                 <h3 className="panel-title">Import GRADE_REPORT.json</h3>
                 <p className="panel-subtitle">
-                  Paste the <code>GRADE_REPORT.json</code> generated by your Solo Grader agent (after feeding it <code>GIT_AUDIT.json</code> and the prompt above).
+                  Paste the <code>GRADE_REPORT.json</code> generated by your Solo Grader agent (after feeding it <code>GIT_AUDIT.json</code> and the grader prompt from Workspace).
                 </p>
               </div>
             </div>
@@ -979,7 +947,7 @@ export function CapstoneHub({
               </div>
             )}
           </section>
-        </div>
+        )}
       </div>
     </div>
   );

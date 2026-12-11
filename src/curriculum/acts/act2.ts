@@ -553,6 +553,7 @@ Side B: [Node1(Term4, Isolated), Node2]       -> local state x=500`,
       relatedDsaKatas: ['ConsistentHashRing', 'detect_deadlock_wait_graph'],
       roleCoreTracks: ['data-engineer', 'platform-sre'],
       relatedLabTrack: 'scala-spark',
+      relatedLabTab: 'theory',
     },
     {
       id: 'ch-2-2',
@@ -994,6 +995,7 @@ if pending >= 100:
       relatedDsaKatas: ['CircularRingBuffer', 'ConsistentHashRing'],
       roleCoreTracks: ['data-engineer', 'platform-sre'],
       relatedLabTrack: 'de',
+      relatedLabTab: 'kafka',
     },
     {
       id: 'ch-2-3',
@@ -1646,6 +1648,7 @@ events = (
       relatedDsaKatas: ['merge_session_intervals', 'RunningMedian', 'reservoir_sample'],
       roleCoreTracks: ['data-engineer'],
       relatedLabTrack: 'de',
+      relatedLabTab: 'airflow-flink',
     },
     {
       id: 'ch-2-4',
@@ -2015,6 +2018,7 @@ class OrderPipeline(auditClient: JdbcAuditService, minCents: Long) {
       relatedExercisePath: 'exercises/scala',
       roleCoreTracks: ['data-engineer'],
       relatedLabTrack: 'scala-spark',
+      relatedLabTab: 'scala',
     },
     {
       id: 'ch-2-5',
@@ -2615,6 +2619,7 @@ spark.executor.memoryOverhead = 384m   # Too small for Tungsten + Python Arrow w
       relatedDsaKatas: ['top_k_frequent_keys', 'k_way_merge_sorted_runs'],
       roleCoreTracks: ['data-engineer'],
       relatedLabTrack: 'scala-spark',
+      relatedLabTab: 'spark',
     },
     {
       id: 'ch-2-6',
@@ -3245,6 +3250,7 @@ def get_order_status(order_id: str) -> str:
       relatedDsaKatas: ['ConsistentHashRing', 'detect_deadlock_wait_graph', 'SimpleBloomFilter'],
       roleCoreTracks: ['data-engineer', 'platform-sre'],
       relatedLabTrack: 'de',
+      relatedLabTab: 'crucible',
     },
     {
       id: 'ch-2-7',
@@ -3649,6 +3655,7 @@ feat/relay:   ... --- A1 --- A2 --- R1 --- R2`,
       relatedDrillIds: ['git-rebase-conflict-drop', 'git-force-push-recovery', 'git-revert-merge-commit'],
       roleCoreTracks: ['data-engineer', 'mlops', 'applied-genai', 'platform-sre'],
       relatedLabTrack: 'git-cloud',
+      relatedLabTab: 'git',
     },
   ],
 };

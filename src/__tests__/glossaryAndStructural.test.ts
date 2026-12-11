@@ -13,6 +13,8 @@ import {
   computeRingQuorumLayout,
   computeTimelineLanesLayout,
   describeRingArc,
+  formatAxisNumber,
+  getEventsAtTimelineMarker,
   polarToCartesian,
 } from '../engines/structuralVisualEngine';
 import { ALL_CHAPTERS } from '../curriculum/registry';
@@ -375,5 +377,117 @@ describe('structuralVisualEngine', () => {
     expect(grid.cells.map((c) => c.accent)).toEqual(['blue', 'green', 'red', 'yellow']);
     expect(grid.cells[3].row).toBe(1);
     expect(grid.cells[3].col).toBe(1);
+    expect(grid.idleCount).toBe(1);
+    expect(grid.totalCells).toBe(4);
+    expect(grid.rows).toHaveLength(2);
+    expect(grid.rows[1].skewCount).toBe(1);
+    expect(grid.defaultSelectedKey).toBe('1-0');
+  });
+
+  it('computes enriched inspection, stacking, staggering, tick, and live curriculum layouts across all 29 structural diagrams', () => {
+    const budget = computeMemoryBudgetLayout({
+      id: 'overflow-check',
+      label: 'Overflow',
+      totalCapacity: 100,
+      unit: 'MiB',
+      softThreshold: 80,
+      hardThreshold: 100,
+      status: 'critical',
+      statusLabel: 'Over',
+      caption: 'Exceeds limit.',
+      segments: [
+        { id: 'base', label: 'Base', value: 60 },
+        { id: 'spike', label: 'Spike', value: 65, accent: 'red' },
+      ],
+    });
+    expect(budget.capacityPct).toBe(80);
+    expect(budget.headroomAmount).toBe(0);
+    expect(budget.softHeadroomAmount).toBe(-45);
+    expect(budget.defaultSelectedId).toBe('spike');
+    expect(budget.segments[0].shareOfCapacityPct).toBe(60);
+
+    const ring = computeRingQuorumLayout({
+      id: 'ring-anchors',
+      label: 'Ring',
+      mode: 'quorum',
+      status: 'nominal',
+      statusLabel: 'Safe',
+      caption: 'Quorum safe.',
+      replicationFactorN: 3,
+      writeQuorumW: 2,
+      readQuorumR: 2,
+      highlightedArcStartDeg: 0,
+      highlightedArcEndDeg: 120,
+      nodes: [
+        { id: 'top', label: 'Top', angleDeg: 0, role: 'primary' },
+        { id: 'right', label: 'Right', angleDeg: 120, role: 'quorum' },
+        { id: 'left', label: 'Left', angleDeg: 240, role: 'replica' },
+      ],
+    });
+    expect(ring.nodes.map((n) => n.labelAnchor)).toEqual(['middle', 'start', 'end']);
+    expect(ring.arcSpanDeg).toBe(120);
+    expect(ring.arcPct).toBe(33.3);
+    expect(ring.quorumSum).toBe(4);
+    expect(ring.defaultSelectedId).toBe('right');
+
+    const tl = computeTimelineLanesLayout({
+      id: 'overlap-lanes',
+      label: 'Overlapping',
+      xAxisLabel: 'Time',
+      status: 'watch',
+      statusLabel: 'Overlap',
+      caption: 'Tests sub-row stacking and marker staggering.',
+      lanes: [{ id: 'l0', label: 'Worker' }],
+      events: [
+        { id: 'e2', laneIndex: 0, label: 'Second', startPct: 20, endPct: 60, accent: 'orange' },
+        { id: 'e1', laneIndex: 0, label: 'First', startPct: 10, endPct: 45 },
+      ],
+      markers: [
+        { id: 'm1', label: 'M1', atPct: 30 },
+        { id: 'm2', label: 'M2', atPct: 40 },
+      ],
+    });
+    expect(tl.orderedEventIds).toEqual(['e1', 'e2']);
+    expect(tl.laneSubRowCounts).toEqual([2]);
+    expect(tl.markers.map((m) => m.tier)).toEqual([0, 1]);
+    expect(getEventsAtTimelineMarker(tl, 30).map((e) => e.id).sort()).toEqual(['e1', 'e2']);
+
+    expect(formatAxisNumber(0)).toBe('0');
+    expect(formatAxisNumber(0.013)).toBe('0.013');
+    expect(formatAxisNumber(1200)).toBe('1200');
+    expect(formatAxisNumber(15000)).toBe('15k');
+
+    let structuralPresetCount = 0;
+    for (const ch of ALL_CHAPTERS) {
+      for (const visual of ch.visuals) {
+        if (visual.kind !== 'structural-diagram') continue;
+        for (const preset of visual.presets) {
+          structuralPresetCount += 1;
+          if (visual.variant === 'memory-budget') {
+            const l = computeMemoryBudgetLayout(preset as Parameters<typeof computeMemoryBudgetLayout>[0]);
+            expect(l.defaultSelectedId).not.toBeNull();
+            expect(Number.isFinite(l.capacityPct)).toBe(true);
+          } else if (visual.variant === 'ring-quorum') {
+            const l = computeRingQuorumLayout(preset as Parameters<typeof computeRingQuorumLayout>[0]);
+            expect(l.defaultSelectedId).not.toBeNull();
+          } else if (visual.variant === 'timeline-lanes') {
+            const l = computeTimelineLanesLayout(preset as Parameters<typeof computeTimelineLanesLayout>[0]);
+            expect(l.orderedEventIds.length).toBe(l.events.length);
+            expect(l.defaultSelectedId).not.toBeNull();
+          } else if (visual.variant === 'response-curve') {
+            const l = computeResponseCurveLayout(preset as Parameters<typeof computeResponseCurveLayout>[0]);
+            expect(l.areaPath.length).toBeGreaterThan(0);
+            expect(l.xTicks.length).toBeGreaterThanOrEqual(4);
+            expect(l.yTicks.length).toBeGreaterThanOrEqual(4);
+            expect(l.nearestFocusPointIndex).toBeGreaterThanOrEqual(0);
+          } else if (visual.variant === 'matrix-grid') {
+            const l = computeMatrixGridLayout(preset as Parameters<typeof computeMatrixGridLayout>[0]);
+            expect(l.rows.length).toBeGreaterThan(0);
+            expect(l.defaultSelectedKey).not.toBeNull();
+          }
+        }
+      }
+    }
+    expect(structuralPresetCount).toBeGreaterThanOrEqual(50);
   });
 });
