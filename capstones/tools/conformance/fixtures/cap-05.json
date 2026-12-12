@@ -1,0 +1,50 @@
+{
+  "capstone_id": "cap-05",
+  "fixture_version": "2026.12.v1",
+  "operation": "simulate_serving_lifecycle",
+  "cases": [
+    {
+      "case_id": "cap05-readiness-backpressure-drift",
+      "description": "Cold readiness 503, ready 200 after warmup, saturated queue rejection, and exact PSI drift alert.",
+      "essential": true,
+      "rubric_criteria": ["serving-api-container", "observability-postmortem"],
+      "payload": {
+        "max_queue_depth": 2,
+        "script": [
+          {"op": "live"},
+          {"op": "ready"},
+          {"op": "warmup"},
+          {"op": "ready"},
+          {"op": "predict_burst", "requests": 4, "max_queue_depth": 2},
+          {
+            "op": "drift_check",
+            "bin_edges": [0.0, 0.25, 0.5, 0.75, 1.0],
+            "baseline": [0.1, 0.2, 0.3, 0.4, 0.6, 0.7, 0.8, 0.9],
+            "current": [0.12, 0.18, 0.32, 0.42, 0.58, 0.68, 0.82, 0.88],
+            "epsilon": 1e-6,
+            "psi_threshold": 0.25
+          },
+          {
+            "op": "drift_check",
+            "bin_edges": [0.0, 0.25, 0.5, 0.75, 1.0],
+            "baseline": [0.1, 0.15, 0.2, 0.3, 0.35, 0.4, 0.6, 0.85],
+            "current": [0.8, 0.82, 0.85, 0.88, 0.9, 0.92, 0.95, 0.98],
+            "epsilon": 1e-6,
+            "psi_threshold": 0.25
+          }
+        ]
+      },
+      "expected": {
+        "responses": [
+          {"status": 200},
+          {"status": 503},
+          {"status": 200, "completed": true},
+          {"status": 200},
+          {"statuses": [200, 200, "REJECT", "REJECT"]},
+          {},
+          {}
+        ]
+      }
+    }
+  ]
+}

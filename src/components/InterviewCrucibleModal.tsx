@@ -15,24 +15,35 @@ import {
 import {
   buildDiagnosticExam,
   buildInterviewSprint,
+  formatSprintOutcomeLabel,
   scoreDiagnosticExam,
   scoreInterviewSprint,
   type DiagnosticQuestionItem,
   type DiagnosticScoreResult,
+  type InterviewSprintBundle,
   type InterviewSprintScoreResult,
+  type SprintRemediationAction,
 } from '../engines/interviewEngine';
 import {
   DESIGN_PUSHBACK_SCENARIOS,
   SQL_CRUCIBLE_CHALLENGES,
+  detectUnsupportedSqliteDialect,
   evaluateDesignDefense,
   evaluateSqlAttempt,
   type DesignDefenseResult,
   type SqlEvaluationResult,
+  type SqlExecutionReceipt,
 } from '../engines/sqlCrucibleEngine';
+import {
+  ACTIVE_SQL_FIXTURE_VERSION,
+  gradeSqlSubmission,
+  type SqlGraderFn,
+} from '../utils/gradeSqlSubmission';
 import type {
   DiagnosticResultRecord,
   InterviewAttemptRecord,
   ProgressSnapshot,
+  TrackId,
 } from '../types/sandbox';
 
 export interface InterviewCrucibleModalProps {
@@ -40,8 +51,22 @@ export interface InterviewCrucibleModalProps {
   progress: ProgressSnapshot;
   onClose: (restoreFocus?: boolean) => void;
   onOpenChapter: (chapterId: string) => void;
+  onJumpToPractice?: (track: TrackId, target?: { tab?: string; drillId?: string }) => void;
   onSaveDiagnostic: (result: DiagnosticResultRecord) => void;
   onSaveInterviewAttempt: (record: InterviewAttemptRecord) => void;
+  sqlGrader?: SqlGraderFn;
+}
+
+type SprintPhase = 'editing' | 'grading' | 'graded' | 'incomplete';
+
+interface FrozenSprintSubmission {
+  attemptId: string;
+  sprint: InterviewSprintBundle;
+  drillAnswers: Record<string, string>;
+  sqlAnswers: Record<string, string>;
+  designAnswers: Record<number, string>;
+  recalledCardIds: string[];
+  elapsedSec: number;
 }
 
 const DIAGNOSTIC_BUDGET_SEC = 15 * 60;
@@ -92,8 +117,10 @@ export function InterviewCrucibleModal({
   progress,
   onClose,
   onOpenChapter,
+  onJumpToPractice,
   onSaveDiagnostic,
   onSaveInterviewAttempt,
+  sqlGrader = gradeSqlSubmission,
 }: InterviewCrucibleModalProps) {
   const [activeTab, setActiveTab] = useState<'diagnostic' | 'interview'>(initialTab);
   const { getTabProps: getModalTabProps } = useTablistKeyboardNav(
@@ -262,6 +289,8 @@ export function InterviewCrucibleModal({
 
   const [sqlAnswers, setSqlAnswers] = useState<Record<string, string>>({});
   const [sqlFeedbackById, setSqlFeedbackById] = useState<Record<string, SqlEvaluationResult>>({});
+  const [sqlReceiptById, setSqlReceiptById] = useState<Record<string, SqlExecutionReceipt>>({});
+  const [sqlCheckingId, setSqlCheckingId] = useState<string | null>(null);
 
   const [designAnswers, setDesignAnswers] = useState<Record<number, string>>({});
   const [designFeedback, setDesignFeedback] = useState<DesignDefenseResult | null>(null);
@@ -270,7 +299,34 @@ export function InterviewCrucibleModal({
   const [revealedCardIds, setRevealedCardIds] = useState<Record<string, boolean>>({});
   const [cardGrades, setCardGrades] = useState<Record<string, 'recalled' | 'missed'>>({});
 
+  const [sprintPhase, setSprintPhase] = useState<SprintPhase>('editing');
   const [sprintScore, setSprintScore] = useState<InterviewSprintScoreResult | null>(null);
+  const [sprintStatusBanner, setSprintStatusBanner] = useState<string | null>(null);
+
+  const isMountedRef = useRef<boolean>(true);
+  const sprintPhaseRef = useRef<SprintPhase>('editing');
+  const submitTokenRef = useRef<number>(0);
+  const attemptCounterRef = useRef<number>(0);
+  const perQuestionSqlTokenRef = useRef<Record<string, number>>({});
+  const sqlAnswersRef = useRef<Record<string, string>>(sqlAnswers);
+  const frozenSubmissionRef = useRef<FrozenSprintSubmission | null>(null);
+  const recordedAttemptIdsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      submitTokenRef.current += 1;
+    };
+  }, []);
+
+  useEffect(() => {
+    sqlAnswersRef.current = sqlAnswers;
+  }, [sqlAnswers]);
+
+  useEffect(() => {
+    sprintPhaseRef.current = sprintPhase;
+  }, [sprintPhase]);
 
   const sprint = useMemo(
     () =>
@@ -291,23 +347,8 @@ export function InterviewCrucibleModal({
       nextSql[challenge.id] = challenge.starterSql;
     }
     setSqlAnswers(nextSql);
+    sqlAnswersRef.current = nextSql;
   }, [sprint]);
-
-  useEffect(() => {
-    if (!sprintTimerRunning || activeTab !== 'interview') {
-      return;
-    }
-    const timerId = window.setInterval(() => {
-      setSprintSecondsLeft((prev) => {
-        if (prev <= 1) {
-          setSprintTimerRunning(false);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => window.clearInterval(timerId);
-  }, [sprintTimerRunning, activeTab]);
 
   const handleCheckDrillHypothesis = (drillId: string, rootCause: string, keywords?: string[]) => {
     const input = drillHypotheses[drillId] ?? '';
@@ -317,10 +358,68 @@ export function InterviewCrucibleModal({
     setDrillHypothesisFeedback((prev) => ({ ...prev, [drillId]: res }));
   };
 
-  const handleCheckSql = (challengeId: string) => {
+  const handleSqlDraftChange = (challengeId: string, nextValue: string) => {
+    if (sprintPhaseRef.current !== 'editing') {
+      return;
+    }
+    perQuestionSqlTokenRef.current[challengeId] =
+      (perQuestionSqlTokenRef.current[challengeId] ?? 0) + 1;
+    setSqlCheckingId((prev) => (prev === challengeId ? null : prev));
+    setSqlAnswers((prev) => ({
+      ...prev,
+      [challengeId]: nextValue,
+    }));
+    setSqlReceiptById((prev) => {
+      if (!prev[challengeId]) {
+        return prev;
+      }
+      const next = { ...prev };
+      delete next[challengeId];
+      return next;
+    });
+  };
+
+  const handleCheckSqlStructure = (challengeId: string) => {
     const sql = sqlAnswers[challengeId] ?? '';
     const res = evaluateSqlAttempt(challengeId, sql);
     setSqlFeedbackById((prev) => ({ ...prev, [challengeId]: res }));
+  };
+
+  const handleRunSqlCheck = async (challengeId: string) => {
+    if (sprintPhaseRef.current !== 'editing') {
+      return;
+    }
+    const draft = sqlAnswers[challengeId] ?? '';
+    const structural = evaluateSqlAttempt(challengeId, draft);
+    setSqlFeedbackById((prev) => ({ ...prev, [challengeId]: structural }));
+
+    const token = (perQuestionSqlTokenRef.current[challengeId] ?? 0) + 1;
+    perQuestionSqlTokenRef.current[challengeId] = token;
+    setSqlCheckingId(challengeId);
+    try {
+      const receipt = await sqlGrader({
+        attemptId: `sprint-check:${sprintSeed}:${challengeId}:${token}`,
+        challengeId,
+        sql: draft,
+        fixtureVersion: ACTIVE_SQL_FIXTURE_VERSION,
+      });
+      if (
+        !isMountedRef.current ||
+        sprintPhaseRef.current !== 'editing' ||
+        perQuestionSqlTokenRef.current[challengeId] !== token ||
+        (sqlAnswersRef.current[challengeId] ?? '') !== draft
+      ) {
+        return;
+      }
+      setSqlReceiptById((prev) => ({ ...prev, [challengeId]: receipt }));
+    } finally {
+      if (
+        isMountedRef.current &&
+        perQuestionSqlTokenRef.current[challengeId] === token
+      ) {
+        setSqlCheckingId((prev) => (prev === challengeId ? null : prev));
+      }
+    }
   };
 
   const handleCheckDesign = () => {
@@ -339,47 +438,200 @@ export function InterviewCrucibleModal({
     [sprint.flashcards, cardGrades],
   );
 
-  const handleSubmitSprint = () => {
-    if (sprintScore) {
+  const executeFrozenSprintGrading = useCallback(
+    async (frozen: FrozenSprintSubmission) => {
+      const token = ++submitTokenRef.current;
+      sprintPhaseRef.current = 'grading';
+      setSprintPhase('grading');
+      setSprintTimerRunning(false);
+      setSprintStatusBanner(
+        'Grading submitted SQL in offline SQLite WASM across visible and held-out cases...',
+      );
+
+      let receipts: SqlExecutionReceipt[];
+      try {
+        receipts = await Promise.all(
+          frozen.sprint.sqlChallenges.map((challenge) =>
+            sqlGrader({
+              attemptId: frozen.attemptId,
+              challengeId: challenge.id,
+              sql: frozen.sqlAnswers[challenge.id] ?? '',
+              fixtureVersion: ACTIVE_SQL_FIXTURE_VERSION,
+            }).catch(
+              (err: unknown): SqlExecutionReceipt => ({
+                attemptId: frozen.attemptId,
+                challengeId: challenge.id,
+                submittedSql: frozen.sqlAnswers[challenge.id] ?? '',
+                fixtureVersion: ACTIVE_SQL_FIXTURE_VERSION,
+                outcome: 'runtime_unavailable',
+                passed: false,
+                diagnosticCategory: 'runtime_unavailable',
+                casesPassed: 0,
+                casesTotal: 3,
+                caseResults: [],
+                mandatoryConstraintsFailed: [],
+                unsupportedDialectSignals: [],
+                feedback: 'Offline SQLite WASM grader threw an unexpected error. Retry grading.',
+                error: err instanceof Error ? err.message : String(err),
+                durationMs: 0,
+              }),
+            ),
+          ),
+        );
+      } catch {
+        receipts = [];
+      }
+
+      if (!isMountedRef.current || submitTokenRef.current !== token) {
+        return;
+      }
+
+      const scored = scoreInterviewSprint({
+        sprint: frozen.sprint,
+        attemptId: frozen.attemptId,
+        expectedFixtureVersion: ACTIVE_SQL_FIXTURE_VERSION,
+        drillAnswers: frozen.drillAnswers,
+        sqlAnswers: frozen.sqlAnswers,
+        sqlExecutionReceipts: receipts,
+        designAnswer: frozen.designAnswers,
+        flashcardRecallCorrectIds: frozen.recalledCardIds,
+        durationSec: frozen.elapsedSec,
+      });
+
+      const nextSqlFeedback: Record<string, SqlEvaluationResult> = {};
+      const nextSqlReceipts: Record<string, SqlExecutionReceipt> = {};
+      for (const challenge of frozen.sprint.sqlChallenges) {
+        nextSqlFeedback[challenge.id] = evaluateSqlAttempt(
+          challenge.id,
+          frozen.sqlAnswers[challenge.id] ?? '',
+        );
+      }
+      for (const receipt of receipts) {
+        nextSqlReceipts[receipt.challengeId] = receipt;
+      }
+      setSqlFeedbackById(nextSqlFeedback);
+      setSqlReceiptById(nextSqlReceipts);
+      if (frozen.sprint.designScenario) {
+        setDesignFeedback(
+          evaluateDesignDefense(frozen.sprint.designScenario.id, frozen.designAnswers),
+        );
+      }
+
+      setSprintScore(scored);
+
+      if (scored.outcome === 'incomplete') {
+        sprintPhaseRef.current = 'incomplete';
+        setSprintPhase('incomplete');
+        setSprintStatusBanner(
+          'Grading incomplete: offline SQLite execution could not be verified. Retry grading with your frozen submission.',
+        );
+        return;
+      }
+
+      sprintPhaseRef.current = 'graded';
+      setSprintPhase('graded');
+      setSprintStatusBanner(
+        `Sprint graded: ${scored.outcomeLabel} (${scored.scorePct}%).`,
+      );
+
+      if (!recordedAttemptIdsRef.current.has(frozen.attemptId)) {
+        recordedAttemptIdsRef.current.add(frozen.attemptId);
+        onSaveInterviewAttempt({
+          takenAt: scored.takenAt,
+          durationSec: scored.durationSec,
+          scorePct: scored.scorePct,
+          rawScorePct: scored.rawScorePct,
+          drillsPassed: scored.drillsPassed,
+          sqlPassed: scored.sqlPassed,
+          designPassed: scored.designPassed,
+          cardsReviewed: scored.cardsReviewed,
+          attemptId: frozen.attemptId,
+          scoringVersion: scored.scoringVersion,
+          fixtureVersion: ACTIVE_SQL_FIXTURE_VERSION,
+          outcome: scored.outcome,
+          reasonCodes: scored.reasonCodes,
+          sectionSummary: scored.sectionSummary,
+        });
+      }
+    },
+    [onSaveInterviewAttempt, sqlGrader],
+  );
+
+  const handleSubmitSprint = useCallback(() => {
+    if (sprintPhaseRef.current !== 'editing') {
       return;
     }
     const elapsedSec = Math.max(1, INTERVIEW_BUDGET_SEC - sprintSecondsLeft);
-    const scored = scoreInterviewSprint({
+    const attemptSeq = ++attemptCounterRef.current;
+    const frozen: FrozenSprintSubmission = {
+      attemptId: `sprint-${sprintSeed}-${attemptSeq}-${Date.now()}`,
       sprint,
-      drillAnswers,
-      sqlAnswers,
-      designAnswer: designAnswers,
-      flashcardRecallCorrectIds: recalledCardIds,
-      durationSec: elapsedSec,
-    });
-    setSprintScore(scored);
-    setSprintTimerRunning(false);
+      drillAnswers: { ...drillAnswers },
+      sqlAnswers: { ...sqlAnswersRef.current },
+      designAnswers: { ...designAnswers },
+      recalledCardIds: [...recalledCardIds],
+      elapsedSec,
+    };
+    frozenSubmissionRef.current = frozen;
+    void executeFrozenSprintGrading(frozen);
+  }, [
+    designAnswers,
+    drillAnswers,
+    executeFrozenSprintGrading,
+    recalledCardIds,
+    sprint,
+    sprintSecondsLeft,
+    sprintSeed,
+  ]);
 
-    // Populate live per-question feedback panels so user sees exact details immediately
-    const nextSqlFeedback: Record<string, SqlEvaluationResult> = {};
-    for (const challenge of sprint.sqlChallenges) {
-      nextSqlFeedback[challenge.id] = evaluateSqlAttempt(
-        challenge.id,
-        sqlAnswers[challenge.id] ?? '',
-      );
+  const handleRetryFrozenGrading = () => {
+    if (sprintPhaseRef.current !== 'incomplete' || !frozenSubmissionRef.current) {
+      return;
     }
-    setSqlFeedbackById(nextSqlFeedback);
-    if (sprint.designScenario) {
-      setDesignFeedback(evaluateDesignDefense(sprint.designScenario.id, designAnswers));
-    }
-
-    onSaveInterviewAttempt({
-      takenAt: scored.takenAt,
-      durationSec: scored.durationSec,
-      scorePct: scored.scorePct,
-      drillsPassed: scored.drillsPassed,
-      sqlPassed: scored.sqlPassed,
-      designPassed: scored.designPassed,
-      cardsReviewed: scored.cardsReviewed,
-    });
+    const prior = frozenSubmissionRef.current;
+    const retrySeq = ++attemptCounterRef.current;
+    const retryFrozen: FrozenSprintSubmission = {
+      ...prior,
+      attemptId: `sprint-${prior.sprint.seed}-retry-${retrySeq}-${Date.now()}`,
+    };
+    frozenSubmissionRef.current = retryFrozen;
+    void executeFrozenSprintGrading(retryFrozen);
   };
 
+  useEffect(() => {
+    if (!sprintTimerRunning || activeTab !== 'interview' || sprintPhase !== 'editing') {
+      return;
+    }
+    const timerId = window.setInterval(() => {
+      setSprintSecondsLeft((prev) => {
+        if (prev <= 1) {
+          setSprintTimerRunning(false);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(timerId);
+  }, [sprintTimerRunning, activeTab, sprintPhase]);
+
+  // Auto-freeze and grade on timer expiry (race-guarded by sprintPhaseRef)
+  useEffect(() => {
+    if (
+      activeTab === 'interview' &&
+      sprintSecondsLeft === 0 &&
+      sprintPhaseRef.current === 'editing'
+    ) {
+      handleSubmitSprint();
+    }
+  }, [activeTab, sprintSecondsLeft, handleSubmitSprint]);
+
   const handleNewSprint = () => {
+    submitTokenRef.current += 1;
+    perQuestionSqlTokenRef.current = {};
+    frozenSubmissionRef.current = null;
+    sprintPhaseRef.current = 'editing';
+    setSprintPhase('editing');
+    setSprintStatusBanner(null);
     setSprintSeed((prev) => prev + 1);
     setSprintSecondsLeft(INTERVIEW_BUDGET_SEC);
     setSprintTimerRunning(true);
@@ -387,6 +639,8 @@ export function InterviewCrucibleModal({
     setDrillHypothesisFeedback({});
     setDrillAnswers({});
     setSqlFeedbackById({});
+    setSqlReceiptById({});
+    setSqlCheckingId(null);
     setDesignAnswers({});
     setDesignFeedback(null);
     setCardDraftNotes({});
@@ -396,7 +650,12 @@ export function InterviewCrucibleModal({
     setSprintSection('drills');
   };
 
-  const sprintLocked = Boolean(sprintScore);
+  const handleCloseModal = (restoreFocus?: boolean) => {
+    submitTokenRef.current += 1;
+    onClose(restoreFocus);
+  };
+
+  const sprintLocked = sprintPhase !== 'editing';
   const drillsAnsweredCount = sprint.drills.filter((d) => Boolean(drillAnswers[d.drill.id])).length;
   const sqlEditedCount = sprint.sqlChallenges.filter(
     (c) => (sqlAnswers[c.id] ?? '').trim() !== c.starterSql.trim(),
@@ -453,7 +712,20 @@ export function InterviewCrucibleModal({
     secondsLeft <= 120 ? 'urgent' : secondsLeft <= 300 ? 'warn' : '';
 
   const openChapter = (chId: string) => {
+    submitTokenRef.current += 1;
     onOpenChapter(chId);
+    onClose(false);
+  };
+
+  const handleRemediationJump = (action: SprintRemediationAction) => {
+    if (!action.targetTrack || !onJumpToPractice) {
+      return;
+    }
+    submitTokenRef.current += 1;
+    onJumpToPractice(action.targetTrack, {
+      tab: action.targetTab,
+      drillId: action.drillId,
+    });
     onClose(false);
   };
 
@@ -476,7 +748,7 @@ export function InterviewCrucibleModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="crucible-modal-title"
-      onClick={() => onClose(true)}
+      onClick={() => handleCloseModal(true)}
     >
       <div
         ref={dialogRef}
@@ -486,18 +758,19 @@ export function InterviewCrucibleModal({
         <header className="ax-crucible-head">
           <div>
             <h2 id="crucible-modal-title" className="lx-title">
-              Employment crucible
+              Practice diagnostic &amp; mock interview
             </h2>
             <p className="lx-lede">
-              Offline readiness checks: a placement diagnostic across all 8 units, and a timed mock
-              interview covering triage, SQL, design pushback and recall.
+              Offline self-practice checks: a 15-minute placement diagnostic across all 8 units,
+              and a 30-minute timed practice sprint with executed SQLite SQL, rubric-checked design
+              notes, and self-rated recall.
             </p>
           </div>
           <button
             ref={closeBtnRef}
             type="button"
             className="lx-btn ax-close"
-            onClick={() => onClose(true)}
+            onClick={() => handleCloseModal(true)}
           >
             <span>Close</span>
             <span className="kbd-chip">Esc</span>
@@ -650,7 +923,7 @@ export function InterviewCrucibleModal({
               >
                 <div className="ax-result-head">
                   <div>
-                    <p className="ax-eyebrow">Readiness</p>
+                    <p className="ax-eyebrow">Diagnostic score</p>
                     <p className="ax-result-score">{diagResult.readinessScorePct}%</p>
                   </div>
                   <p className="ax-result-summary">{diagResult.summary}</p>
@@ -894,13 +1167,17 @@ export function InterviewCrucibleModal({
                   {formatCountdown(sprintSecondsLeft)}
                 </span>
                 <span className="ax-timer-state">
-                  {sprintLocked
-                    ? 'Recorded'
-                    : sprintSecondsLeft === 0
-                      ? "Time's up"
-                      : sprintTimerRunning
-                        ? 'Running'
-                        : 'Paused'}
+                  {sprintPhase === 'grading'
+                    ? 'Grading SQL...'
+                    : sprintPhase === 'graded'
+                      ? 'Recorded'
+                      : sprintPhase === 'incomplete'
+                        ? 'Incomplete'
+                        : sprintSecondsLeft === 0
+                          ? "Time's up"
+                          : sprintTimerRunning
+                            ? 'Running'
+                            : 'Paused'}
                 </span>
                 <span className="ax-timer-meta">Sprint #{sprintSeed}</span>
               </div>
@@ -923,9 +1200,16 @@ export function InterviewCrucibleModal({
                     type="button"
                     className="lx-btn lx-btn-go"
                     disabled={sprintLocked}
+                    aria-busy={sprintPhase === 'grading'}
                     onClick={handleSubmitSprint}
                   >
-                    {sprintLocked ? 'Recorded' : 'Submit & grade'}
+                    {sprintPhase === 'grading'
+                      ? 'Grading SQL...'
+                      : sprintPhase === 'graded'
+                        ? 'Recorded'
+                        : sprintPhase === 'incomplete'
+                          ? 'Incomplete'
+                          : 'Submit & grade'}
                   </button>
                 </div>
               </div>
@@ -934,12 +1218,21 @@ export function InterviewCrucibleModal({
               </div>
             </div>
 
+            {sprintPhase === 'grading' && (
+              <div className="lx-verdict tone-info" role="status" aria-live="polite" aria-busy="true">
+                <p className="lx-verdict-body">
+                  {sprintStatusBanner ??
+                    'Executing submitted SQL in offline SQLite WASM across visible and held-out cases...'}
+                </p>
+              </div>
+            )}
+
             {sprintScore && (
               <section
                 className={`ax-result ${
-                  sprintScore.scorePct >= 80
+                  sprintScore.outcome === 'practice_target_met'
                     ? 'tone-ok'
-                    : sprintScore.scorePct >= 55
+                    : sprintScore.outcome === 'incomplete'
                       ? 'tone-warn'
                       : 'tone-err'
                 }`}
@@ -948,16 +1241,41 @@ export function InterviewCrucibleModal({
               >
                 <div className="ax-result-head">
                   <div>
-                    <p className="ax-eyebrow">Composite score</p>
-                    <p className="ax-result-score">{sprintScore.scorePct}%</p>
+                    <p className="ax-eyebrow">Practice composite</p>
+                    <p className="ax-result-score">
+                      {sprintScore.scorePct}%
+                      {Math.abs(sprintScore.rawScorePct - sprintScore.scorePct) >= 0.05 && (
+                        <span className="ax-timer-meta">
+                          {' '}
+                          (exact {sprintScore.rawScorePct.toFixed(1)}%)
+                        </span>
+                      )}
+                    </p>
                   </div>
-                  <p className="ax-result-summary">
-                    <strong>{sprintScore.readinessBand}</strong>
-                    <span className="ax-timer-meta">
-                      {' '}
-                      · {formatCountdown(sprintScore.durationSec)} used
-                    </span>
-                  </p>
+                  <div className="ax-result-summary">
+                    <p>
+                      <strong>{sprintScore.outcomeLabel}</strong>
+                      <span className="ax-timer-meta">
+                        {' '}
+                        · {formatCountdown(sprintScore.durationSec)} used
+                      </span>
+                    </p>
+                    <p className="lx-hint">
+                      Practice signal only — has no automatic graduation or hiring effect. Requires
+                      &gt;= 80% before rounding plus all compulsory section minima.
+                    </p>
+                    {sprintScore.outcome === 'incomplete' && (
+                      <div className="ax-actions" style={{ marginTop: 8 }}>
+                        <button
+                          type="button"
+                          className="lx-btn lx-btn-go"
+                          onClick={handleRetryFrozenGrading}
+                        >
+                          Retry SQL grading (same frozen submission)
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </div>
                 <dl className="lx-stats ax-stats">
                   <div className="lx-stat">
@@ -968,27 +1286,54 @@ export function InterviewCrucibleModal({
                     </dd>
                   </div>
                   <div className="lx-stat">
-                    <dt>SQL (35%)</dt>
+                    <dt>Executed SQL (35%)</dt>
                     <dd>
-                      {sprintScore.sectionBreakdown.sql.passed}/{sprintScore.sectionBreakdown.sql.total}
+                      {sprintScore.sectionBreakdown.sql.passed}/
+                      {sprintScore.sectionBreakdown.sql.total}
+                      {' '}
+                      ({sprintScore.sectionBreakdown.sql.verified} ran)
                     </dd>
                   </div>
                   <div className="lx-stat">
-                    <dt>Design (25%)</dt>
-                    <dd>{sprintScore.sectionBreakdown.design.scorePct}%</dd>
+                    <dt>Design rubric coverage (25%)</dt>
+                    <dd>
+                      {sprintScore.sectionBreakdown.design.scorePct}% ·{' '}
+                      {sprintScore.sectionBreakdown.design.passed > 0 ? 'Bar met' : 'Missed'}
+                    </dd>
                   </div>
                   <div className="lx-stat">
-                    <dt>Recall (15%)</dt>
+                    <dt>Self-rated recall (15%)</dt>
                     <dd>
                       {sprintScore.sectionBreakdown.flashcards.passed}/
                       {sprintScore.sectionBreakdown.flashcards.total}
                     </dd>
                   </div>
                 </dl>
+                {sprintScore.remediationActions.length > 0 && (
+                  <div className="ax-field">
+                    <span className="ax-field-label">Next practice actions</span>
+                    <ul className="ax-bullets">
+                      {sprintScore.remediationActions.map((act) => (
+                        <li key={act.code}>
+                          <strong>{act.title}:</strong> {act.action}{' '}
+                          {act.targetTrack && onJumpToPractice && (
+                            <button
+                              type="button"
+                              className="lx-btn ax-chapter-chip"
+                              onClick={() => handleRemediationJump(act)}
+                            >
+                              Open practice
+                            </button>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
                 {sprintScore.feedback.length > 0 && (
-                  <details className="ax-disclosure">
+                  <details className="ax-disclosure" open={sprintScore.outcome !== 'practice_target_met'}>
                     <summary>
-                      <span className="ax-disclosure-title">Feedback</span>
+                      <span className="ax-disclosure-title">Execution &amp; section notes</span>
                       <span className="ax-disclosure-meta">{sprintScore.feedback.length} notes</span>
                     </summary>
                     <ul className="ax-disclosure-body ax-bullets">
@@ -1147,7 +1492,7 @@ export function InterviewCrucibleModal({
                                 type="button"
                                 className={cls}
                                 aria-pressed={isChosen}
-                                disabled={Boolean(sprintScore)}
+                                disabled={sprintLocked}
                                 onClick={() =>
                                   setDrillAnswers((prev) => ({ ...prev, [drill.id]: opt.id }))
                                 }
@@ -1181,11 +1526,20 @@ export function InterviewCrucibleModal({
                 className="crucible-section-card ax-section"
               >
                 <p className="lx-hint">
-                  Write each query against the schema. Checks are structural and run locally.
+                  Scored SQL executes in offline SQLite (WASM) against the visible dataset plus
+                  held-out edge cases. Write SQLite-compatible syntax (<code>strftime</code>,{' '}
+                  <code>unixepoch</code>, <code>julianday</code>, CTE + <code>ROW_NUMBER()</code>);
+                  warehouse-only syntax (<code>QUALIFY</code>, <code>ASOF LEFT</code>,{' '}
+                  <code>DATE_TRUNC</code>, <code>INTERVAL</code>) is unverified and will not pass.
                 </p>
                 {sprint.sqlChallenges.map((challenge, idx) => {
                   const sqlText = sqlAnswers[challenge.id] ?? challenge.starterSql;
                   const evalRes = sqlFeedbackById[challenge.id];
+                  const rawReceipt = sqlReceiptById[challenge.id];
+                  const receipt =
+                    rawReceipt && rawReceipt.submittedSql === sqlText ? rawReceipt : undefined;
+                  const dialectHint = detectUnsupportedSqliteDialect(sqlText);
+                  const isChecking = sqlCheckingId === challenge.id;
 
                   return (
                     <article key={challenge.id} className="ax-qcard" aria-labelledby={`sprint-sql-title-${challenge.id}`}>
@@ -1195,11 +1549,25 @@ export function InterviewCrucibleModal({
                           <span className="ax-tag">{challenge.dialect}</span>
                           <span className="ax-tag">{challenge.difficulty}</span>
                         </div>
-                        {evalRes && (
-                          <span className={`ax-tag ${evalRes.passed ? 'tone-ok' : 'tone-err'}`}>
-                            {evalRes.passed ? 'Passed' : `Score ${evalRes.scorePct}%`}
+                        {receipt ? (
+                          <span
+                            className={`ax-tag ${
+                              receipt.outcome === 'correct'
+                                ? 'tone-ok'
+                                : receipt.outcome === 'unsupported_dialect' ||
+                                    receipt.outcome === 'runtime_unavailable' ||
+                                    receipt.outcome === 'timeout'
+                                  ? 'tone-warn'
+                                  : 'tone-err'
+                            }`}
+                          >
+                            {receipt.outcome === 'correct'
+                              ? `Verified (${receipt.casesPassed}/${receipt.casesTotal})`
+                              : `${receipt.outcome} (${receipt.casesPassed}/${receipt.casesTotal})`}
                           </span>
-                        )}
+                        ) : evalRes ? (
+                          <span className="ax-tag">Coaching {evalRes.scorePct}% (not executed)</span>
+                        ) : null}
                       </div>
 
                       <h3 id={`sprint-sql-title-${challenge.id}`} className="ax-task-title">
@@ -1217,7 +1585,7 @@ export function InterviewCrucibleModal({
 
                       <div className="ax-work">
                         <label className="ax-field-label" htmlFor={`sprint-sql-${challenge.id}`}>
-                          Your SQL
+                          Your SQL (SQLite-executable)
                         </label>
                         <textarea
                           id={`sprint-sql-${challenge.id}`}
@@ -1226,32 +1594,34 @@ export function InterviewCrucibleModal({
                           spellCheck={false}
                           disabled={sprintLocked}
                           value={sqlText}
-                          onChange={(e) =>
-                            setSqlAnswers((prev) => ({
-                              ...prev,
-                              [challenge.id]: e.target.value,
-                            }))
-                          }
+                          onChange={(e) => handleSqlDraftChange(challenge.id, e.target.value)}
                         />
+                        {dialectHint.unsupported && !sprintLocked && (
+                          <p className="lx-hint">{dialectHint.guidance}</p>
+                        )}
                         <div className="ax-actions">
                           <button
                             type="button"
-                            className="lx-btn"
-                            disabled={sprintLocked}
-                            onClick={() => handleCheckSql(challenge.id)}
+                            className="lx-btn lx-btn-go"
+                            disabled={sprintLocked || sqlCheckingId !== null}
+                            aria-busy={isChecking}
+                            onClick={() => void handleRunSqlCheck(challenge.id)}
                           >
-                            Check SQL structure
+                            {isChecking ? 'Running SQLite...' : 'Run & verify SQL (SQLite)'}
                           </button>
                           <button
                             type="button"
                             className="lx-btn"
                             disabled={sprintLocked}
-                            onClick={() =>
-                              setSqlAnswers((prev) => ({
-                                ...prev,
-                                [challenge.id]: challenge.starterSql,
-                              }))
-                            }
+                            onClick={() => handleCheckSqlStructure(challenge.id)}
+                          >
+                            Structural coaching
+                          </button>
+                          <button
+                            type="button"
+                            className="lx-btn"
+                            disabled={sprintLocked}
+                            onClick={() => handleSqlDraftChange(challenge.id, challenge.starterSql)}
                           >
                             Reset starter
                           </button>
@@ -1259,13 +1629,40 @@ export function InterviewCrucibleModal({
                       </div>
 
                       <div role="status" aria-live="polite">
-                        {evalRes && (
-                          <div className={`lx-verdict ${evalRes.passed ? 'tone-ok' : 'tone-err'}`}>
+                        {receipt && (
+                          <div
+                            className={`lx-verdict ${
+                              receipt.outcome === 'correct'
+                                ? 'tone-ok'
+                                : receipt.outcome === 'unsupported_dialect' ||
+                                    receipt.outcome === 'runtime_unavailable' ||
+                                    receipt.outcome === 'timeout'
+                                  ? 'tone-warn'
+                                  : 'tone-err'
+                            }`}
+                          >
                             <div className="lx-verdict-text">
-                              <p className="lx-verdict-title">{evalRes.summary}</p>
+                              <p className="lx-verdict-title">{receipt.feedback}</p>
+                              {receipt.diagnosticCategory !== 'none' && (
+                                <p className="lx-verdict-body mono">
+                                  Outcome: {receipt.outcome} · Diagnostic: {receipt.diagnosticCategory}
+                                </p>
+                              )}
+                              {receipt.error && (
+                                <p className="lx-verdict-body mono">{receipt.error}</p>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                        {evalRes && !receipt && (
+                          <div className="lx-verdict tone-info">
+                            <div className="lx-verdict-text">
+                              <p className="lx-verdict-title">
+                                Coaching hint only (unverified until executed): {evalRes.summary}
+                              </p>
                               {evalRes.failedChecks.length > 0 && (
                                 <p className="lx-verdict-body">
-                                  Missing: {evalRes.failedChecks.join('; ')}
+                                  Hints: {evalRes.failedChecks.join('; ')}
                                 </p>
                               )}
                               {evalRes.antiPatternsTriggered.length > 0 && (
@@ -1293,15 +1690,21 @@ export function InterviewCrucibleModal({
                 <div className="ax-card-top">
                   <div className="ax-tags">
                     <span className="ax-tag">{sprint.designScenario.roleBar}</span>
+                    <span className="ax-tag">Rubric coverage heuristic (not a correctness proof)</span>
                   </div>
                   {designFeedback && (
                     <span className={`ax-tag ${designFeedback.passed ? 'tone-ok' : 'tone-warn'}`}>
-                      {designFeedback.scorePct}% · {designFeedback.passed ? 'Pass (70%+)' : 'Revise'}
+                      {designFeedback.scorePct}% rubric ·{' '}
+                      {designFeedback.passed ? 'Coverage bar met (70%+)' : 'Revise'}
                     </span>
                   )}
                 </div>
                 <h3 className="ax-task-title">{sprint.designScenario.title}</h3>
                 <p className="ax-task-symptom">{sprint.designScenario.prompt}</p>
+                <p className="lx-hint">
+                  Automated checks measure rubric keyword and substance coverage only. They cannot
+                  verify architectural soundness without independent review.
+                </p>
 
                 <ol className="ax-pushbacks">
                   {sprint.designScenario.pushbackQuestions.map((question, qIdx) => {
@@ -1373,8 +1776,10 @@ export function InterviewCrucibleModal({
                 className="crucible-section-card ax-section"
               >
                 <p className="lx-hint">
-                  Type a quick recall, flip the card, then grade yourself honestly.{' '}
-                  {recalledCardIds.length}/{sprint.flashcards.length} recalled so far.
+                  <strong>Self-rated recall:</strong> type a quick recall, flip the card, then grade
+                  yourself honestly (minimum 3 of {sprint.flashcards.length} required to meet the
+                  practice target). {recalledCardIds.length}/{sprint.flashcards.length} self-rated
+                  recalled so far.
                 </p>
                 {sprint.flashcards.map((card, idx) => {
                   const isRevealed = Boolean(revealedCardIds[card.id]);
@@ -1516,9 +1921,16 @@ export function InterviewCrucibleModal({
                   type="button"
                   className="lx-btn lx-btn-go"
                   disabled={sprintLocked}
+                  aria-busy={sprintPhase === 'grading'}
                   onClick={handleSubmitSprint}
                 >
-                  {sprintLocked ? 'Sprint recorded (start fresh to retry)' : 'Submit & grade sprint'}
+                  {sprintPhase === 'grading'
+                    ? 'Grading SQL in offline SQLite...'
+                    : sprintPhase === 'graded'
+                      ? 'Sprint recorded (start fresh to retry)'
+                      : sprintPhase === 'incomplete'
+                        ? 'Incomplete (use Retry above)'
+                        : 'Submit & grade sprint'}
                 </button>
               </div>
             </footer>
@@ -1537,23 +1949,49 @@ export function InterviewCrucibleModal({
                     <thead>
                       <tr>
                         <th>Date</th>
+                        <th>Outcome</th>
                         <th>Score</th>
                         <th>Drills</th>
                         <th>SQL</th>
                         <th>Design</th>
-                        <th>Recalled</th>
+                        <th>Recall (self)</th>
                         <th>Duration</th>
                       </tr>
                     </thead>
                     <tbody>
                       {pastAttempts.slice(0, 8).map((entry, idx) => (
-                        <tr key={`${entry.takenAt}-${idx}`}>
+                        <tr key={`${entry.attemptId ?? entry.takenAt}-${idx}`}>
                           <td>{formatShortDate(entry.takenAt)}</td>
+                          <td>
+                            {entry.scoringVersion === 'v2-exec-sql' && entry.outcome ? (
+                              <span
+                                className={`ax-tag ${
+                                  entry.outcome === 'practice_target_met'
+                                    ? 'tone-ok'
+                                    : entry.outcome === 'incomplete'
+                                      ? 'tone-warn'
+                                      : 'tone-err'
+                                }`}
+                              >
+                                {formatSprintOutcomeLabel(entry.outcome)}
+                              </span>
+                            ) : (
+                              <span className="ax-tag">Earlier scoring method</span>
+                            )}
+                          </td>
                           <td className="mono">{entry.scorePct}%</td>
-                          <td className="mono">{entry.drillsPassed}/2</td>
-                          <td className="mono">{entry.sqlPassed}/2</td>
-                          <td className="mono">{entry.designPassed}/1</td>
-                          <td className="mono">{entry.cardsReviewed}/5</td>
+                          <td className="mono">
+                            {entry.drillsPassed}/{entry.sectionSummary?.drills.total ?? 2}
+                          </td>
+                          <td className="mono">
+                            {entry.sqlPassed}/{entry.sectionSummary?.sql.total ?? 2}
+                          </td>
+                          <td className="mono">
+                            {entry.designPassed}/{entry.sectionSummary?.design.total ?? 1}
+                          </td>
+                          <td className="mono">
+                            {entry.cardsReviewed}/{entry.sectionSummary?.flashcards.total ?? 5}
+                          </td>
                           <td className="mono">{formatCountdown(entry.durationSec)}</td>
                         </tr>
                       ))}

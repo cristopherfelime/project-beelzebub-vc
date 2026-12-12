@@ -1,5 +1,15 @@
+"""Offline DuckDB Jinja-template simulator for the dbt mini-project.
+
+Note: This test compiles a deterministic subset of dbt Jinja macros (`config`,
+`source`, `ref`, `this`, `is_incremental`, `snapshot`) directly into DuckDB SQL
+without invoking the external `dbt-core` CLI. Set `BEELZEBUB_TARGET=practice` to
+verify learner edits under `dbt_mini_project/.practice/`; reference models live at
+`dbt_mini_project/{models,snapshots,tests}/`.
+"""
+
 from __future__ import annotations
 
+import os
 from pathlib import Path
 import re
 
@@ -8,14 +18,36 @@ import duckdb
 _DBT_DIR = Path(__file__).resolve().parent
 
 
+def _target_root() -> Path:
+    mode = os.environ.get("BEELZEBUB_TARGET", "solutions").strip().lower()
+    if mode not in {"solutions", "practice"}:
+        raise ValueError(
+            f"Unsupported BEELZEBUB_TARGET={mode!r}; expected 'solutions' or 'practice'."
+        )
+    if mode == "practice":
+        practice_root = _DBT_DIR / ".practice"
+        required = (
+            practice_root / "models" / "staging" / "stg_orders.sql",
+            practice_root / "models" / "marts" / "fct_orders.sql",
+            practice_root / "snapshots" / "dim_merchant_snapshot.sql",
+            practice_root / "tests" / "assert_single_current_scd2.sql",
+        )
+        missing = [str(p.relative_to(_DBT_DIR)) for p in required if not p.is_file()]
+        if missing:
+            raise FileNotFoundError(
+                f"Practice dbt starter files missing ({', '.join(missing)}). "
+                "Run: exercises/python/.venv/bin/python exercises/kata.py reset sql-de"
+            )
+        return practice_root
+    return _DBT_DIR
+
+
 def _compile_jinja_sql(raw_sql: str, *, is_incremental: bool = False) -> str:
-    """Compile the mini-project's dbt Jinja blocks deterministically for DuckDB execution."""
-    # Strip {% config(...) %} and {% snapshot ... %} / {% endsnapshot %} wrappers
+    """Compile the mini-project's dbt Jinja subset deterministically for DuckDB execution."""
     sql = re.sub(r"\{\{\s*config\([\s\S]*?\)\s*\}\}", "", raw_sql)
     sql = re.sub(r"\{%-?\s*snapshot\s+\w+\s*-?%\}", "", sql)
     sql = re.sub(r"\{%-?\s*endsnapshot\s*-?%\}", "", sql)
 
-    # Expand {% if is_incremental() %} ... {% endif %}
     def _replace_inc(match: re.Match[str]) -> str:
         return match.group(1) if is_incremental else ""
 
@@ -33,14 +65,17 @@ def _compile_jinja_sql(raw_sql: str, *, is_incremental: bool = False) -> str:
     return sql.strip()
 
 
-def test_dbt_stg_fct_and_scd2_singular_test_in_duckdb() -> None:
+def test_dbt_template_simulator_stg_fct_and_scd2_singular_test_in_duckdb() -> None:
+    target_root = _target_root()
     orders_csv = (_DBT_DIR / "seeds" / "orders_cdc.csv").as_posix().replace("'", "''")
     merchants_csv = (_DBT_DIR / "seeds" / "merchants_scd2.csv").as_posix().replace("'", "''")
 
-    stg_raw = (_DBT_DIR / "models" / "staging" / "stg_orders.sql").read_text(encoding="utf-8")
-    fct_raw = (_DBT_DIR / "models" / "marts" / "fct_orders.sql").read_text(encoding="utf-8")
-    snap_raw = (_DBT_DIR / "snapshots" / "dim_merchant_snapshot.sql").read_text(encoding="utf-8")
-    audit_raw = (_DBT_DIR / "tests" / "assert_single_current_scd2.sql").read_text(encoding="utf-8")
+    stg_raw = (target_root / "models" / "staging" / "stg_orders.sql").read_text(encoding="utf-8")
+    fct_raw = (target_root / "models" / "marts" / "fct_orders.sql").read_text(encoding="utf-8")
+    snap_raw = (target_root / "snapshots" / "dim_merchant_snapshot.sql").read_text(encoding="utf-8")
+    audit_raw = (target_root / "tests" / "assert_single_current_scd2.sql").read_text(
+        encoding="utf-8"
+    )
 
     stg_sql = _compile_jinja_sql(stg_raw)
     fct_full_sql = _compile_jinja_sql(fct_raw, is_incremental=False)
@@ -86,8 +121,6 @@ def test_dbt_stg_fct_and_scd2_singular_test_in_duckdb() -> None:
                 ('o4', 1, 'm2', 'u4', 'paid', 3500, 105, 'fpx', '2025-03-01 12:15:00', '2025-03-01 12:15:00')
             """
         )
-        # Note: stg_orders would already pick v3 for o1, so also inject a direct stale staging override row
-        # to prove fct_orders incremental version guard rejects stale incoming versions even if isolated.
         con.execute(
             f"""
             MERGE INTO fct_orders AS target
@@ -123,7 +156,6 @@ def test_dbt_stg_fct_and_scd2_singular_test_in_duckdb() -> None:
         ]
 
         # 2b. Inject an isolated stale staging override (version=2 < existing 3, newer updated_at)
-        # plus a late-arriving event within the 24h lookback window -> stale o1 MUST be blocked and o5 inserted.
         con.execute(
             """
             CREATE OR REPLACE TEMP TABLE stg_orders_override AS
@@ -135,7 +167,9 @@ def test_dbt_stg_fct_and_scd2_singular_test_in_duckdb() -> None:
             ) AS t(order_id, version, merchant_id, user_id, status, amount_cents, fee_cents, payment_method, created_at, updated_at)
             """
         )
-        fct_inc_override_sql = fct_inc_sql.replace("from stg_orders", "from stg_orders_override")
+        fct_inc_override_sql = re.sub(
+            r"\bfrom\s+stg_orders\b", "from stg_orders_override", fct_inc_sql, flags=re.IGNORECASE
+        )
         con.execute(
             f"""
             MERGE INTO fct_orders AS target

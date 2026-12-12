@@ -1,17 +1,24 @@
 import { describe, it, expect } from 'vitest';
+import samplePairedCap01 from '../../capstones/tools/conformance/sample_paired_cap01.json';
+import cap01Rubric from '../../capstones/cap-01/GRADING_RUBRIC.json';
 import {
+  buildOfflineHumanReviewTemplate,
   computeMasteryStats,
   createInitialProgress,
   exportProgressJson,
+  getCapstoneGradeVerificationStatus,
   getDueCards,
   getQuizPassThreshold,
   getUnlockedCards,
   importProgressJson,
   loadProgress,
+  MAX_CAPSTONE_GRADE_HISTORY,
+  parseVerifyReportJson,
   saveProgress,
   scheduleReview,
   validateCapstoneGradeJson,
   validateCloudAuditJson,
+  validatePairedCapstoneSubmission,
 } from '../state/progressStore';
 import type {
   CapstoneGradeRecord,
@@ -570,6 +577,35 @@ describe('progressStore v2 SM-2, migration & validation', () => {
         designPassed: 1,
         cardsReviewed: 4,
       },
+      {
+        takenAt: 1_700_000_750,
+        durationSec: 1180,
+        scorePct: 92,
+        rawScorePct: 91.5,
+        drillsPassed: 2,
+        sqlPassed: 2,
+        designPassed: 1,
+        cardsReviewed: 4,
+        attemptId: 'sprint-1-exec-01',
+        scoringVersion: 'v2-exec-sql',
+        fixtureVersion: '2026.12.v1',
+        outcome: 'practice_target_met',
+        reasonCodes: [],
+        sectionSummary: {
+          drills: { passed: 2, total: 2 },
+          sql: {
+            passed: 2,
+            total: 2,
+            verified: 2,
+            outcomes: [
+              { challengeId: 'sql-sargable-btree', outcome: 'correct', diagnosticCategory: 'none' },
+              { challengeId: 'sql-window-dedup', outcome: 'correct', diagnosticCategory: 'none' },
+            ],
+          },
+          design: { passed: 1, total: 1, scorePct: 90, rubricCoverageOnly: true },
+          flashcards: { passed: 4, total: 5, selfRated: true },
+        },
+      },
     ];
     snap.cloudLabAudits = {
       'lab-01-zero-idle': {
@@ -640,6 +676,34 @@ describe('progressStore v2 SM-2, migration & validation', () => {
         }),
       ),
     ).toThrow(/durationSec/);
+
+    expect(() =>
+      importProgressJson(
+        JSON.stringify({
+          ...snap,
+          interviewHistory: [
+            {
+              ...snap.interviewHistory![1],
+              outcome: 'Hire / Staff Ready',
+            },
+          ],
+        }),
+      ),
+    ).toThrow(/outcome/);
+
+    expect(() =>
+      importProgressJson(
+        JSON.stringify({
+          ...snap,
+          interviewHistory: [
+            {
+              ...snap.interviewHistory![1],
+              rawScorePct: 105,
+            },
+          ],
+        }),
+      ),
+    ).toThrow(/rawScorePct/);
 
     expect(() =>
       importProgressJson(
@@ -777,5 +841,280 @@ describe('progressStore v2 SM-2, migration & validation', () => {
     ).toThrow(/Invalid key/);
     expect(() => validateCloudAuditJson('')).toThrow();
     expect(() => validateCloudAuditJson('{bad')).toThrow();
+  });
+
+  it('validates paired VERIFY_REPORT.json + GRADE_REPORT.json, rejects provisional skeletons/mismatches, and preserves legacy grades', () => {
+    const expectedCap01 = {
+      id: 'cap-01',
+      mode: 'collab-1' as const,
+      passingScore: 80,
+      rubric: [
+        { id: 'scd2-idempotency', label: 'SCD2 & Idempotency', maxScore: 60 },
+        { id: 'git-audit-pruning', label: 'Git & Pruning Defense', maxScore: 40 },
+      ],
+    };
+
+    const validVerifyReport = {
+      schema_version: 'beelzebub.verify_report.v2',
+      rubric_version: '2026.12.v1',
+      capstone_id: 'cap-01',
+      mode: 'collab-1',
+      verification_run_id: 'vrun-cap-01-a1b2c3d4e5f6-998877665544',
+      verified_passed: true,
+      conformance_passed: true,
+      essential_checks_skipped: false,
+      dirty_working_tree: false,
+      passing_score: 80,
+      max_score: 100,
+      max_achievable_score: 100,
+      git_audit_passed: true,
+      git_audit_digest: '99887766554433221100aabbccddeeff',
+      submission_digest: 'sha256:a1b2c3d4e5f600112233445566778899a1b2c3d4e5f600112233445566778899',
+      tests_passed: true,
+      failed_checks: [],
+      rubric_coverage: [
+        {
+          criterion_id: 'scd2-idempotency',
+          max_score: 60,
+          automated_checks: ['conformance.cap-01.replay', 'conformance.cap-01.scd2'],
+          automated_passed: true,
+          reviewer_required: false,
+          essential: true,
+          max_achievable_score: 60,
+        },
+        {
+          criterion_id: 'git-audit-pruning',
+          max_score: 40,
+          automated_checks: ['git_audit'],
+          automated_passed: true,
+          reviewer_required: true,
+          essential: true,
+          max_achievable_score: 40,
+        },
+      ],
+      verified_at: '2026-12-12T08:00:00Z',
+    };
+
+    const validGradeReport = {
+      capstoneId: 'cap-01',
+      mode: 'collab-local' as const,
+      graderAgent: 'human-reviewer-offline',
+      graderType: 'human-offline' as const,
+      reviewStatus: 'reviewed' as const,
+      rubricVersion: '2026.12.v1',
+      verificationRunId: validVerifyReport.verification_run_id,
+      gitAuditDigest: validVerifyReport.git_audit_digest,
+      submissionDigest: validVerifyReport.submission_digest,
+      provisional: false as const,
+      totalScore: 92,
+      maxScore: 100,
+      passed: true,
+      summary: 'Verified SCD2 replay, quarantine handling, and pruning plan defense.',
+      rubricScores: [
+        {
+          criterionId: 'scd2-idempotency',
+          label: 'SCD2 & Idempotency',
+          score: 56,
+          maxScore: 60,
+          passed: true,
+          notes: 'Double replay idempotent; non-overlapping valid_from/valid_to.',
+        },
+        {
+          criterionId: 'git-audit-pruning',
+          label: 'Git & Pruning Defense',
+          score: 36,
+          maxScore: 40,
+          passed: true,
+          notes: 'Explained partition pruning from EXPLAIN output.',
+        },
+      ],
+      gitHygieneNotes: ['Clean PR merge commits'],
+      revisionRequests: [],
+      gradedAt: 1_700_100_000,
+    };
+
+    const parsedVerify = parseVerifyReportJson(JSON.stringify(validVerifyReport));
+    expect(parsedVerify.capstoneId).toBe('cap-01');
+    expect(parsedVerify.maxAchievableScore).toBe(100);
+
+    const paired = validatePairedCapstoneSubmission(
+      JSON.stringify(validVerifyReport),
+      JSON.stringify(validGradeReport),
+      expectedCap01,
+    );
+    expect(paired.gradeRecord.verifiedByVerifier).toBe(true);
+    expect(paired.gradeRecord.graderType).toBe('human-offline');
+    expect(getCapstoneGradeVerificationStatus(paired.gradeRecord)).toBe('verified');
+
+    // Provisional pre-verifier skeletons must be rejected
+    expect(() =>
+      validateCapstoneGradeJson(
+        JSON.stringify({ ...validGradeReport, provisional: true, passed: false }),
+        expectedCap01,
+      ),
+    ).toThrow(/provisional/i);
+    expect(() =>
+      validateCapstoneGradeJson(
+        JSON.stringify({
+          ...validGradeReport,
+          graderType: 'automated-precheck',
+          graderAgent: 'Beelzebub Deterministic Pre-Verifier',
+          passed: false,
+        }),
+        expectedCap01,
+      ),
+    ).toThrow(/provisional/i);
+
+    // Mismatched digests/runId/mode must report exact discrepancies
+    expect(() =>
+      validatePairedCapstoneSubmission(
+        JSON.stringify(validVerifyReport),
+        JSON.stringify({
+          ...validGradeReport,
+          mode: 'solo',
+          verificationRunId: 'vrun-other',
+          submissionDigest: 'sha256:0000',
+        }),
+        expectedCap01,
+      ),
+    ).toThrow(/mode mismatch[\s\S]*verificationRunId mismatch[\s\S]*submissionDigest mismatch/);
+
+    // Identical git_audit_digest and submission_digest rejected
+    expect(() =>
+      parseVerifyReportJson(
+        JSON.stringify({
+          ...validVerifyReport,
+          submission_digest: validVerifyReport.git_audit_digest,
+        }),
+      ),
+    ).toThrow(/distinct digests/);
+
+    // Dirty tree or skipped essential check cannot pass
+    expect(() =>
+      validatePairedCapstoneSubmission(
+        JSON.stringify({
+          ...validVerifyReport,
+          dirty_working_tree: true,
+          essential_checks_skipped: true,
+        }),
+        JSON.stringify(validGradeReport),
+        expectedCap01,
+      ),
+    ).toThrow(/dirty working tree[\s\S]*essential_checks_skipped|essential_checks_skipped[\s\S]*dirty working tree/);
+
+    // Score exceeding ceiling or criterion marked passed despite automated_passed=false rejected
+    expect(() =>
+      validatePairedCapstoneSubmission(
+        JSON.stringify({
+          ...validVerifyReport,
+          max_achievable_score: 70,
+          rubric_coverage: [
+            {
+              ...validVerifyReport.rubric_coverage[0],
+              automated_passed: false,
+              max_achievable_score: 30,
+            },
+            validVerifyReport.rubric_coverage[1],
+          ],
+        }),
+        JSON.stringify(validGradeReport),
+        expectedCap01,
+      ),
+    ).toThrow(/ceiling[\s\S]*automated verifier checks failed/);
+
+    // Offline human review template is valid as pending-review (passed=false) and rejected if passed=true while pending
+    const templateJson = buildOfflineHumanReviewTemplate(expectedCap01, parsedVerify, 1_700_200_000);
+    const pendingPaired = validatePairedCapstoneSubmission(
+      JSON.stringify(validVerifyReport),
+      templateJson,
+      expectedCap01,
+    );
+    expect(pendingPaired.gradeRecord.passed).toBe(false);
+    expect(getCapstoneGradeVerificationStatus(pendingPaired.gradeRecord)).toBe('pending-review');
+
+    const invalidPendingPass = JSON.parse(templateJson) as Record<string, unknown>;
+    invalidPendingPass.passed = true;
+    invalidPendingPass.totalScore = 90;
+    invalidPendingPass.rubricScores = validGradeReport.rubricScores;
+    expect(() =>
+      validatePairedCapstoneSubmission(
+        JSON.stringify(validVerifyReport),
+        JSON.stringify(invalidPendingPass),
+        expectedCap01,
+      ),
+    ).toThrow(/pending-review/);
+
+    // Legacy standalone grade retains unverified classification and snapshot round-trip preserves history
+    const legacyGrade: CapstoneGradeRecord = {
+      capstoneId: 'cap-00',
+      mode: 'solo',
+      graderAgent: 'legacy-agent',
+      totalScore: 90,
+      maxScore: 100,
+      passed: true,
+      summary: 'Old standalone grade',
+      rubricScores: [
+        { criterionId: 'c1', label: 'Core', score: 90, maxScore: 100, passed: true, notes: 'ok' },
+      ],
+      gitHygieneNotes: [],
+      revisionRequests: [],
+      gradedAt: 1_700_000_000,
+    };
+    expect(getCapstoneGradeVerificationStatus(legacyGrade)).toBe('legacy-unverified');
+
+    const snap = createInitialProgress(1_700_300_000);
+    snap.capstoneGrades['cap-01'] = paired.gradeRecord;
+    snap.capstoneGrades['cap-00'] = legacyGrade;
+    snap.capstoneVerifyReports = { 'cap-01': paired.verifyReport };
+    snap.capstoneGradeHistory = [pendingPaired.gradeRecord, paired.gradeRecord];
+    const altered = { ...paired.verifyReport, submissionDigest: 'sha256:' + 'f'.repeat(64) };
+    expect(() => importProgressJson(JSON.stringify({
+      ...snap, capstoneVerifyReports: { 'cap-01': altered },
+    }))).toThrow(/digest/i);
+    const rt = importProgressJson(exportProgressJson(snap));
+    expect(rt).toEqual(snap);
+
+    // History exceeding retention limit is rejected
+    expect(() =>
+      importProgressJson(
+        JSON.stringify({
+          ...snap,
+          capstoneGradeHistory: Array.from({ length: MAX_CAPSTONE_GRADE_HISTORY + 1 }, () => paired.gradeRecord),
+        }),
+      ),
+    ).toThrow(/retention limit/);
+  });
+
+  it('cross-validates real Python verify_capstone v2 sample_paired_cap01.json and rejects its provisional skeleton', () => {
+    const cap01Contract = {
+      id: cap01Rubric.capstoneId,
+      mode: cap01Rubric.mode as 'solo' | 'collab-1' | 'collab-2',
+      passingScore: cap01Rubric.passingScore,
+      rubric: cap01Rubric.criteria.map((c) => ({
+        id: c.id,
+        label: c.label,
+        maxScore: c.maxScore,
+      })),
+    };
+
+    const paired = validatePairedCapstoneSubmission(
+      JSON.stringify(samplePairedCap01.verify_report),
+      JSON.stringify(samplePairedCap01.grade_report),
+      cap01Contract,
+    );
+    expect(paired.verifyReport.capstoneId).toBe('cap-01');
+    expect(paired.verifyReport.conformancePassed).toBe(true);
+    expect(paired.gradeRecord.verifiedByVerifier).toBe(true);
+    expect(paired.gradeRecord.passed).toBe(true);
+    expect(getCapstoneGradeVerificationStatus(paired.gradeRecord)).toBe('verified');
+
+    // The verifier's own suggested_grade_skeleton must be rejected as a final grade!
+    expect(() =>
+      validatePairedCapstoneSubmission(
+        JSON.stringify(samplePairedCap01.verify_report),
+        JSON.stringify(samplePairedCap01.verify_report.suggested_grade_skeleton),
+        cap01Contract,
+      ),
+    ).toThrow(/provisional/i);
   });
 });

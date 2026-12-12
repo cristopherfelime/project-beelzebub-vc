@@ -1,0 +1,5 @@
+report_date,currency,finance_manual_net_minor,product_dashboard_net_minor,legacy_batch_reported_minor,notes
+2026-11-19,MYR,11000,15200,15200,Evening MYT order O-2000 (17:15Z) counted on Nov-19 in UTC vs Nov-20 in MYT
+2026-11-20,MYR,14950,18750,30500,Legacy batch double-counted duplicate O-2001 retry and dropped late adjustment O-1999
+2026-11-20,SGD,8500,8500,9000,Legacy batch ignored -500 late settlement adjustment on O-3001
+2026-11-21,MYR,8000,0,0,Order O-2002 at 2026-11-20T16:30:00Z falls on 2026-11-21 MYT

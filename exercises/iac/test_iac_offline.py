@@ -34,9 +34,16 @@ EMOJI_RE = re.compile(
     "]+"
 )
 
+SPOILER_COMMENT_RE = re.compile(r"#\s*VIOLATION[S]?\b", re.IGNORECASE)
+
 
 def _target_mode() -> str:
-    return os.environ.get("BEELZEBUB_TARGET", "solutions").strip().lower()
+    mode = os.environ.get("BEELZEBUB_TARGET", "solutions").strip().lower()
+    if mode not in {"solutions", "practice"}:
+        raise ValueError(
+            f"Unsupported BEELZEBUB_TARGET={mode!r}; expected 'solutions' or 'practice'."
+        )
+    return mode
 
 
 def _read(rel_path: str) -> str:
@@ -138,6 +145,34 @@ def _is_strict_wif_condition(cond: str) -> bool:
     return {"repository", "ref"}.issubset(constrained_claims)
 
 
+def _assert_balanced_hcl_braces(tf_files: list[Path]) -> None:
+    assert tf_files, "Expected at least one .tf file"
+    for path in tf_files:
+        text = path.read_text(encoding="utf-8")
+        depth = 0
+        in_string = False
+        escaped = False
+        for ch in text:
+            if escaped:
+                escaped = False
+                continue
+            if ch == "\\" and in_string:
+                escaped = True
+                continue
+            if ch == '"':
+                in_string = not in_string
+                continue
+            if in_string:
+                continue
+            if ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                assert depth >= 0, f"Unexpected closing brace in {path.name}"
+        assert not in_string, f"Unterminated string literal in {path.name}"
+        assert depth == 0, f"Unbalanced braces in {path.name} (depth={depth})"
+
+
 def evaluate_iac_policy(tf_files: list[Path], ci_yml_path: Path) -> set[str]:
     """Return policy violation codes across a Terraform stack and CI workflow."""
     violations: set[str] = set()
@@ -208,7 +243,82 @@ def evaluate_iac_policy(tf_files: list[Path], ci_yml_path: Path) -> set[str]:
     return violations
 
 
-def test_required_iac_files_exist() -> None:
+# ---------------------------------------------------------------------------
+# Target-routed learner policy tests (route strictly through BEELZEBUB_TARGET)
+# ---------------------------------------------------------------------------
+
+
+def test_target_hcl_balanced_braces() -> None:
+    tf_files, _ = _target_tf_and_ci()
+    _assert_balanced_hcl_braces(tf_files)
+
+
+def test_target_zero_static_keys_and_least_privilege_iam() -> None:
+    forbidden_patterns = [*FORBIDDEN_KEY_PATTERNS, *FORBIDDEN_IAM_ROLES]
+    tf_files, ci_yml = _target_tf_and_ci()
+    for path in [*tf_files, ci_yml]:
+        content = _strip_hcl_comments(path.read_text(encoding="utf-8")) if path.suffix == ".tf" else path.read_text(encoding="utf-8")
+        for pat in forbidden_patterns:
+            assert pat not in content, f"Forbidden policy pattern {pat!r} found in {path.name}"
+
+
+def test_target_scale_to_zero_and_cloud_run_guardrails() -> None:
+    tf_files, _ = _target_tf_and_ci()
+    joined_tf = "\n".join(_strip_hcl_comments(p.read_text(encoding="utf-8")) for p in tf_files)
+    assert "google_cloud_run_v2_service" in joined_tf
+    assert not re.search(r"\bcpu_idle\s*=\s*false\b", joined_tf), "Cloud Run must allow CPU throttling (cpu_idle = true)"
+    assert not re.search(
+        r'\bingress\s*=\s*"INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"', joined_tf
+    ), "Avoid paid internal load balancer ingress"
+    assert not re.search(
+        r'variable\s+"ingress"[\s\S]*?default\s*=\s*"INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"',
+        joined_tf,
+    ), "Variable ingress default must not select paid internal load balancer"
+    for m in re.finditer(r"\bmin_instance_count\s*=\s*(\d+)\b", joined_tf):
+        assert int(m.group(1)) == 0, "Cloud Run min_instance_count must stay 0"
+
+
+def test_target_workload_identity_federation_has_strict_attribute_condition() -> None:
+    tf_files, _ = _target_tf_and_ci()
+    joined_tf = "\n".join(_strip_hcl_comments(p.read_text(encoding="utf-8")) for p in tf_files)
+    assert "google_iam_workload_identity_pool" in joined_tf
+    assert "google_iam_workload_identity_pool_provider" in joined_tf
+    assert "https://token.actions.githubusercontent.com" in joined_tf
+
+    matches = list(re.finditer(r'attribute_condition\s*=\s*"([^"]+)"', joined_tf))
+    assert matches, "WIF provider must define explicit attribute_condition"
+    for match in matches:
+        assert _is_strict_wif_condition(match.group(1)), (
+            f"WIF attribute_condition must strictly pin assertion.repository and assertion.ref: {match.group(1)!r}"
+        )
+
+
+def test_target_ci_deploy_uses_keyless_oidc_and_valid_oci_digest() -> None:
+    _, ci_yml_path = _target_tf_and_ci()
+    ci_yml = ci_yml_path.read_text(encoding="utf-8")
+    assert "id-token: write" in ci_yml
+    assert "contents: read" in ci_yml
+    assert "google-github-actions/auth@v2" in ci_yml
+    assert "workload_identity_provider:" in ci_yml
+    assert "credentials_json" not in ci_yml
+    assert "@${{ github.sha }}" not in ci_yml
+    assert "steps.build_push.outputs.digest" in ci_yml
+    assert re.search(r"sha256:[0-9a-fA-F\\\[\]{}\-]+", ci_yml)
+    assert re.search(r"--min-instances(?:=|\s+)0\b", ci_yml)
+
+
+def test_target_passes_full_iac_policy() -> None:
+    tf_files, ci_yml = _target_tf_and_ci()
+    violations = evaluate_iac_policy(tf_files, ci_yml)
+    assert violations == set(), f"Unexpected target ({_target_mode()}) violations: {violations}"
+
+
+# ---------------------------------------------------------------------------
+# Explicit repository fixture self-tests (reference & starter integrity)
+# ---------------------------------------------------------------------------
+
+
+def test_fixture_required_iac_files_exist_and_starters_hide_fix_spoilers() -> None:
     expected = [
         "main.tf",
         "variables.tf",
@@ -222,37 +332,15 @@ def test_required_iac_files_exist() -> None:
     for rel in expected:
         assert (IAC_DIR / rel).is_file(), f"Missing IaC file: {rel}"
 
+    for starter_file in (STARTER_DIR / "main.tf", STARTER_DIR / "ci-deploy-template.yml"):
+        text = starter_file.read_text(encoding="utf-8")
+        assert not SPOILER_COMMENT_RE.search(text), f"Fix-spoiling comment left in {starter_file.name}"
 
-def test_hcl_balanced_braces_across_all_tf_files() -> None:
-    tf_files = _all_tf_files()
-    assert len(tf_files) >= 5
-    for path in tf_files:
-        text = path.read_text(encoding="utf-8")
-        depth = 0
-        in_string = False
-        escaped = False
-        for ch in text:
-            if escaped:
-                escaped = False
-                continue
-            if ch == "\\" and in_string:
-                escaped = True
-                continue
-            if ch == '"':
-                in_string = not in_string
-                continue
-            if in_string:
-                continue
-            if ch == "{":
-                depth += 1
-            elif ch == "}":
-                depth -= 1
-                assert depth >= 0, f"Unexpected closing brace in {path}"
-        assert not in_string, f"Unterminated string literal in {path}"
-        assert depth == 0, f"Unbalanced braces in {path} (depth={depth})"
+    _assert_balanced_hcl_braces(_solution_tf_files())
+    _assert_balanced_hcl_braces(_starter_tf_files())
 
 
-def test_remote_gcs_backend_and_scale_to_zero_enforced() -> None:
+def test_fixture_reference_stack_contract_and_starter_failure() -> None:
     root_main = _read("main.tf")
     variables_tf = _read("variables.tf")
     module_tf = _read("modules/cloud_run_wif/main.tf")
@@ -260,76 +348,19 @@ def test_remote_gcs_backend_and_scale_to_zero_enforced() -> None:
     assert re.search(r'backend\s+"gcs"\s*\{\s*\}', root_main)
     assert 'bucket = "beelzebub-tf-state"' not in root_main
     assert re.search(r'variable\s+"min_instance_count"[\s\S]*?default\s*=\s*0\b', variables_tf)
-    assert "google_cloud_run_v2_service" in module_tf
-    assert "min_instance_count = var.min_instance_count" in module_tf
     assert "service_account = google_service_account.runtime.email" in module_tf
     assert "deletion_protection = false" in module_tf
     assert "length(var.service_name) <= 21" in module_tf
-
-
-def test_workload_identity_federation_has_strict_attribute_condition() -> None:
-    module_tf = _read("modules/cloud_run_wif/main.tf")
-    assert "google_iam_workload_identity_pool" in module_tf
-    assert "google_iam_workload_identity_pool_provider" in module_tf
-    assert "https://token.actions.githubusercontent.com" in module_tf
-
-    match = re.search(r'attribute_condition\s*=\s*"([^"]+)"', module_tf)
-    assert match is not None, "WIF provider must define explicit attribute_condition"
-    condition = match.group(1)
-    assert "assertion.repository" in condition
-    assert "assertion.ref" in condition
-
-
-def test_zero_static_keys_and_least_privilege_iam() -> None:
-    forbidden_patterns = [*FORBIDDEN_KEY_PATTERNS, *FORBIDDEN_IAM_ROLES]
-    tf_files, ci_yml = _target_tf_and_ci()
-    all_files = [*tf_files, ci_yml]
-    for path in all_files:
-        content = path.read_text(encoding="utf-8")
-        for pat in forbidden_patterns:
-            assert pat not in content, f"Forbidden policy pattern {pat!r} found in {path.name}"
-
-
-def test_ci_deploy_template_uses_keyless_oidc_and_valid_oci_digest() -> None:
-    ci_yml = _read("ci-deploy-template.yml")
-    assert "id-token: write" in ci_yml
-    assert "contents: read" in ci_yml
-    assert "google-github-actions/auth@v2" in ci_yml
-    assert "workload_identity_provider:" in ci_yml
-    assert "service_account:" in ci_yml
-    assert "credentials_json" not in ci_yml
-    assert "@${{ github.sha }}" not in ci_yml
-    assert "steps.build_push.outputs.digest" in ci_yml
-    assert "^sha256:[0-9a-f]{64}$" in ci_yml
-    assert "--min-instances 0" in ci_yml
-    assert "IMAGE_REPO: ${{ vars.ARTIFACT_REGISTRY_IMAGE }}" in ci_yml
-    assert "IMAGE_DIGEST: ${{ steps.build_push.outputs.digest }}" in ci_yml
-    assert '--image "${IMAGE_REPO}@${IMAGE_DIGEST}"' in ci_yml
-
-
-def test_configurable_ingress_and_us_central1_pricing_documented() -> None:
-    module_tf = _read("modules/cloud_run_wif/main.tf")
-    variables_tf = _read("variables.tf")
-    root_main = _read("main.tf")
-
     assert re.search(
         r'variable\s+"ingress"[\s\S]*?default\s*=\s*"INGRESS_TRAFFIC_ALL"', module_tf
     )
-    assert "ingress             = var.ingress" in module_tf
     assert "roles/run.invoker" in module_tf
     assert "$18/mo" in module_tf
-    assert "ingress            = var.ingress" in root_main
-
     assert re.search(r'variable\s+"region"[\s\S]*?default\s*=\s*"us-central1"', variables_tf)
-    assert "us-central1" in variables_tf
-    assert "asia-southeast1" in variables_tf
     assert "Always Free" in variables_tf
 
-
-def test_root_solution_passes_and_starter_fails_policy_checks() -> None:
-    tf_files, ci_yml = _target_tf_and_ci()
-    solution_violations = evaluate_iac_policy(tf_files, ci_yml)
-    assert solution_violations == set(), f"Unexpected target ({_target_mode()}) violations: {solution_violations}"
+    solution_violations = evaluate_iac_policy(_solution_tf_files(), IAC_DIR / "ci-deploy-template.yml")
+    assert solution_violations == set(), f"Reference fixture violations: {solution_violations}"
 
     starter_violations = evaluate_iac_policy(
         _starter_tf_files(), STARTER_DIR / "ci-deploy-template.yml"
@@ -347,7 +378,7 @@ def test_root_solution_passes_and_starter_fails_policy_checks() -> None:
     assert starter_violations == expected_starter_violations
 
 
-def test_hardened_policy_rejects_cel_bypasses_cpu_idle_lb_and_practice_exclusion(
+def test_fixture_policy_rejects_cel_bypasses_and_isolates_broken_practice_from_solution(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -405,7 +436,6 @@ def test_hardened_policy_rejects_cel_bypasses_cpu_idle_lb_and_practice_exclusion
     )
     assert "wildcard-wif" in evaluate_iac_policy([tf_multi_missing], ci_good)
 
-    # Strict multi-clause condition with literal claims passes cleanly.
     tf_good_wif = tmp_path / "wif_good.tf"
     tf_good_wif.write_text(
         'resource "google_iam_workload_identity_pool_provider" "github_oidc" {\n'
@@ -430,10 +460,12 @@ def test_hardened_policy_rejects_cel_bypasses_cpu_idle_lb_and_practice_exclusion
     v_run = evaluate_iac_policy([tf_bad_run], ci_good)
     assert {"always-allocated-cpu", "paid-lb-ingress"} <= v_run
 
-    # Verify PRACTICE_DIR is excluded from _solution_tf_files() and BEELZEBUB_TARGET=practice uses PRACTICE_DIR.
+    # Broken .practice/ fails target checks even while the valid root solution sits beside it.
     fake_practice = tmp_path / ".practice"
     fake_practice.mkdir()
-    (fake_practice / "main.tf").write_text((STARTER_DIR / "main.tf").read_text(encoding="utf-8"), encoding="utf-8")
+    (fake_practice / "main.tf").write_text(
+        (STARTER_DIR / "main.tf").read_text(encoding="utf-8"), encoding="utf-8"
+    )
     (fake_practice / "ci-deploy-template.yml").write_text(
         (STARTER_DIR / "ci-deploy-template.yml").read_text(encoding="utf-8"),
         encoding="utf-8",
@@ -442,19 +474,12 @@ def test_hardened_policy_rejects_cel_bypasses_cpu_idle_lb_and_practice_exclusion
     assert all(fake_practice not in p.parents for p in _solution_tf_files())
 
     monkeypatch.setenv("BEELZEBUB_TARGET", "practice")
-    p_tf, p_ci = _target_tf_and_ci()
-    assert p_tf == [fake_practice / "main.tf"]
-    assert p_ci == fake_practice / "ci-deploy-template.yml"
-    assert evaluate_iac_policy(p_tf, p_ci) == {
-        "static-sa-key",
-        "overprivileged-iam",
-        "nonzero-min-instances",
-        "always-allocated-cpu",
-        "paid-lb-ingress",
-        "wildcard-wif",
-        "invalid-oci-digest",
-        "missing-oidc-auth",
-    }
+    with pytest.raises(AssertionError):
+        test_target_passes_full_iac_policy()
+    with pytest.raises(AssertionError):
+        test_target_workload_identity_federation_has_strict_attribute_condition()
+    with pytest.raises(AssertionError):
+        test_target_ci_deploy_uses_keyless_oidc_and_valid_oci_digest()
 
 
 def test_zero_emojis_across_iac_directory() -> None:

@@ -1,0 +1,19 @@
+name: beelzebub_lab_dbt
+version: "1.0.0"
+config-version: 2
+
+profile: beelzebub_lab_dbt
+
+model-paths: ["models"]
+snapshot-paths: ["snapshots"]
+target-path: "/workspace/target"
+log-path: "/workspace/target/logs"
+clean-targets:
+  - "/workspace/target"
+
+models:
+  beelzebub_lab_dbt:
+    staging:
+      +materialized: view
+    marts:
+      +materialized: table

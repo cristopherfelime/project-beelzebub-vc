@@ -1,0 +1,11 @@
+{
+  "variant_id": "maint-de-v1",
+  "section_id": "maintenance",
+  "title": "Incremental event loader drops rows (data engineering)",
+  "roles": ["data-engineer", "full-staff"],
+  "seed": 20261211,
+  "fixture_version": "2026.12.v1",
+  "sut_modules": ["service"],
+  "required_files": ["service/pipeline.py", "service/watermark.py", "service/dedupe.py", "service/loader.py"],
+  "superseded_tests": []
+}

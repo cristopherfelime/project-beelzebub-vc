@@ -27,6 +27,7 @@ INCIDENT_IDS = (
     "inc-09-db-deadlock-migration-lock",
     "inc-10-docker-dns-split-listener",
     "inc-11-privacy-pii-erasure-leak",
+    "inc-12-revenue-reconciliation",
 )
 
 FORBIDDEN_THIRD_PARTY_IMPORTS = frozenset({"yaml", "duckdb", "polars", "fastapi", "requests", "docker", "kubernetes"})
@@ -219,6 +220,75 @@ def test_arena_work_lifecycle(incident_id: str) -> None:
         clean_post = _run_arena("reset", incident_id, "--clean")
         assert clean_post.returncode == 0, clean_post.stdout + clean_post.stderr
         assert not work_dir.exists(), f"Leftover work/ directory still exists: {work_dir}"
+
+
+def test_arena_verify_report_lifecycle_and_privacy(tmp_path: Path) -> None:
+    import json
+
+    incident_id = "inc-03-kafka-poison-dlq"
+    inc_dir = INCIDENTS_ROOT / incident_id
+    work_dir = inc_dir / "work"
+    ref_dir = inc_dir / "reference_fix"
+
+    try:
+        assert _run_arena("reset", incident_id, "--clean").returncode == 0
+        # Missing work/ writes incomplete_starter report atomically
+        missing_report = tmp_path / "inc_missing.json"
+        res_missing = _run_arena("verify", incident_id, "--target", "work", "--report", str(missing_report))
+        assert res_missing.returncode != 0
+        raw_missing = missing_report.read_text(encoding="utf-8")
+        assert "/home/" not in raw_missing and str(tmp_path) not in raw_missing
+        data_missing = json.loads(raw_missing)
+        assert data_missing["status"] == "incomplete_starter"
+        assert data_missing["eligible_for_credit"] is False
+
+        # Init broken work -> failed report with checks_run > 0 and eligible_for_credit=False
+        assert _run_arena("init", incident_id).returncode == 0
+        fail_report = tmp_path / "inc_fail.json"
+        res_fail = _run_arena("verify", incident_id, "--target", "work", "--report", str(fail_report))
+        assert res_fail.returncode != 0
+        raw_fail = fail_report.read_text(encoding="utf-8")
+        assert "/home/" not in raw_fail and "[FAIL]" not in raw_fail and "def " not in raw_fail
+        data_fail = json.loads(raw_fail)
+        assert data_fail["schema_version"] == "beelzebub.incident_report.v1"
+        assert data_fail["task_id"] == f"incident:{incident_id}"
+        assert data_fail["target"] == "work"
+        assert data_fail["status"] == "failed"
+        assert data_fail["eligible_for_credit"] is False
+        assert data_fail["checks_run"] >= 1
+        broken_digest = data_fail["source_digest"]
+
+        # Patch work with reference fix -> passed & eligible_for_credit=True
+        shutil.rmtree(work_dir)
+        shutil.copytree(ref_dir, work_dir, ignore=_ignore_pycache)
+        pass_report = tmp_path / "inc_pass.json"
+        res_pass = _run_arena("verify", incident_id, "--target", "work", "--report", str(pass_report))
+        assert res_pass.returncode == 0
+        data_pass = json.loads(pass_report.read_text(encoding="utf-8"))
+        assert data_pass["status"] == "passed"
+        assert data_pass["eligible_for_credit"] is True
+        assert data_pass["source_digest"] != broken_digest
+
+        # Regression invalidates digest and status
+        first_py = sorted(work_dir.glob("*.py"))[0]
+        first_py.write_text("# broken regression\n", encoding="utf-8")
+        reg_report = tmp_path / "inc_reg.json"
+        res_reg = _run_arena("verify", incident_id, "--target", "work", "--report", str(reg_report))
+        assert res_reg.returncode != 0
+        data_reg = json.loads(reg_report.read_text(encoding="utf-8"))
+        assert data_reg["status"] == "failed"
+        assert data_reg["eligible_for_credit"] is False
+        assert data_reg["source_digest"] != data_pass["source_digest"]
+
+        # reference_fix passes but NEVER counts for credit
+        ref_report = tmp_path / "inc_ref.json"
+        res_ref = _run_arena("verify", incident_id, "--target", "reference_fix", "--report", str(ref_report))
+        assert res_ref.returncode == 0
+        data_ref = json.loads(ref_report.read_text(encoding="utf-8"))
+        assert data_ref["status"] == "passed"
+        assert data_ref["eligible_for_credit"] is False
+    finally:
+        assert _run_arena("reset", incident_id, "--clean").returncode == 0
 
 
 def test_readme_zero_emojis_and_offline_stdlib_imports() -> None:

@@ -1,0 +1,44 @@
+# Beelzebub optional local lab: postgres
+# Scoped compose project: beelzebub-lab-postgres (always started via labctl.py with -p).
+# Loopback-only port, isolated project network, disposable project-scoped volume,
+# synthetic data only. The password below is a synthetic lab-only default.
+name: beelzebub-lab-postgres
+
+services:
+  postgres:
+    image: postgres:16.4-alpine
+    pull_policy: never
+    environment:
+      POSTGRES_USER: lab_user
+      POSTGRES_DB: lab
+      POSTGRES_PASSWORD: ${LAB_PG_PASSWORD:-lab_only_synthetic}
+    command:
+      - postgres
+      - -c
+      - shared_buffers=64MB
+      - -c
+      - max_connections=40
+      - -c
+      - log_lock_waits=on
+      - -c
+      - deadlock_timeout=500ms
+    ports:
+      - "127.0.0.1:15432:5432"
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    networks:
+      - lab
+    mem_limit: 512m
+    cpus: 1.0
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lab_user -d lab"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+networks:
+  lab:
+    driver: bridge
+
+volumes:
+  pg-data: {}

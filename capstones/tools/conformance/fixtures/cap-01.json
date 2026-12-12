@@ -1,0 +1,125 @@
+{
+  "capstone_id": "cap-01",
+  "fixture_version": "2026.12.v1",
+  "operation": "run_medallion_scd2",
+  "cases": [
+    {
+      "case_id": "cap01-idempotent-replay",
+      "description": "Running the same batch twice converges with zero duplicate SCD2 versions, exact totals, and quarantine.",
+      "essential": true,
+      "rubric_criteria": ["medallion-lazy-pipeline", "scd2-idempotency", "dq-assertions-tests"],
+      "payload": {
+        "batches": [
+          {
+            "merchants": [
+              {"merchant_id": "M-100", "name": "Alpha Mart", "tier": "bronze", "effective_at": "2026-01-01T00:00:00Z"},
+              {"merchant_id": "M-200", "name": "Beta Foods", "tier": "silver", "effective_at": "2026-01-01T00:00:00Z"}
+            ],
+            "orders": [
+              {"order_id": "O-1", "merchant_id": "M-100", "amount": "0.10", "currency": "USD", "event_date": "2026-01-01"},
+              {"order_id": "O-2", "merchant_id": "M-100", "amount": "0.20", "currency": "USD", "event_date": "2026-01-01"},
+              {"order_id": "O-BAD", "merchant_id": "M-100", "amount": "-9.00", "currency": "USD", "event_date": "2026-01-01"},
+              {"order_id": "O-3", "merchant_id": "M-200", "amount": "12.50", "currency": "MYR", "event_date": "2026-01-01"}
+            ]
+          },
+          {
+            "merchants": [
+              {"merchant_id": "M-100", "name": "Alpha Mart", "tier": "bronze", "effective_at": "2026-01-01T00:00:00Z"},
+              {"merchant_id": "M-200", "name": "Beta Foods", "tier": "silver", "effective_at": "2026-01-01T00:00:00Z"}
+            ],
+            "orders": [
+              {"order_id": "O-1", "merchant_id": "M-100", "amount": "0.10", "currency": "USD", "event_date": "2026-01-01"},
+              {"order_id": "O-2", "merchant_id": "M-100", "amount": "0.20", "currency": "USD", "event_date": "2026-01-01"},
+              {"order_id": "O-BAD", "merchant_id": "M-100", "amount": "-9.00", "currency": "USD", "event_date": "2026-01-01"},
+              {"order_id": "O-3", "merchant_id": "M-200", "amount": "12.50", "currency": "MYR", "event_date": "2026-01-01"}
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "dimension": [
+          {
+            "merchant_id": "M-100",
+            "name": "Alpha Mart",
+            "tier": "bronze",
+            "valid_from": "2026-01-01T00:00:00Z",
+            "valid_to": null,
+            "is_current": true
+          },
+          {
+            "merchant_id": "M-200",
+            "name": "Beta Foods",
+            "tier": "silver",
+            "valid_from": "2026-01-01T00:00:00Z",
+            "valid_to": null,
+            "is_current": true
+          }
+        ],
+        "gold_totals_minor": {
+          "2026-01-01": {"MYR": 1250, "USD": 30}
+        },
+        "quarantined_order_ids": ["O-BAD"]
+      }
+    },
+    {
+      "case_id": "cap01-scd2-multichange-and-backfill",
+      "description": "Multi-change SCD2 timeline stays contiguous with single is_current=true and historical order correction updates totals.",
+      "essential": true,
+      "rubric_criteria": ["scd2-idempotency", "dq-assertions-tests"],
+      "payload": {
+        "batches": [
+          {
+            "merchants": [
+              {"merchant_id": "M-100", "name": "Alpha Mart", "tier": "bronze", "effective_at": "2026-01-01T00:00:00Z"}
+            ],
+            "orders": [
+              {"order_id": "O-10", "merchant_id": "M-100", "amount": "10.00", "currency": "USD", "event_date": "2026-01-01"}
+            ]
+          },
+          {
+            "merchants": [
+              {"merchant_id": "M-100", "name": "Alpha Mart", "tier": "silver", "effective_at": "2026-01-02T00:00:00Z"},
+              {"merchant_id": "M-100", "name": "Alpha Mart", "tier": "gold", "effective_at": "2026-01-03T00:00:00Z"}
+            ],
+            "orders": [
+              {"order_id": "O-10", "merchant_id": "M-100", "amount": "14.25", "currency": "USD", "event_date": "2026-01-01"},
+              {"order_id": "O-BAD-AMT", "merchant_id": "M-100", "amount": "not-a-number", "currency": "USD", "event_date": "2026-01-02"}
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "dimension": [
+          {
+            "merchant_id": "M-100",
+            "name": "Alpha Mart",
+            "tier": "bronze",
+            "valid_from": "2026-01-01T00:00:00Z",
+            "valid_to": "2026-01-02T00:00:00Z",
+            "is_current": false
+          },
+          {
+            "merchant_id": "M-100",
+            "name": "Alpha Mart",
+            "tier": "silver",
+            "valid_from": "2026-01-02T00:00:00Z",
+            "valid_to": "2026-01-03T00:00:00Z",
+            "is_current": false
+          },
+          {
+            "merchant_id": "M-100",
+            "name": "Alpha Mart",
+            "tier": "gold",
+            "valid_from": "2026-01-03T00:00:00Z",
+            "valid_to": null,
+            "is_current": true
+          }
+        ],
+        "gold_totals_minor": {
+          "2026-01-01": {"USD": 1425}
+        },
+        "quarantined_order_ids": ["O-BAD-AMT"]
+      }
+    }
+  ]
+}

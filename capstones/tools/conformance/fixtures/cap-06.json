@@ -1,0 +1,53 @@
+{
+  "capstone_id": "cap-06",
+  "fixture_version": "2026.12.v1",
+  "operation": "run_rag_eval_gate",
+  "cases": [
+    {
+      "case_id": "cap06-mrl-retries-and-regression-fail",
+      "description": "Validate L2-normalized MRL vectors, citation subset, bounded retries, and nonzero exit on regression.",
+      "essential": true,
+      "rubric_criteria": [
+        "hybrid-retrieval-rrf",
+        "structured-output-guardrails",
+        "golden-eval-ci-gate",
+        "offline-tests-determinism"
+      ],
+      "payload": {
+        "dim": 4,
+        "top_k": 2,
+        "max_retries": 2,
+        "documents": [
+          {"doc_id": "doc-oom", "text": "exit 137 memory limit k8s oom runbook", "raw_vector": [3.0, 4.0, 0.0, 0.0, 2.0, 1.0, 0.5, 0.2]},
+          {"doc_id": "doc-scd2", "text": "scd2 valid_from valid_to idempotent replay", "raw_vector": [1.0, 2.0, 2.0, 4.0, 1.0, 0.5, 0.3, 0.1]},
+          {"doc_id": "doc-dlq", "text": "kafka poison pill dlq offset isolation", "raw_vector": [0.5, 0.5, 1.5, 1.5, 3.0, 2.0, 1.0, 0.4]}
+        ],
+        "queries": [
+          {"query_id": "q1", "text": "exit 137 k8s memory", "transient_failures": 0},
+          {"query_id": "q2", "text": "kafka poison pill dlq", "transient_failures": 2},
+          {"query_id": "q3", "text": "scd2 replay timeout", "transient_failures": 4}
+        ],
+        "eval": {"baseline": 0.90, "candidate": 0.82, "max_drop": 0.03}
+      }
+    },
+    {
+      "case_id": "cap06-eval-gate-pass-no-regression",
+      "description": "Validate exit_code 0 when candidate metric meets or exceeds baseline threshold.",
+      "essential": true,
+      "rubric_criteria": ["golden-eval-ci-gate", "offline-tests-determinism"],
+      "payload": {
+        "dim": 4,
+        "top_k": 2,
+        "max_retries": 2,
+        "documents": [
+          {"doc_id": "doc-oom", "text": "exit 137 memory limit k8s oom runbook", "raw_vector": [3.0, 4.0, 0.0, 0.0, 2.0, 1.0, 0.5, 0.2]},
+          {"doc_id": "doc-scd2", "text": "scd2 valid_from valid_to idempotent replay", "raw_vector": [1.0, 2.0, 2.0, 4.0, 1.0, 0.5, 0.3, 0.1]}
+        ],
+        "queries": [
+          {"query_id": "q-ok", "text": "k8s oom runbook", "transient_failures": 1}
+        ],
+        "eval": {"baseline": 0.88, "candidate": 0.90, "max_drop": 0.03}
+      }
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+# Beelzebub optional local lab: local-model
+# Scoped compose project: beelzebub-lab-local-model (always started via labctl.py with -p).
+# Loopback-only server port, isolated network, read-only user-supplied GGUF mount,
+# zero model downloads.
+name: beelzebub-lab-local-model
+
+services:
+  model:
+    image: ghcr.io/ggml-org/llama.cpp:server-b5000
+    pull_policy: never
+    command:
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8080"
+      - --model
+      - /models/local.gguf
+      - --ctx-size
+      - "2048"
+      - --threads
+      - "4"
+    ports:
+      - "127.0.0.1:18081:8080"
+    volumes:
+      - ${BEELZEBUB_LOCAL_MODEL_PATH}:/models/local.gguf:ro
+    networks:
+      - lab
+    mem_limit: 6144m
+    cpus: 4.0
+
+networks:
+  lab:
+    driver: bridge

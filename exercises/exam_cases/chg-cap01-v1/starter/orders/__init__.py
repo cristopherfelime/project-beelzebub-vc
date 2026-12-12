@@ -1,0 +1,1 @@
+"""Orders capstone artifact."""

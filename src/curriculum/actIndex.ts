@@ -382,7 +382,9 @@ export const ACT_INDEX: ActIndexEntry[] = [
         ],
         "roleCoreTracks": [
           "data-engineer",
-          "mlops"
+          "mlops",
+          "applied-genai",
+          "platform-sre"
         ]
       },
       {
@@ -422,7 +424,9 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "merge_session_intervals"
         ],
         "roleCoreTracks": [
-          "data-engineer"
+          "data-engineer",
+          "mlops",
+          "applied-genai"
         ]
       },
       {
@@ -461,7 +465,9 @@ export const ACT_INDEX: ActIndexEntry[] = [
         ],
         "roleCoreTracks": [
           "data-engineer",
-          "mlops"
+          "mlops",
+          "applied-genai",
+          "platform-sre"
         ]
       },
       {
@@ -500,7 +506,8 @@ export const ACT_INDEX: ActIndexEntry[] = [
         ],
         "roleCoreTracks": [
           "data-engineer",
-          "mlops"
+          "mlops",
+          "applied-genai"
         ]
       },
       {
@@ -858,7 +865,8 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "reservoir_sample"
         ],
         "roleCoreTracks": [
-          "data-engineer"
+          "data-engineer",
+          "platform-sre"
         ]
       },
       {
@@ -1282,8 +1290,10 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "asof_binary_search"
         ],
         "roleCoreTracks": [
+          "data-engineer",
           "mlops",
-          "data-engineer"
+          "applied-genai",
+          "platform-sre"
         ]
       },
       {
@@ -1393,8 +1403,10 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "asof_binary_search"
         ],
         "roleCoreTracks": [
+          "data-engineer",
           "mlops",
-          "data-engineer"
+          "applied-genai",
+          "platform-sre"
         ]
       },
       {
@@ -1562,8 +1574,10 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "incidents/inc-10-docker-dns-split-listener"
         ],
         "roleCoreTracks": [
-          "platform-sre",
-          "mlops"
+          "data-engineer",
+          "mlops",
+          "applied-genai",
+          "platform-sre"
         ]
       },
       {
@@ -1601,9 +1615,10 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "WeightedRouter"
         ],
         "roleCoreTracks": [
+          "data-engineer",
           "mlops",
-          "platform-sre",
-          "applied-genai"
+          "applied-genai",
+          "platform-sre"
         ]
       },
       {
@@ -1649,8 +1664,10 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "incidents/inc-06-k8s-rolling-502"
         ],
         "roleCoreTracks": [
-          "platform-sre",
-          "mlops"
+          "data-engineer",
+          "mlops",
+          "applied-genai",
+          "platform-sre"
         ]
       },
       {
@@ -1694,6 +1711,7 @@ export const ACT_INDEX: ActIndexEntry[] = [
         ],
         "roleCoreTracks": [
           "mlops",
+          "applied-genai",
           "platform-sre"
         ]
       },
@@ -1773,9 +1791,10 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "incidents/inc-07-iac-wif-drift"
         ],
         "roleCoreTracks": [
-          "platform-sre",
+          "data-engineer",
           "mlops",
-          "data-engineer"
+          "applied-genai",
+          "platform-sre"
         ]
       },
       {
@@ -1957,9 +1976,10 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "reciprocal_rank_fusion"
         ],
         "roleCoreTracks": [
-          "applied-genai",
+          "data-engineer",
           "mlops",
-          "data-engineer"
+          "applied-genai",
+          "platform-sre"
         ]
       },
       {
@@ -2002,7 +2022,10 @@ export const ACT_INDEX: ActIndexEntry[] = [
           "SlidingWindowRateLimiter"
         ],
         "roleCoreTracks": [
-          "applied-genai"
+          "data-engineer",
+          "mlops",
+          "applied-genai",
+          "platform-sre"
         ]
       },
       {

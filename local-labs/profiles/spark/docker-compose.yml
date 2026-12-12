@@ -1,0 +1,34 @@
+# Beelzebub optional local lab: spark
+# Scoped compose project: beelzebub-lab-spark (always started via labctl.py with -p).
+# Loopback-only Spark UI port, isolated network, disposable project-scoped volume,
+# read-only job mount, pinned Spark image.
+name: beelzebub-lab-spark
+
+services:
+  spark:
+    image: apache/spark:3.5.3-scala2.12-java17-python3-ubuntu
+    pull_policy: never
+    command: ["/bin/sh", "-c", "sleep infinity"]
+    environment:
+      SPARK_LOCAL_IP: 127.0.0.1
+    ports:
+      - "127.0.0.1:14040:4040"
+    volumes:
+      - ./jobs:/opt/lab/jobs:ro
+      - spark-work:/opt/lab/work
+    networks:
+      - lab
+    mem_limit: 3072m
+    cpus: 2.0
+    healthcheck:
+      test: ["CMD-SHELL", "test -x /opt/spark/bin/spark-submit"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+networks:
+  lab:
+    driver: bridge
+
+volumes:
+  spark-work: {}

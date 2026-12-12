@@ -1,0 +1,60 @@
+{
+  "capstone_id": "cap-02",
+  "fixture_version": "2026.12.v1",
+  "operation": "process_cdc_stream",
+  "cases": [
+    {
+      "case_id": "cap02-ooo-stale-late-poison",
+      "description": "Handle duplicate, stale version, out-of-order, late watermark side-output, and single-route poison pill.",
+      "essential": true,
+      "rubric_criteria": ["idempotent-sharded-engine", "poison-pill-dlq-tests"],
+      "payload": {
+        "allowed_lateness_s": 60,
+        "records": [
+          {"offset": 0, "raw": "{\"event_id\": \"evt-1\", \"entity_id\": \"ent-A\", \"version\": 3, \"amount_minor\": 300, \"event_ts\": 1000}"},
+          {"offset": 1, "raw": "{\"event_id\": \"evt-1\", \"entity_id\": \"ent-A\", \"version\": 3, \"amount_minor\": 300, \"event_ts\": 1000}"},
+          {"offset": 2, "raw": "{\"event_id\": \"evt-2\", \"entity_id\": \"ent-A\", \"version\": 1, \"amount_minor\": 100, \"event_ts\": 990}"},
+          {"offset": 3, "raw": "{not-valid-json"},
+          {"offset": 4, "raw": "{\"event_id\": \"evt-3\", \"entity_id\": \"ent-B\", \"version\": 1, \"amount_minor\": 500, \"event_ts\": 1200}"},
+          {"offset": 5, "raw": "{\"event_id\": \"evt-4\", \"entity_id\": \"ent-B\", \"version\": 2, \"amount_minor\": 700, \"event_ts\": 1100}"},
+          {"offset": 6, "raw": "{\"event_id\": \"evt-5\", \"entity_id\": \"ent-A\", \"version\": 4, \"amount_minor\": 450, \"event_ts\": 1180}"}
+        ]
+      },
+      "expected": {
+        "state": {
+          "ent-A": {"version": 4, "amount_minor": 450, "event_ts": 1180},
+          "ent-B": {"version": 1, "amount_minor": 500, "event_ts": 1200}
+        },
+        "duplicates": [1],
+        "stale": [2],
+        "late": [5],
+        "dlq_offsets": [3]
+      }
+    },
+    {
+      "case_id": "cap02-poison-isolation-and-recovery",
+      "description": "Multiple malformed records are each routed to DLQ exactly once without stalling healthy entities.",
+      "essential": true,
+      "rubric_criteria": ["poison-pill-dlq-tests"],
+      "payload": {
+        "allowed_lateness_s": 30,
+        "records": [
+          {"offset": 0, "raw": "broken-payload"},
+          {"offset": 1, "raw": "{\"event_id\": \"e10\", \"entity_id\": \"ent-X\", \"version\": 1, \"amount_minor\": 150, \"event_ts\": 2000}"},
+          {"offset": 2, "raw": "{\"event_id\": \"e11\", \"version\": 2, \"amount_minor\": 99}"},
+          {"offset": 3, "raw": "{\"event_id\": \"e12\", \"entity_id\": \"ent-Y\", \"version\": 1, \"amount_minor\": 250, \"event_ts\": 2010}"}
+        ]
+      },
+      "expected": {
+        "state": {
+          "ent-X": {"version": 1, "amount_minor": 150, "event_ts": 2000},
+          "ent-Y": {"version": 1, "amount_minor": 250, "event_ts": 2010}
+        },
+        "duplicates": [],
+        "stale": [],
+        "late": [],
+        "dlq_offsets": [0, 2]
+      }
+    }
+  ]
+}

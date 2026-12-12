@@ -1,0 +1,6 @@
+[
+  {"name": "no_split_sum", "old": "totals[key] = totals.get(key, 0) + amount", "new": "totals[key] = amount"},
+  {"name": "case_sensitive_ref", "old": "key = ref.strip().upper()", "new": "key = ref.strip()"},
+  {"name": "bool_amount_accepted", "old": "elif isinstance(amount, bool) or not isinstance(amount, int):", "new": "elif not isinstance(amount, int):"},
+  {"name": "delta_sign_flipped", "old": "\"delta_cents\": bank_totals[ref] - ledger_totals[ref],", "new": "\"delta_cents\": ledger_totals[ref] - bank_totals[ref],"}
+]

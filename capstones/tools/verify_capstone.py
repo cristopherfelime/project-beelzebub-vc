@@ -7,6 +7,9 @@ Uses Python 3.12 standard library only (plus `git` CLI via git_audit and optiona
 from __future__ import annotations
 
 import argparse
+import ast
+from datetime import datetime, timezone
+import hashlib
 import json
 import os
 import re
@@ -22,6 +25,16 @@ if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
 
 import git_audit  # noqa: E402
+from conformance import RUBRIC_VERSION, VERIFY_REPORT_SCHEMA  # noqa: E402
+from conformance.runner import DEFAULT_TIMEOUT_S, load_fixture, run_conformance  # noqa: E402
+
+VALID_VERIFY_MODES = ("solo", "collab-1", "collab-2", "collab-local", "collab-github")
+IGNORED_REPORT_FILES = frozenset({"VERIFY_REPORT.json", "GRADE_REPORT.json", "GIT_AUDIT.json"})
+PRIVATE_DIR_NAMES = frozenset({"private", "secrets", ".secrets"})
+SAFE_ENV_FILENAMES = frozenset({".env.example", ".env.sample", ".env.template"})
+EXCLUDED_SUBMISSION_EXTENSIONS = frozenset(
+    {".pyc", ".pyo", ".pem", ".key", ".p12", ".pfx", ".sqlite", ".db"}
+)
 
 CAPSTONE_POLICIES: dict[str, dict[str, Any]] = {
     "cap-00": {
@@ -90,8 +103,11 @@ SKIP_DIR_NAMES = {
     "__pycache__",
     ".pytest_cache",
     ".mypy_cache",
+    ".ruff_cache",
     "target",
     "mlruns",
+    "dist",
+    "build",
 }
 
 SCAN_EXTENSIONS = {".json", ".yaml", ".yml", ".py", ".sh", ".tf", ".toml", ".service"}
@@ -143,6 +159,294 @@ class RepoFileIndex:
         if not target.is_file():
             return None
         return target.read_text(encoding="utf-8", errors="replace")
+
+    def read_bytes(self, rel_path: str) -> bytes | None:
+        if self.is_bare:
+            res = git_audit._run_git(self.repo_path, ["show", f"HEAD:{rel_path}"], text=False)
+            if res.returncode != 0:
+                return None
+            return res.stdout if isinstance(res.stdout, bytes) else str(res.stdout).encode("utf-8")
+        target = self.repo_path / rel_path
+        if not target.is_file():
+            return None
+        return target.read_bytes()
+
+
+def _is_excluded_from_submission(rel_path: str) -> bool:
+    pure = Path(rel_path)
+    name = pure.name
+    lower_name = name.lower()
+    if rel_path in IGNORED_REPORT_FILES or name in IGNORED_REPORT_FILES:
+        return True
+    if any(part in SKIP_DIR_NAMES or part.lower() in PRIVATE_DIR_NAMES for part in pure.parts):
+        return True
+    if lower_name == ".coverage" or lower_name.startswith(".coverage."):
+        return True
+    if (
+        lower_name in {".env", ".envrc"}
+        or lower_name.startswith((".env.", ".envrc."))
+    ) and lower_name not in SAFE_ENV_FILENAMES:
+        return True
+    if pure.suffix.lower() in EXCLUDED_SUBMISSION_EXTENSIONS:
+        return True
+    return False
+
+
+def _compute_submission_digest(index: RepoFileIndex, all_files: list[str]) -> str:
+    hasher = hashlib.sha256()
+    hasher.update(b"beelzebub.submission.v1\0")
+    for rel_path in sorted(all_files):
+        if _is_excluded_from_submission(rel_path):
+            continue
+        data = index.read_bytes(rel_path)
+        if data is None:
+            continue
+        hasher.update(rel_path.encode("utf-8"))
+        hasher.update(b"\0")
+        hasher.update(str(len(data)).encode("ascii"))
+        hasher.update(b"\0")
+        hasher.update(data)
+        hasher.update(b"\0")
+    return f"sha256:{hasher.hexdigest()}"
+
+
+def _inspect_working_tree_dirty(repo_path: Path, is_bare: bool) -> tuple[bool, list[str]]:
+    if is_bare:
+        return False, []
+    res = git_audit._run_git(repo_path, ["status", "--porcelain"])
+    if res.returncode != 0:
+        return True, ["<git status --porcelain failed>"]
+    dirty: list[str] = []
+    for raw_line in res.stdout.splitlines():
+        if not raw_line.strip():
+            continue
+        xy = raw_line[:2]
+        path_part = raw_line[3:].strip()
+        if path_part.startswith('"') and path_part.endswith('"'):
+            path_part = path_part[1:-1]
+        if xy == "??" and path_part in IGNORED_REPORT_FILES:
+            continue
+        dirty.append(raw_line.rstrip("\n"))
+    return len(dirty) > 0, dirty
+
+
+def _expr_is_pure_constant(node: ast.AST) -> bool:
+    if isinstance(node, ast.Constant):
+        return True
+    if isinstance(node, ast.UnaryOp):
+        return _expr_is_pure_constant(node.operand)
+    if isinstance(node, ast.BinOp):
+        return _expr_is_pure_constant(node.left) and _expr_is_pure_constant(node.right)
+    if isinstance(node, ast.BoolOp):
+        return all(_expr_is_pure_constant(v) for v in node.values)
+    if isinstance(node, ast.Compare):
+        return _expr_is_pure_constant(node.left) and all(
+            _expr_is_pure_constant(c) for c in node.comparators
+        )
+    if isinstance(node, (ast.Tuple, ast.List, ast.Set)):
+        return all(_expr_is_pure_constant(e) for e in node.elts)
+    if isinstance(node, ast.Dict):
+        return all(
+            (k is None or _expr_is_pure_constant(k)) and _expr_is_pure_constant(v)
+            for k, v in zip(node.keys, node.values)
+        )
+    return False
+
+
+def _call_name(call: ast.Call) -> str:
+    func = call.func
+    if isinstance(func, ast.Name):
+        return func.id
+    if isinstance(func, ast.Attribute):
+        return func.attr
+    return ""
+
+
+def _func_has_non_trivial_assertion(func_node: ast.AST) -> bool:
+    for node in ast.walk(func_node):
+        if isinstance(node, ast.Assert):
+            if not _expr_is_pure_constant(node.test):
+                return True
+        elif isinstance(node, ast.With):
+            for item in node.items:
+                if isinstance(item.context_expr, ast.Call) and _call_name(item.context_expr) in {
+                    "raises",
+                    "warns",
+                    "deprecated_call",
+                    "assertRaises",
+                    "assertRaisesRegex",
+                }:
+                    # Non-empty body with at least one call/expr (not just `pass`)
+                    if any(
+                        isinstance(stmt, (ast.Expr, ast.Assign, ast.AugAssign, ast.AnnAssign))
+                        and not (
+                            isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Constant)
+                        )
+                        for stmt in node.body
+                    ):
+                        return True
+        elif isinstance(node, ast.Call):
+            cname = _call_name(node)
+            if cname.startswith("assert") or cname in {"assert_allclose", "assert_frame_equal"}:
+                if any(not _expr_is_pure_constant(arg) for arg in node.args) or any(
+                    not _expr_is_pure_constant(kw.value) for kw in node.keywords
+                ):
+                    return True
+    return False
+
+
+def _check_learner_tests_non_trivial(
+    capstone_id: str,
+    index: RepoFileIndex,
+    all_files: list[str],
+) -> dict[str, Any]:
+    if capstone_id == "cap-03":
+        is_go = index.exists("go.mod")
+        is_rust = index.exists("Cargo.toml")
+        if is_go:
+            go_tests = [p for p in all_files if p.endswith("_test.go")]
+            if not go_tests:
+                return {
+                    "id": "learner-tests-non-trivial",
+                    "category": "tests",
+                    "passed": False,
+                    "skipped": False,
+                    "essential": True,
+                    "detail": "No Go *_test.go files found.",
+                }
+            non_trivial = 0
+            for rel in go_tests:
+                src = index.read_text(rel) or ""
+                for match in re.finditer(r"func\s+Test\w*\s*\([^)]*\)\s*\{([^}]*)\}", src, re.DOTALL):
+                    body = re.sub(r"//[^\n]*|/\*.*?\*/", "", match.group(1), flags=re.DOTALL).strip()
+                    if body and body not in {"return", ";"}:
+                        non_trivial += 1
+            return {
+                "id": "learner-tests-non-trivial",
+                "category": "tests",
+                "passed": non_trivial >= 1,
+                "skipped": False,
+                "essential": True,
+                "detail": (
+                    f"Detected {non_trivial} non-trivial Go Test* function(s)."
+                    if non_trivial >= 1
+                    else "Go *_test.go files contain no non-trivial Test* functions."
+                ),
+            }
+        if is_rust:
+            rs_files = [p for p in all_files if p.endswith(".rs")]
+            non_trivial = 0
+            for rel in rs_files:
+                src = index.read_text(rel) or ""
+                for match in re.finditer(
+                    r"#\[(?:[\w:]+::)?test\]\s*(?:async\s+)?fn\s+\w+\s*\([^)]*\)[^{]*\{([^}]*)\}",
+                    src,
+                    re.DOTALL,
+                ):
+                    body = re.sub(r"//[^\n]*|/\*.*?\*/", "", match.group(1), flags=re.DOTALL).strip()
+                    if body and not re.fullmatch(r"assert!\s*\(\s*true\s*\)\s*;?", body):
+                        non_trivial += 1
+            return {
+                "id": "learner-tests-non-trivial",
+                "category": "tests",
+                "passed": non_trivial >= 1,
+                "skipped": False,
+                "essential": True,
+                "detail": (
+                    f"Detected {non_trivial} non-trivial Rust #[test] function(s)."
+                    if non_trivial >= 1
+                    else "Rust source/test files contain no non-trivial #[test] functions."
+                ),
+            }
+        return {
+            "id": "learner-tests-non-trivial",
+            "category": "tests",
+            "passed": False,
+            "skipped": False,
+            "essential": True,
+            "detail": "Expected Go (*_test.go) or Rust (#[test]) tests in cap-03 repository.",
+        }
+
+    py_tests = [
+        p
+        for p in all_files
+        if (p.startswith("tests/") or Path(p).name.startswith("test_")) and p.endswith(".py")
+    ]
+    if not py_tests:
+        return {
+            "id": "learner-tests-non-trivial",
+            "category": "tests",
+            "passed": False,
+            "skipped": False,
+            "essential": True,
+            "detail": "No Python test files found under tests/.",
+        }
+
+    total_funcs = 0
+    non_trivial_funcs = 0
+    syntax_errors: list[str] = []
+    for rel in py_tests:
+        src = index.read_text(rel)
+        if src is None:
+            continue
+        try:
+            tree = ast.parse(src, filename=rel)
+        except SyntaxError as exc:
+            syntax_errors.append(f"{rel}:{exc.lineno}")
+            continue
+        for node in tree.body:
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test_"):
+                total_funcs += 1
+                if _func_has_non_trivial_assertion(node):
+                    non_trivial_funcs += 1
+            elif isinstance(node, ast.ClassDef) and node.name.startswith("Test"):
+                for item in node.body:
+                    if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and item.name.startswith("test_"):
+                        total_funcs += 1
+                        if _func_has_non_trivial_assertion(item):
+                            non_trivial_funcs += 1
+
+    if syntax_errors:
+        return {
+            "id": "learner-tests-non-trivial",
+            "category": "tests",
+            "passed": False,
+            "skipped": False,
+            "essential": True,
+            "detail": f"Syntax error in learner test file(s): {', '.join(syntax_errors)}.",
+        }
+    if total_funcs == 0:
+        return {
+            "id": "learner-tests-non-trivial",
+            "category": "tests",
+            "passed": False,
+            "skipped": False,
+            "essential": True,
+            "detail": "No test_* functions found in Python test files.",
+        }
+    if non_trivial_funcs == 0:
+        return {
+            "id": "learner-tests-non-trivial",
+            "category": "tests",
+            "passed": False,
+            "skipped": False,
+            "essential": True,
+            "detail": (
+                f"Detected {total_funcs} test function(s), but all are empty or contain only "
+                "trivial constant assertions (e.g., 'assert True')."
+            ),
+        }
+    return {
+        "id": "learner-tests-non-trivial",
+        "category": "tests",
+        "passed": True,
+        "skipped": False,
+        "essential": True,
+        "detail": (
+            f"Detected {non_trivial_funcs}/{total_funcs} non-trivial test function(s) "
+            f"across {len(py_tests)} Python test file(s)."
+        ),
+    }
 
 
 def _load_rubric(capstone_id: str) -> tuple[int, int, list[dict[str, Any]]]:
@@ -1140,18 +1444,19 @@ def _select_pytest_command(repo_path: Path) -> tuple[list[str], str]:
 
 def _run_cap03_systems_tests(
     repo_path: Path, index: RepoFileIndex
-) -> tuple[bool | None, dict[str, Any]]:
+) -> tuple[bool, dict[str, Any]]:
     is_go = index.exists("go.mod")
     is_rust = index.exists("Cargo.toml")
 
     if is_go:
         go_bin = shutil.which("go")
         if not go_bin:
-            return None, {
+            return False, {
                 "id": "systems-test-suite",
                 "category": "tests",
-                "passed": True,
+                "passed": False,
                 "skipped": True,
+                "essential": True,
                 "detail": "Skipped 'go test -race ./...' because 'go' was not found on PATH.",
             }
         proc = subprocess.run(
@@ -1172,17 +1477,19 @@ def _run_cap03_systems_tests(
             "category": "tests",
             "passed": ok,
             "skipped": False,
+            "essential": True,
             "detail": summary or f"go test -race ./... exited with code {proc.returncode}.",
         }
 
     if is_rust:
         cargo_bin = shutil.which("cargo")
         if not cargo_bin:
-            return None, {
+            return False, {
                 "id": "systems-test-suite",
                 "category": "tests",
-                "passed": True,
+                "passed": False,
                 "skipped": True,
+                "essential": True,
                 "detail": "Skipped 'cargo test' because 'cargo' was not found on PATH.",
             }
         proc = subprocess.run(
@@ -1203,6 +1510,7 @@ def _run_cap03_systems_tests(
             "category": "tests",
             "passed": ok,
             "skipped": False,
+            "essential": True,
             "detail": summary or f"cargo test exited with code {proc.returncode}.",
         }
 
@@ -1211,6 +1519,7 @@ def _run_cap03_systems_tests(
         "category": "tests",
         "passed": False,
         "skipped": False,
+        "essential": True,
         "detail": "Expected go.mod or Cargo.toml in cap-03 repository.",
     }
 
@@ -1222,24 +1531,27 @@ def _run_pytest_check(
     is_bare: bool,
     all_files: list[str],
     skip_pytest: bool,
-) -> tuple[bool | None, dict[str, Any]]:
+) -> tuple[bool, dict[str, Any]]:
+    check_id = "systems-test-suite" if capstone_id == "cap-03" else "pytest-suite"
     if skip_pytest:
-        return None, {
-            "id": "systems-test-suite" if capstone_id == "cap-03" else "pytest-suite",
+        return False, {
+            "id": check_id,
             "category": "tests",
-            "passed": True,
+            "passed": False,
             "skipped": True,
-            "detail": "Skipped via --skip-pytest.",
+            "essential": True,
+            "detail": "Skipped via --skip-pytest (essential test suite skipped).",
         }
     if is_bare:
         return False, {
-            "id": "systems-test-suite" if capstone_id == "cap-03" else "pytest-suite",
+            "id": check_id,
             "category": "tests",
             "passed": False,
             "skipped": False,
+            "essential": True,
             "detail": (
                 "Cannot execute test suite on a bare git repository; point --repo to a "
-                "working-tree checkout (e.g. workspace-you) or pass --skip-pytest explicitly."
+                "working-tree checkout (e.g. workspace-you)."
             ),
         }
     if capstone_id == "cap-03":
@@ -1256,17 +1568,19 @@ def _run_pytest_check(
             "category": "tests",
             "passed": False,
             "skipped": False,
+            "essential": True,
             "detail": "No Python pytest files found under tests/.",
         }
 
     cmd, runner_label = _select_pytest_command(repo_path)
     run_env = os.environ.copy()
+    run_env["PYTHONDONTWRITEBYTECODE"] = "1"
     existing_pp = run_env.get("PYTHONPATH", "")
     run_env["PYTHONPATH"] = (
         f"{repo_path}{os.pathsep}{existing_pp}" if existing_pp else str(repo_path)
     )
     proc = subprocess.run(
-        cmd,
+        [*cmd, "-p", "no:cacheprovider"],
         cwd=str(repo_path),
         env=run_env,
         capture_output=True,
@@ -1284,129 +1598,319 @@ def _run_pytest_check(
         "category": "tests",
         "passed": ok,
         "skipped": False,
+        "essential": True,
         "detail": f"[{runner_label}] {summary}" if summary else f"[{runner_label}] exited {proc.returncode}.",
     }
 
 
-_RUBRIC_DEDUCTION_MAP: dict[str, dict[str, tuple[set[str], bool]]] = {
+# Explicit 100% coverage mapping for every criterion across cap-00..cap-07:
+# criterion_id -> (automated_checks, reviewer_required, essential)
+_RUBRIC_COVERAGE_MAP: dict[str, dict[str, tuple[tuple[str, ...], bool, bool]]] = {
     "cap-00": {
-        "hex-architecture": ({"hex-src-and-tests"}, False),
-        "pytest-coverage": ({"pytest-suite"}, False),
-        "git-bisect-proof": ({"bisect-report-present", "bisect-shas-valid"}, False),
-        "git-hygiene-audit": (set(), True),
+        "hex-architecture": (("hex-src-and-tests", "conformance.cap00-replay-stable-ids"), True, True),
+        "validator-correctness": (
+            ("conformance.cap00-exact-money-and-quarantine", "conformance.cap00-replay-stable-ids"),
+            False,
+            True,
+        ),
+        "pytest-coverage": (("pytest-suite", "learner-tests-non-trivial"), False, True),
+        "git-bisect-proof": (("bisect-report-present", "bisect-shas-valid"), True, True),
+        "git-hygiene-audit": (("git_audit",), False, True),
     },
     "cap-01": {
-        "medallion-lazy-pipeline": ({"lakehouse-src-and-tests"}, False),
-        "dq-assertions-tests": ({"pytest-suite"}, False),
-        "storage-sql-diagnostics": ({"execution-plans-present"}, False),
-        "git-hygiene-audit": (set(), True),
+        "medallion-lazy-pipeline": (
+            ("lakehouse-src-and-tests", "conformance.cap01-idempotent-replay"),
+            True,
+            True,
+        ),
+        "scd2-idempotency": (
+            ("conformance.cap01-idempotent-replay", "conformance.cap01-scd2-multichange-and-backfill"),
+            False,
+            True,
+        ),
+        "dq-assertions-tests": (
+            (
+                "pytest-suite",
+                "learner-tests-non-trivial",
+                "conformance.cap01-idempotent-replay",
+                "conformance.cap01-scd2-multichange-and-backfill",
+            ),
+            False,
+            True,
+        ),
+        "storage-sql-diagnostics": (("execution-plans-present",), True, False),
+        "git-hygiene-audit": (("git_audit",), False, True),
     },
     "cap-02": {
-        "idempotent-sharded-engine": ({"stream-modules-and-tests"}, False),
-        "poison-pill-dlq-tests": ({"pytest-suite"}, False),
-        "teammate-pr-bug-review": ({"pr-board-present"}, False),
-        "git-hygiene-audit": ({"multi-author-history"}, True),
+        "idempotent-sharded-engine": (
+            ("stream-modules-and-tests", "conformance.cap02-ooo-stale-late-poison"),
+            True,
+            True,
+        ),
+        "poison-pill-dlq-tests": (
+            (
+                "pytest-suite",
+                "learner-tests-non-trivial",
+                "conformance.cap02-ooo-stale-late-poison",
+                "conformance.cap02-poison-isolation-and-recovery",
+            ),
+            False,
+            True,
+        ),
+        "three-way-rebase-conflict": ((), True, False),
+        "teammate-pr-bug-review": (("pr-board-present",), True, False),
+        "git-hygiene-audit": (("git_audit", "multi-author-history"), False, True),
     },
     "cap-03": {
-        "core-concurrency-memory": ({"go-or-rust-project"}, False),
-        "automated-tests-race-safety": ({"systems-test-suite"}, False),
-        "benchmark-architecture-doc": ({"benchmark-doc-present"}, False),
-        "git-hygiene-audit": (set(), True),
+        "core-concurrency-memory": (
+            (
+                "go-or-rust-project",
+                "conformance.cap03-bounded-deterministic",
+                "conformance.cap03-error-propagation-cleanup",
+            ),
+            True,
+            True,
+        ),
+        "cancellation-error-handling": (
+            ("conformance.cap03-cancellation-cleanup", "conformance.cap03-error-propagation-cleanup"),
+            True,
+            True,
+        ),
+        "automated-tests-race-safety": (
+            ("systems-test-suite", "learner-tests-non-trivial", "conformance.cap03-bounded-deterministic"),
+            False,
+            True,
+        ),
+        "benchmark-architecture-doc": (("benchmark-doc-present",), True, False),
+        "git-hygiene-audit": (("git_audit",), False, True),
     },
     "cap-04": {
-        "pit-leakage-pipeline": ({"mlops-src-and-tests"}, False),
-        "lineage-mlflow-vertex": ({"lineage-manifest-valid"}, False),
-        "git-hygiene-testing": ({"pytest-suite"}, True),
+        "pit-leakage-pipeline": (
+            ("mlops-src-and-tests", "conformance.cap04-pit-coldstart-embargo-onnx"),
+            True,
+            True,
+        ),
+        "gbdt-reproducibility-onnx": (
+            ("conformance.cap04-pit-coldstart-embargo-onnx",),
+            True,
+            True,
+        ),
+        "imbalanced-eval-calibration": ((), True, False),
+        "lineage-mlflow-vertex": (("lineage-manifest-valid",), True, False),
+        "git-hygiene-testing": (("git_audit", "pytest-suite", "learner-tests-non-trivial"), False, True),
     },
     "cap-05": {
-        "serving-api-container": ({"dockerfile-non-root", "dockerignore-present"}, False),
+        "serving-api-container": (
+            (
+                "dockerfile-non-root",
+                "dockerignore-present",
+                "conformance.cap05-readiness-backpressure-drift",
+            ),
+            True,
+            True,
+        ),
         "k8s-manifests-cloudrun": (
-            {
+            (
                 "k8s-deployment-valid",
                 "k8s-hpa-present",
                 "cloudrun-minscale-zero",
                 "iam-zero-static-keys-or-owner",
-            },
+            ),
+            True,
+            True,
+        ),
+        "incident-revert-hotfix": (("git-require-revert",), True, True),
+        "observability-postmortem": (
+            ("postmortem-present", "conformance.cap05-readiness-backpressure-drift"),
+            True,
             False,
         ),
-        "incident-revert-hotfix": ({"git-require-revert"}, False),
-        "observability-postmortem": ({"postmortem-present"}, False),
-        "team-git-audit-collab": ({"multi-author-history", "pr-board-present", "pytest-suite"}, True),
+        "team-git-audit-collab": (
+            ("git_audit", "multi-author-history", "pr-board-present", "pytest-suite", "learner-tests-non-trivial"),
+            True,
+            True,
+        ),
     },
     "cap-06": {
-        "hybrid-retrieval-rrf": ({"pgvector-sql-present", "rag-src-and-tests"}, False),
-        "golden-eval-ci-gate": ({"golden-dataset-min20"}, False),
-        "offline-tests-determinism": ({"pytest-suite"}, False),
-        "cloud-adapter-and-docs": ({"readme-present"}, False),
-        "git-workflow-hygiene": (set(), True),
+        "hybrid-retrieval-rrf": (
+            ("pgvector-sql-present", "rag-src-and-tests", "conformance.cap06-mrl-retries-and-regression-fail"),
+            True,
+            True,
+        ),
+        "structured-output-guardrails": (
+            ("conformance.cap06-mrl-retries-and-regression-fail",),
+            True,
+            True,
+        ),
+        "golden-eval-ci-gate": (
+            (
+                "golden-dataset-min20",
+                "conformance.cap06-mrl-retries-and-regression-fail",
+                "conformance.cap06-eval-gate-pass-no-regression",
+            ),
+            True,
+            True,
+        ),
+        "offline-tests-determinism": (
+            (
+                "pytest-suite",
+                "learner-tests-non-trivial",
+                "conformance.cap06-mrl-retries-and-regression-fail",
+                "conformance.cap06-eval-gate-pass-no-regression",
+            ),
+            False,
+            True,
+        ),
+        "cloud-adapter-and-docs": (("readme-present",), True, False),
+        "git-workflow-hygiene": (("git_audit",), False, True),
     },
     "cap-07": {
-        "end-to-end-platform-pipeline": ({"pgvector-sql-present", "pytest-suite"}, False),
-        "capacity-sheet-and-staff-adr": ({"capacity-sheet-present", "staff-adr-present"}, False),
+        "end-to-end-platform-pipeline": (
+            (
+                "pgvector-sql-present",
+                "pytest-suite",
+                "learner-tests-non-trivial",
+                "conformance.cap07-e2e-degraded-and-capacity",
+            ),
+            True,
+            True,
+        ),
+        "capacity-sheet-and-staff-adr": (
+            (
+                "capacity-sheet-present",
+                "staff-adr-present",
+                "conformance.cap07-e2e-degraded-and-capacity",
+            ),
+            True,
+            True,
+        ),
         "deploy-manifests-and-finops": (
-            {"k8s-deployment-valid", "cloudrun-minscale-zero", "k8s-hpa-present"},
-            False,
+            (
+                "k8s-deployment-valid",
+                "cloudrun-minscale-zero",
+                "k8s-hpa-present",
+                "conformance.cap07-e2e-degraded-and-capacity",
+            ),
+            True,
+            True,
         ),
         "security-iam-pii-eval-gate": (
-            {"iam-zero-static-keys-or-owner", "github-workflow-present"},
-            False,
+            ("iam-zero-static-keys-or-owner", "github-workflow-present"),
+            True,
+            True,
         ),
-        "multi-agent-collab-and-remediation": ({"pr-board-present"}, False),
-        "git-tech-lead-hygiene": ({"multi-author-history"}, True),
+        "multi-agent-collab-and-remediation": (("pr-board-present",), True, False),
+        "git-tech-lead-hygiene": (("git_audit", "multi-author-history"), False, True),
     },
 }
 
 
-def _compute_grade_skeleton(
+def _evaluate_rubric_coverage(
+    capstone_id: str,
+    criteria: list[dict[str, Any]],
+    checks: list[dict[str, Any]],
+    git_audit_passed: bool,
+) -> tuple[list[dict[str, Any]], int]:
+    coverage_spec = _RUBRIC_COVERAGE_MAP.get(capstone_id)
+    if coverage_spec is None:
+        raise ValueError(f"Missing rubric coverage map for {capstone_id}.")
+    checks_by_id = {c["id"]: c for c in checks}
+    coverage: list[dict[str, Any]] = []
+    total_achievable = 0
+
+    for item in criteria:
+        cid = str(item["id"])
+        c_max = int(item["maxScore"])
+        if cid not in coverage_spec:
+            raise ValueError(f"Unmapped rubric criterion '{cid}' in {capstone_id}.")
+        auto_checks, reviewer_required, essential = coverage_spec[cid]
+        if not auto_checks and not reviewer_required:
+            raise ValueError(
+                f"Criterion '{cid}' in {capstone_id} has neither automated_checks nor reviewer_required."
+            )
+        if not auto_checks:
+            auto_passed = True
+        else:
+            auto_passed = True
+            for chk_id in auto_checks:
+                if chk_id == "git_audit":
+                    if not git_audit_passed:
+                        auto_passed = False
+                        break
+                else:
+                    chk = checks_by_id.get(chk_id)
+                    if chk is None or not chk.get("passed") or chk.get("skipped"):
+                        auto_passed = False
+                        break
+        achievable = c_max if auto_passed else 0
+        total_achievable += achievable
+        coverage.append(
+            {
+                "criterion_id": cid,
+                "max_score": c_max,
+                "automated_checks": list(auto_checks),
+                "automated_passed": auto_passed,
+                "reviewer_required": reviewer_required,
+                "essential": essential,
+                "max_achievable_score": achievable,
+            }
+        )
+    return coverage, total_achievable
+
+
+def _build_provisional_grade_skeleton(
     capstone_id: str,
     mode: str,
-    passing_score: int,
     max_score: int,
     criteria: list[dict[str, Any]],
+    rubric_coverage: list[dict[str, Any]],
+    max_achievable: int,
     git_report: dict[str, Any],
+    git_audit_passed: bool,
+    git_audit_digest: str,
+    submission_digest: str,
+    verification_run_id: str,
+    conformance_passed: bool,
     checks: list[dict[str, Any]],
+    failed_checks: list[str],
     verified_passed: bool,
-) -> tuple[int, dict[str, Any]]:
-    failed_ids = {c["id"] for c in checks if not c["passed"] and not c.get("skipped")}
-    git_failed = not bool(git_report.get("audit_passed"))
-    deduction_rules = _RUBRIC_DEDUCTION_MAP.get(capstone_id, {})
-
+) -> dict[str, Any]:
+    cov_by_id = {entry["criterion_id"]: entry for entry in rubric_coverage}
     rubric_scores: list[dict[str, Any]] = []
-    max_achievable = 0
-
     for item in criteria:
         cid = str(item["id"])
         label = str(item["label"])
         c_max = int(item["maxScore"])
-        trigger_checks, check_git_audit = deduction_rules.get(cid, (set(), False))
-        hit_checks = sorted(trigger_checks & failed_ids)
-        deducted = bool(hit_checks) or (check_git_audit and git_failed)
-
-        if hit_checks and check_git_audit and git_failed:
-            reason = f"Automated check(s) failed ({', '.join(hit_checks)}) and git_audit.py failed."
-        elif hit_checks:
-            reason = f"Automated verification failed: {', '.join(hit_checks)}."
-        elif check_git_audit and git_failed:
-            reason = "Automated git_audit.py policy or hygiene check failed."
+        cov = cov_by_id[cid]
+        achievable = int(cov["max_achievable_score"])
+        if not cov["automated_passed"]:
+            reason = (
+                "Automated check(s) failed or skipped: "
+                + ", ".join(cov["automated_checks"])
+                + "."
+            )
+        elif cov["reviewer_required"]:
+            reason = (
+                f"Provisional ceiling {achievable}/{c_max}; requires offline human or AI rubric review."
+            )
         else:
-            reason = "Requires AI Grader semantic inspection against RUBRIC criteria."
-
-        achievable = 0 if deducted else c_max
-        max_achievable += achievable
+            reason = (
+                f"Automated checks passed (ceiling {achievable}/{c_max}); provisional until review finalization."
+            )
         rubric_scores.append(
             {
                 "criterionId": cid,
                 "label": label,
                 "score": achievable,
                 "maxScore": c_max,
-                "passed": not deducted,
+                "passed": False,
                 "notes": reason,
             }
         )
 
     git_notes = [
-        f"audit_passed={git_report.get('audit_passed')}",
-        f"audit_digest={git_report.get('audit_digest', 'none')}",
+        f"audit_passed={git_audit_passed}",
+        f"audit_digest={git_audit_digest}",
     ]
     if git_report.get("valid_repo"):
         hist = git_report["history"]
@@ -1418,17 +1922,27 @@ def _compute_grade_skeleton(
             f"annotated_tags={tags['annotated_tag_count']}"
         )
 
-    skeleton = {
+    return {
         "capstoneId": capstone_id,
         "mode": mode,
         "graderAgent": "Beelzebub Deterministic Pre-Verifier",
+        "graderType": "automated-precheck",
+        "reviewStatus": "pending-review",
+        "status": "provisional",
+        "provisional": True,
+        "rubricVersion": RUBRIC_VERSION,
+        "verificationRunId": verification_run_id,
+        "gitAuditDigest": git_audit_digest,
+        "submissionDigest": submission_digest,
+        "maxAchievableScore": max_achievable,
+        "conformancePassed": conformance_passed,
         "totalScore": max_achievable,
         "maxScore": max_score,
-        "passed": verified_passed and max_achievable >= passing_score,
+        "passed": False,
         "summary": (
-            "Deterministic pre-checks passed; submit to AI Grader for full semantic rubric scoring."
+            "Provisional automated pre-check passed; pair with a reviewed GRADE_REPORT.json to award credit."
             if verified_passed
-            else f"Deterministic pre-checks failed ({len(failed_ids)} check(s))."
+            else f"Provisional automated pre-check failed ({len(failed_checks)} failed check(s))."
         ),
         "rubricScores": rubric_scores,
         "gitHygieneNotes": git_notes,
@@ -1437,14 +1951,112 @@ def _compute_grade_skeleton(
         ],
         "gradedAt": 0,
     }
-    return max_achievable, skeleton
+
+
+def _run_conformance_checks(
+    capstone_id: str,
+    repo_path: Path,
+    *,
+    is_bare: bool,
+    skip_conformance: bool,
+    timeout_s: float,
+) -> tuple[bool, list[dict[str, Any]]]:
+    fixture = load_fixture(capstone_id)
+    if skip_conformance:
+        skipped_checks: list[dict[str, Any]] = [
+            {
+                "id": "conformance-adapter",
+                "category": "conformance",
+                "passed": False,
+                "skipped": True,
+                "essential": True,
+                "detail": "Skipped via --skip-conformance.",
+            }
+        ]
+        for case in fixture["cases"]:
+            skipped_checks.append(
+                {
+                    "id": f"conformance.{case['case_id']}",
+                    "category": "conformance",
+                    "passed": False,
+                    "skipped": True,
+                    "essential": bool(case.get("essential", True)),
+                    "detail": "Skipped via --skip-conformance.",
+                }
+            )
+        return False, skipped_checks
+
+    if is_bare:
+        bare_msg = (
+            "Cannot execute conformance adapter on a bare git repository; point --repo to a "
+            "working-tree checkout (e.g. workspace-you)."
+        )
+        bare_checks: list[dict[str, Any]] = [
+            {
+                "id": "conformance-adapter",
+                "category": "conformance",
+                "passed": False,
+                "skipped": False,
+                "essential": True,
+                "detail": bare_msg,
+            }
+        ]
+        for case in fixture["cases"]:
+            bare_checks.append(
+                {
+                    "id": f"conformance.{case['case_id']}",
+                    "category": "conformance",
+                    "passed": False,
+                    "skipped": False,
+                    "essential": bool(case.get("essential", True)),
+                    "detail": bare_msg,
+                }
+            )
+        return False, bare_checks
+
+    conf_report = run_conformance(capstone_id, repo_path, timeout_s=timeout_s)
+    adapter_info = conf_report["adapter"]
+    checks: list[dict[str, Any]] = [
+        {
+            "id": "conformance-adapter",
+            "category": "conformance",
+            "passed": bool(adapter_info["ok"]),
+            "skipped": False,
+            "essential": True,
+            "detail": (
+                f"Resolved learner adapter via {adapter_info['source']} ({' '.join(adapter_info['command'])})."
+                if adapter_info["ok"]
+                else str(adapter_info.get("error") or "Missing or invalid learner adapter.")
+            ),
+        }
+    ]
+    for case in conf_report["cases"]:
+        diags = case.get("diagnostics") or []
+        checks.append(
+            {
+                "id": f"conformance.{case['case_id']}",
+                "category": "conformance",
+                "passed": bool(case["passed"]),
+                "skipped": False,
+                "essential": bool(case.get("essential", True)),
+                "detail": (
+                    f"Passed conformance case {case['case_id']}."
+                    if case["passed"]
+                    else "; ".join(diags)
+                ),
+            }
+        )
+    return bool(conf_report["passed"]), checks
 
 
 def verify_capstone(
     capstone_id: str,
     repo_path: Path,
     *,
+    mode: str | None = None,
     skip_pytest: bool = False,
+    skip_conformance: bool = False,
+    conformance_timeout_s: float = DEFAULT_TIMEOUT_S,
 ) -> dict[str, Any]:
     if capstone_id not in CAPSTONE_POLICIES:
         raise ValueError(
@@ -1452,6 +2064,12 @@ def verify_capstone(
         )
 
     policy = CAPSTONE_POLICIES[capstone_id]
+    resolved_mode = mode if mode is not None else str(policy["mode"])
+    if resolved_mode not in VALID_VERIFY_MODES:
+        raise ValueError(
+            f"Invalid mode '{resolved_mode}'. Expected one of: {', '.join(VALID_VERIFY_MODES)}"
+        )
+
     passing_score, max_score, criteria = _load_rubric(capstone_id)
     resolved_repo = repo_path.resolve()
 
@@ -1466,70 +2084,177 @@ def verify_capstone(
         raise FileNotFoundError(git_report.get("error") or f"Invalid repository: {resolved_repo}")
 
     is_bare = bool(git_report["head"]["is_bare"])
+    dirty_working_tree, dirty_entries = _inspect_working_tree_dirty(resolved_repo, is_bare)
+
     index = RepoFileIndex(resolved_repo, is_bare)
     all_files = index.list_files()
+    submission_digest = _compute_submission_digest(index, all_files)
 
     checks: list[dict[str, Any]] = []
+    adjusted_policy_checks: list[dict[str, Any]] = []
     for pcheck in git_report.get("policy_checks", []):
+        name = str(pcheck["name"])
+        passed = bool(pcheck["passed"])
+        detail = str(pcheck["detail"])
+        if name == "working-tree-clean":
+            passed = not dirty_working_tree
+            detail = (
+                "Working tree is clean (excluding untracked generated reports)."
+                if passed
+                else f"Working tree has {len(dirty_entries)} dirty/untracked path(s)."
+            )
+        adjusted_policy_checks.append({"name": name, "passed": passed, "detail": detail})
         checks.append(
             {
-                "id": f"git-{pcheck['name']}",
+                "id": f"git-{name}",
                 "category": "git",
-                "passed": bool(pcheck["passed"]),
+                "passed": passed,
                 "skipped": False,
-                "detail": str(pcheck["detail"]),
+                "essential": True,
+                "detail": detail,
             }
         )
+
+    git_audit_passed = all(c["passed"] for c in adjusted_policy_checks)
+    raw_wt_clean = bool(git_report["working_tree"]["clean"])
+    if git_report["working_tree"].get("checked") and raw_wt_clean != (not dirty_working_tree):
+        hist = git_report["history"]
+        tags = git_report["tags"]
+        digest_payload = {
+            "head_sha": git_report["head"]["sha"],
+            "audit_passed": git_audit_passed,
+            "conventional_commit_rate": hist["conventional_commit_rate"],
+            "real_revert_commits": hist["real_revert_commits"],
+            "main_real_revert_commits": hist["main_real_revert_commits"],
+            "direct_main_commits": hist["direct_main_commits"],
+            "hygiene_clean": bool(git_report["hygiene"]["clean"]),
+            "working_tree_clean": not dirty_working_tree,
+            "annotated_tag_count": tags["annotated_tag_count"],
+        }
+        git_audit_digest = hashlib.sha256(
+            json.dumps(digest_payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        ).hexdigest()
+    else:
+        git_audit_digest = str(git_report.get("audit_digest") or "")
 
     checks.extend(
         _run_capstone_specific_checks(capstone_id, resolved_repo, index, all_files, git_report)
     )
-    tests_passed, pytest_check = _run_pytest_check(
+
+    non_trivial_check = _check_learner_tests_non_trivial(capstone_id, index, all_files)
+    checks.append(non_trivial_check)
+
+    suite_passed, test_check = _run_pytest_check(
         capstone_id, resolved_repo, index, is_bare, all_files, skip_pytest
     )
-    checks.append(pytest_check)
+    checks.append(test_check)
+    tests_passed = bool(suite_passed and non_trivial_check["passed"])
+
+    conformance_passed, conf_checks = _run_conformance_checks(
+        capstone_id,
+        resolved_repo,
+        is_bare=is_bare,
+        skip_conformance=skip_conformance,
+        timeout_s=conformance_timeout_s,
+    )
+    checks.extend(conf_checks)
 
     failed_checks = [c["id"] for c in checks if not c["passed"] and not c.get("skipped")]
-    git_audit_passed = bool(git_report.get("audit_passed"))
-    verified_passed = git_audit_passed and len(failed_checks) == 0 and (tests_passed is not False)
+    essential_checks_skipped = any(
+        bool(c.get("essential", False)) and bool(c.get("skipped", False)) for c in checks
+    )
 
-    max_achievable, skeleton = _compute_grade_skeleton(
-        capstone_id,
-        str(policy["mode"]),
-        passing_score,
-        max_score,
-        criteria,
-        git_report,
-        checks,
-        verified_passed,
+    rubric_coverage, max_achievable = _evaluate_rubric_coverage(
+        capstone_id, criteria, checks, git_audit_passed
+    )
+    essential_criterion_failed = any(
+        entry["essential"] and entry["automated_checks"] and not entry["automated_passed"]
+        for entry in rubric_coverage
+    )
+
+    verified_passed = (
+        conformance_passed
+        and git_audit_passed
+        and tests_passed
+        and (not dirty_working_tree)
+        and (not essential_checks_skipped)
+        and (not essential_criterion_failed)
+        and (len(failed_checks) == 0)
+    )
+
+    run_seed = json.dumps(
+        {
+            "schema_version": VERIFY_REPORT_SCHEMA,
+            "rubric_version": RUBRIC_VERSION,
+            "capstone_id": capstone_id,
+            "mode": resolved_mode,
+            "git_audit_digest": git_audit_digest,
+            "submission_digest": submission_digest,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    verification_run_id = f"vrun-{capstone_id}-{hashlib.sha256(run_seed).hexdigest()[:24]}"
+    verified_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    skeleton = _build_provisional_grade_skeleton(
+        capstone_id=capstone_id,
+        mode=resolved_mode,
+        max_score=max_score,
+        criteria=criteria,
+        rubric_coverage=rubric_coverage,
+        max_achievable=max_achievable,
+        git_report=git_report,
+        git_audit_passed=git_audit_passed,
+        git_audit_digest=git_audit_digest,
+        submission_digest=submission_digest,
+        verification_run_id=verification_run_id,
+        conformance_passed=conformance_passed,
+        checks=checks,
+        failed_checks=failed_checks,
+        verified_passed=verified_passed,
     )
 
     return {
+        "schema_version": VERIFY_REPORT_SCHEMA,
+        "rubric_version": RUBRIC_VERSION,
         "capstone_id": capstone_id,
-        "repo_path": str(resolved_repo),
+        "mode": resolved_mode,
+        "verification_run_id": verification_run_id,
         "verified_passed": verified_passed,
+        "conformance_passed": conformance_passed,
+        "essential_checks_skipped": essential_checks_skipped,
+        "dirty_working_tree": dirty_working_tree,
         "passing_score": passing_score,
         "max_score": max_score,
+        "max_achievable_score": max_achievable,
         "git_audit_passed": git_audit_passed,
-        "git_audit_digest": git_report.get("audit_digest"),
+        "git_audit_digest": git_audit_digest,
+        "submission_digest": submission_digest,
         "tests_passed": tests_passed,
         "checks": checks,
         "failed_checks": failed_checks,
-        "max_achievable_score": max_achievable,
+        "rubric_coverage": rubric_coverage,
+        "verified_at": verified_at,
         "suggested_grade_skeleton": skeleton,
     }
 
 
 def _format_human(report: dict[str, Any]) -> str:
     lines = [
-        f"Beelzebub Capstone Verifier: {report['capstone_id']}",
-        f"Repository          : {report['repo_path']}",
+        f"Beelzebub Capstone Verifier v2: {report['capstone_id']} ({report['mode']})",
+        f"Schema / Rubric     : {report['schema_version']} / {report['rubric_version']}",
+        f"Run ID              : {report['verification_run_id']}",
         f"Verified Passed     : {'PASS' if report['verified_passed'] else 'FAIL'}",
+        f"Conformance Passed  : {'yes' if report['conformance_passed'] else 'no'}",
+        f"Essential Skipped   : {'yes' if report['essential_checks_skipped'] else 'no'}",
+        f"Dirty Working Tree  : {'yes' if report['dirty_working_tree'] else 'no'}",
         f"Passing Score Gate  : {report['passing_score']} / {report['max_score']}",
         f"Max Achievable      : {report['max_achievable_score']} / {report['max_score']}",
         f"Git Audit Passed    : {'yes' if report['git_audit_passed'] else 'no'}",
         f"Git Audit Digest    : {report['git_audit_digest']}",
-        f"Pytest Passed       : {report['tests_passed']}",
+        f"Submission Digest   : {report['submission_digest']}",
+        f"Tests Passed        : {'yes' if report['tests_passed'] else 'no'}",
         "",
         "Checks:",
     ]
@@ -1541,16 +2266,33 @@ def _format_human(report: dict[str, Any]) -> str:
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Deterministic offline verifier for Beelzebub capstones (cap-00 .. cap-07)."
+        description="Deterministic offline verifier v2 for Beelzebub capstones (cap-00 .. cap-07)."
     )
     parser.add_argument("--capstone", required=True, help="Capstone ID (e.g., cap-00 .. cap-07)")
     parser.add_argument("--repo", required=True, help="Path to target capstone Git repository")
+    parser.add_argument(
+        "--mode",
+        choices=VALID_VERIFY_MODES,
+        default=None,
+        help="Optional mode override (default: capstone policy mode)",
+    )
     parser.add_argument("--json", action="store_true", help="Emit strict JSON output")
     parser.add_argument("--out", help="Optional path to write JSON report")
     parser.add_argument(
         "--skip-pytest",
         action="store_true",
-        help="Skip running pytest inside --repo",
+        help="Skip running learner tests (marks essential_checks_skipped=true)",
+    )
+    parser.add_argument(
+        "--skip-conformance",
+        action="store_true",
+        help="Skip instructor conformance adapter checks (marks essential_checks_skipped=true)",
+    )
+    parser.add_argument(
+        "--conformance-timeout",
+        type=float,
+        default=DEFAULT_TIMEOUT_S,
+        help="Per-case timeout seconds for learner conformance adapter",
     )
     return parser
 
@@ -1563,7 +2305,10 @@ def main(argv: list[str] | None = None) -> int:
         report = verify_capstone(
             args.capstone,
             Path(args.repo),
+            mode=args.mode,
             skip_pytest=args.skip_pytest,
+            skip_conformance=args.skip_conformance,
+            conformance_timeout_s=args.conformance_timeout,
         )
     except (ValueError, FileNotFoundError, json.JSONDecodeError) as exc:
         err_payload = {"error": str(exc), "capstone_id": args.capstone, "verified_passed": False}

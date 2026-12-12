@@ -6,9 +6,17 @@ declare module 'sql.js' {
     values: SqlValue[][];
   }
 
+  export interface SqlJsStatement {
+    getColumnNames(): string[];
+    step(): boolean;
+    get(): SqlValue[];
+    free(): boolean;
+  }
+
   export interface SqlJsDatabase {
     run(sql: string): SqlJsDatabase;
     exec(sql: string): QueryExecResult[];
+    prepare(sql: string): SqlJsStatement;
     close(): void;
   }
 

@@ -1,5 +1,5 @@
-# DELIBERATELY MISCONFIGURED STARTER CI WORKFLOW FOR IAC AUDIT DRILLS.
-name: Starter Broken Cloud Run Deploy
+# Starter CI workflow for offline IaC security and FinOps repair drills.
+name: Cloud Run Deploy
 
 on:
   push:
@@ -20,8 +20,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # VIOLATION: Static GOOGLE_CREDENTIALS JSON key instead of keyless OIDC WIF.
-      - name: Authenticate to GCP with static JSON key
+      - name: Authenticate to GCP
         uses: google-github-actions/auth@v2
         with:
           credentials_json: ${{ secrets.GOOGLE_CREDENTIALS }}
@@ -29,9 +28,6 @@ jobs:
       - name: Set up Cloud SDK
         uses: google-github-actions/setup-gcloud@v2
 
-      # VIOLATIONS:
-      # 1. Uses invalid Git commit SHA (@github.sha) instead of OCI sha256 manifest digest.
-      # 2. Forces --min-instances 2 (breaks scale-to-zero) and --allow-unauthenticated.
       - name: Deploy container image to Cloud Run
         run: |
           gcloud run deploy "${SERVICE_NAME}" \

@@ -15,8 +15,10 @@ import type {
   ProfessionTag,
 } from '../curriculum/types';
 import { COLAB_LABS } from '../curriculum/colabLabsIndex';
+import { deriveSkillsDemonstrated } from '../engines/evidenceEngine';
 import { ROLE_TRACK_LIST, resolveRoleTrackChapters } from '../engines/interviewEngine';
-import type { ProgressSnapshot, RoleTrackId, TrackId } from '../types/sandbox';
+import { parseLocalEvidenceReportJson } from '../state/progressStore';
+import type { EvidenceRecord, ProgressSnapshot, RoleTrackId, TrackId } from '../types/sandbox';
 
 export interface RoadmapChapterSummary {
   id: string;
@@ -213,6 +215,10 @@ export function RoadmapView({
   onChangeRoleTrack,
   onOpenDiagnostic,
   onOpenInterviewCrucible,
+  onOpenGraduationExam,
+  onImportEvidenceRecords,
+  onOpenProgressExport,
+  onOpenSupplemental,
 }: {
   acts: readonly RoadmapActSummary[];
   capstones: readonly RoadmapCapstoneSummary[];
@@ -224,10 +230,26 @@ export function RoadmapView({
   onChangeRoleTrack?: (track: RoleTrackId) => void;
   onOpenDiagnostic?: () => void;
   onOpenInterviewCrucible?: () => void;
+  onOpenGraduationExam?: () => void;
+  onImportEvidenceRecords?: (records: readonly EvidenceRecord[]) => void;
+  onOpenProgressExport?: () => void;
+  onOpenSupplemental?: (lessonId?: string) => void;
 }) {
   const [professionFilter, setProfessionFilter] = useState<ProfessionFilter>('all');
   const [layoutMode, setLayoutMode] = useState<RoadmapLayout>('path');
   const [toolsOpen, setToolsOpen] = useState(false);
+  const [skillsOpen, setSkillsOpen] = useState<boolean>(
+    () =>
+      progress.completedChapters.length > 0 ||
+      (progress.evidenceRecords?.length ?? 0) > 0 ||
+      Object.keys(progress.capstoneGrades).length > 0 ||
+      Boolean(progress.activeGraduationExam),
+  );
+  const [evidenceInput, setEvidenceInput] = useState<string>('');
+  const [evidenceFeedback, setEvidenceFeedback] = useState<{
+    kind: 'ok' | 'err';
+    text: string;
+  } | null>(null);
   const [selectedChapterId, setSelectedChapterId] = useState<string | null>(null);
   const [selectedCapstoneId, setSelectedCapstoneId] = useState<string | null>(null);
   const [openGuidebookActId, setOpenGuidebookActId] = useState<string | null>(null);
@@ -359,6 +381,43 @@ export function RoadmapView({
         )
       : null;
 
+  const skillsReport = useMemo(
+    () => deriveSkillsDemonstrated(progress, effectiveRoleTrack),
+    [progress, effectiveRoleTrack],
+  );
+
+  const handleImportEvidenceJson = () => {
+    try {
+      const records = parseLocalEvidenceReportJson(evidenceInput, effectiveRoleTrack);
+      onImportEvidenceRecords?.(records);
+      setEvidenceInput('');
+      setEvidenceFeedback({
+        kind: 'ok',
+        text: `Imported ${records.length} validated evidence record${records.length === 1 ? '' : 's'} (${records.map((r) => `${r.taskId}:${r.status}`).join(', ')}).`,
+      });
+    } catch (err) {
+      setEvidenceFeedback({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'Failed to parse local evidence report JSON.',
+      });
+    }
+  };
+
+  const handleRunNextSkillAction = () => {
+    const action = skillsReport.nextAction;
+    if (action.kind === 'chapter' && action.targetId) {
+      onOpenChapter(action.targetId);
+    } else if (action.kind === 'lab' && action.targetId) {
+      onOpenSandbox(action.targetId as TrackId, { tab: action.labTab });
+    } else if (action.kind === 'capstone' && action.targetId) {
+      onOpenCapstone(action.targetId);
+    } else if (action.kind === 'exam') {
+      onOpenGraduationExam?.();
+    } else {
+      setSkillsOpen(true);
+    }
+  };
+
   return (
     <div className="roadmap">
       <header className="roadmap-heading">
@@ -381,6 +440,21 @@ export function RoadmapView({
           <div className="row-wrap">
             {onOpenDiagnostic && <button className="btn btn-secondary" onClick={onOpenDiagnostic}>Diagnostic exam · 15 min</button>}
             {onOpenInterviewCrucible && <button className="btn btn-secondary" onClick={onOpenInterviewCrucible}>Mock interview · 30 min</button>}
+            {onOpenGraduationExam && (
+              <button className="btn btn-secondary" onClick={onOpenGraduationExam}>
+                {progress.activeGraduationExam ? 'Resume graduation exam' : 'Graduation exam · 5 sections'}
+              </button>
+            )}
+            {onOpenSupplemental && (
+              <button
+                className="btn btn-secondary"
+                onClick={() => onOpenSupplemental(progress.lastSupplementalLessonId)}
+              >
+                {progress.lastSupplementalLessonId
+                  ? 'Resume Analytics & Math practice'
+                  : 'Analytics, Math & Local Labs (C1–C3)'}
+              </button>
+            )}
             {diagnosticSummaryPct !== null && <span>Last diagnostic {diagnosticSummaryPct}% · {diagnosticRecommendedSet.size} recommended chapters</span>}
           </div>
           <AiStudioTip
@@ -445,6 +519,214 @@ export function RoadmapView({
           </div>
         </section>
       )}
+
+      <section className="panel stack" aria-label="Skills demonstrated">
+        <div className="panel-header">
+          <div>
+            <div className="row-wrap">
+              <h2 className="panel-title">Skills demonstrated</h2>
+              <span className="badge badge-accent">
+                {skillsReport.achievedCount}/4 milestones · {ROLE_TRACK_SHORT_LABELS[effectiveRoleTrack]}
+              </span>
+              {progress.activeGraduationExam && (
+                <span className="badge badge-warn">
+                  Exam {progress.activeGraduationExam.status} ({progress.activeGraduationExam.totalScore}/100)
+                </span>
+              )}
+            </div>
+            <p className="panel-subtitle">
+              Derived on read from validated local practice, paired capstone checks, and independent exam evidence. Lessons remain unrestricted at all times.
+            </p>
+          </div>
+          <div className="row-wrap">
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={handleRunNextSkillAction}
+            >
+              Next: {skillsReport.nextAction.label}
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              aria-expanded={skillsOpen}
+              aria-controls="skills-demonstrated-body"
+              onClick={() => setSkillsOpen((open) => !open)}
+            >
+              {skillsOpen ? 'Hide evidence details' : 'View milestones & import'}
+            </button>
+          </div>
+        </div>
+
+        {skillsOpen && (
+          <div id="skills-demonstrated-body" className="stack">
+            <div className="grid-2">
+              {skillsReport.milestones.map((m) => (
+                <article key={m.id} className="git-action-group stack" style={{ gap: 6 }}>
+                  <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
+                    <strong style={{ fontSize: 14.5 }}>{m.title}</strong>
+                    <span
+                      className={`badge ${
+                        m.status === 'achieved'
+                          ? 'badge-ok'
+                          : m.status === 'pending-review' || m.status === 'in-progress'
+                            ? 'badge-warn'
+                            : ''
+                      }`}
+                    >
+                      {m.status === 'achieved'
+                        ? 'Demonstrated'
+                        : m.status === 'pending-review'
+                          ? 'Pending review'
+                          : `${m.completedUnits}/${m.totalUnits}`}
+                    </span>
+                  </div>
+                  <p style={{ margin: 0, fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                    {m.description}
+                  </p>
+                  {m.missingItems.length > 0 && (
+                    <ul className="lesson-bullets" style={{ margin: 0, fontSize: 12 }}>
+                      {m.missingItems.slice(0, 3).map((item, idx) => (
+                        <li key={idx}>Gap: {item}</li>
+                      ))}
+                      {m.missingItems.length > 3 && (
+                        <li>+{m.missingItems.length - 3} more item(s)</li>
+                      )}
+                    </ul>
+                  )}
+                  {m.staleItems.length > 0 && (
+                    <div style={{ fontSize: 12, color: 'var(--warn-text)' }}>
+                      Stale: {m.staleItems.join('; ')}
+                    </div>
+                  )}
+                  {m.provenanceNotes.length > 0 && (
+                    <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                      Evidence: {m.provenanceNotes.slice(0, 3).join(' · ')}
+                    </div>
+                  )}
+                  {m.optionalAlternatives.length > 0 && (
+                    <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                      {m.optionalAlternatives[0]}
+                    </div>
+                  )}
+                </article>
+              ))}
+            </div>
+
+            {skillsReport.earlyDeCheckpoint.applicable && (
+              <div className="callout">
+                <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
+                  <strong>
+                    Early DE Portfolio Checkpoint (Acts 0–2):{' '}
+                    {skillsReport.earlyDeCheckpoint.completedUnits}/
+                    {skillsReport.earlyDeCheckpoint.totalUnits}
+                  </strong>
+                  <span
+                    className={`badge ${
+                      skillsReport.earlyDeCheckpoint.achieved ? 'badge-ok' : 'badge-accent'
+                    }`}
+                  >
+                    {skillsReport.earlyDeCheckpoint.achieved ? 'Checkpoint Met' : 'Optional Milestone'}
+                  </span>
+                </div>
+                <p style={{ margin: '4px 0 0', fontSize: 12.5 }}>
+                  {skillsReport.earlyDeCheckpoint.summary}
+                </p>
+                {skillsReport.earlyDeCheckpoint.missingItems.length > 0 && (
+                  <details>
+                    <summary>Remaining checkpoint tasks</summary>
+                    <ul className="lesson-bullets">
+                      {skillsReport.earlyDeCheckpoint.missingItems.map(item => <li key={item}>{item}</li>)}
+                    </ul>
+                  </details>
+                )}
+              </div>
+            )}
+
+            <div className="row-wrap" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+              <span className="badge">Browser SQL: {skillsReport.provenance.browserSimVerified}</span>
+              <span className="badge">Local CLI: {skillsReport.provenance.localCliVerified}</span>
+              <span className="badge">Offline fixtures: {skillsReport.provenance.offlineFixtureVerified}</span>
+              <span className="badge">Local Services: {skillsReport.provenance.localServiceVerified}</span>
+              <span className="badge">Verified Capstones: {skillsReport.provenance.verifiedCapstones}</span>
+              {skillsReport.provenance.legacyUnverifiedCapstones > 0 && (
+                <span className="badge badge-warn">
+                  Legacy Unverified: {skillsReport.provenance.legacyUnverifiedCapstones}
+                </span>
+              )}
+              {skillsReport.provenance.pendingReviews > 0 && (
+                <span className="badge badge-warn">
+                  Pending Reviews: {skillsReport.provenance.pendingReviews}
+                </span>
+              )}
+              <span className="badge">Cloud Optional: {skillsReport.provenance.cloudOptionalVerified}</span>
+            </div>
+
+            <div className="row-wrap">
+              {onOpenGraduationExam && (
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={onOpenGraduationExam}
+                >
+                  {progress.activeGraduationExam
+                    ? 'Resume Offline Graduation Exam'
+                    : 'Launch Offline Graduation Exam'}
+                </button>
+              )}
+              {onOpenProgressExport && (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={onOpenProgressExport}
+                >
+                  Export / Backup Evidence JSON
+                </button>
+              )}
+            </div>
+
+            {onImportEvidenceRecords && (
+              <details className="internals-drawer">
+                <summary className="internals-summary">
+                  <span>Import Local CLI Evidence Report (kata / arena / local-labs / portfolio packet)</span>
+                  <span className="badge">JSON Exchange</span>
+                </summary>
+                <div className="internals-body stack" style={{ paddingTop: 10 }}>
+                  {evidenceFeedback && (
+                    <div
+                      role={evidenceFeedback.kind === 'err' ? 'alert' : 'status'}
+                      className={`callout ${
+                        evidenceFeedback.kind === 'ok' ? 'callout-ok' : 'callout-err'
+                      }`}
+                    >
+                      {evidenceFeedback.text}
+                    </div>
+                  )}
+                  <textarea
+                    id="roadmap-evidence-json"
+                    aria-label="Local CLI evidence report JSON"
+                    className="input mono"
+                    rows={4}
+                    placeholder='Paste JSON emitted by kata.py --report, arena.py verify --report, local-labs/labctl.py verify --report, or portfolio_packet.py...'
+                    value={evidenceInput}
+                    onChange={(e) => setEvidenceInput(e.target.value)}
+                  />
+                  <div className="row-wrap">
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      disabled={evidenceInput.trim().length === 0}
+                      onClick={handleImportEvidenceJson}
+                    >
+                      Validate &amp; Import Evidence Report
+                    </button>
+                  </div>
+                </div>
+              </details>
+            )}
+          </div>
+        )}
+      </section>
 
       <div className="map-tools">
         <div>

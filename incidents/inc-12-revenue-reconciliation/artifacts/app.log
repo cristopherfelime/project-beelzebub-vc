@@ -1,0 +1,248 @@
+2026-11-19T01:07:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-001 partition=2026-11-19 rows_read=41 status=ok latency_ms=19
+2026-11-19T01:14:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-002 partition=2026-11-19 rows_read=42 status=ok latency_ms=20
+2026-11-19T01:21:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-003 partition=2026-11-19 rows_read=43 status=ok latency_ms=21
+2026-11-19T01:28:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-004 partition=2026-11-19 rows_read=44 status=ok latency_ms=22
+2026-11-19T01:35:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-005 partition=2026-11-19 rows_read=45 status=ok latency_ms=23
+2026-11-19T01:42:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-006 partition=2026-11-19 rows_read=46 status=ok latency_ms=24
+2026-11-19T01:49:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-007 partition=2026-11-19 rows_read=47 status=ok latency_ms=25
+2026-11-19T01:56:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-008 partition=2026-11-19 rows_read=48 status=ok latency_ms=26
+2026-11-19T01:03:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-009 partition=2026-11-19 rows_read=49 status=ok latency_ms=27
+2026-11-19T01:10:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-010 partition=2026-11-19 rows_read=50 status=ok latency_ms=28
+2026-11-19T01:17:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-011 partition=2026-11-19 rows_read=51 status=ok latency_ms=29
+2026-11-19T02:24:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-012 partition=2026-11-19 rows_read=52 status=ok latency_ms=30
+2026-11-19T02:31:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-013 partition=2026-11-19 rows_read=53 status=ok latency_ms=31
+2026-11-19T02:38:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-014 partition=2026-11-19 rows_read=54 status=ok latency_ms=32
+2026-11-19T02:45:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-015 partition=2026-11-19 rows_read=55 status=ok latency_ms=33
+2026-11-19T02:52:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-016 partition=2026-11-19 rows_read=56 status=ok latency_ms=34
+2026-11-19T02:59:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-017 partition=2026-11-19 rows_read=40 status=ok latency_ms=35
+2026-11-19T02:06:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-018 partition=2026-11-19 rows_read=41 status=ok latency_ms=36
+2026-11-19T02:13:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-019 partition=2026-11-19 rows_read=42 status=ok latency_ms=37
+2026-11-19T02:20:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-020 partition=2026-11-19 rows_read=43 status=ok latency_ms=38
+2026-11-19T02:27:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-021 partition=2026-11-19 rows_read=44 status=ok latency_ms=39
+2026-11-19T02:34:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-022 partition=2026-11-19 rows_read=45 status=ok latency_ms=40
+2026-11-19T02:41:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-023 partition=2026-11-19 rows_read=46 status=ok latency_ms=41
+2026-11-19T03:48:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-024 partition=2026-11-19 rows_read=47 status=ok latency_ms=42
+2026-11-19T03:55:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-025 partition=2026-11-19 rows_read=48 status=ok latency_ms=43
+2026-11-19T03:02:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-026 partition=2026-11-19 rows_read=49 status=ok latency_ms=44
+2026-11-19T03:09:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-027 partition=2026-11-19 rows_read=50 status=ok latency_ms=45
+2026-11-19T03:16:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-028 partition=2026-11-19 rows_read=51 status=ok latency_ms=46
+2026-11-19T03:23:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-029 partition=2026-11-19 rows_read=52 status=ok latency_ms=18
+2026-11-19T03:30:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-030 partition=2026-11-19 rows_read=53 status=ok latency_ms=19
+2026-11-19T03:37:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-031 partition=2026-11-19 rows_read=54 status=ok latency_ms=20
+2026-11-19T03:44:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-032 partition=2026-11-19 rows_read=55 status=ok latency_ms=21
+2026-11-19T03:51:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-033 partition=2026-11-19 rows_read=56 status=ok latency_ms=22
+2026-11-19T03:58:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-034 partition=2026-11-19 rows_read=40 status=ok latency_ms=23
+2026-11-19T03:05:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-035 partition=2026-11-19 rows_read=41 status=ok latency_ms=24
+2026-11-19T04:12:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-036 partition=2026-11-19 rows_read=42 status=ok latency_ms=25
+2026-11-19T04:19:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-037 partition=2026-11-19 rows_read=43 status=ok latency_ms=26
+2026-11-19T04:26:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-038 partition=2026-11-19 rows_read=44 status=ok latency_ms=27
+2026-11-19T04:33:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-039 partition=2026-11-19 rows_read=45 status=ok latency_ms=28
+2026-11-19T04:40:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-040 partition=2026-11-19 rows_read=46 status=ok latency_ms=29
+2026-11-19T04:47:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-041 partition=2026-11-19 rows_read=47 status=ok latency_ms=30
+2026-11-19T04:54:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-042 partition=2026-11-19 rows_read=48 status=ok latency_ms=31
+2026-11-19T04:01:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-043 partition=2026-11-19 rows_read=49 status=ok latency_ms=32
+2026-11-19T04:08:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-044 partition=2026-11-19 rows_read=50 status=ok latency_ms=33
+2026-11-19T04:15:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-045 partition=2026-11-19 rows_read=51 status=ok latency_ms=34
+2026-11-19T04:22:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-046 partition=2026-11-19 rows_read=52 status=ok latency_ms=35
+2026-11-19T04:29:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-047 partition=2026-11-19 rows_read=53 status=ok latency_ms=36
+2026-11-19T05:36:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-048 partition=2026-11-19 rows_read=54 status=ok latency_ms=37
+2026-11-19T05:43:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-049 partition=2026-11-19 rows_read=55 status=ok latency_ms=38
+2026-11-19T05:50:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-050 partition=2026-11-19 rows_read=56 status=ok latency_ms=39
+2026-11-19T05:57:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-051 partition=2026-11-19 rows_read=40 status=ok latency_ms=40
+2026-11-19T05:04:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-052 partition=2026-11-19 rows_read=41 status=ok latency_ms=41
+2026-11-19T05:11:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-053 partition=2026-11-19 rows_read=42 status=ok latency_ms=42
+2026-11-19T05:18:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-054 partition=2026-11-19 rows_read=43 status=ok latency_ms=43
+2026-11-19T17:15:02Z INFO merchant-revenue-recon transform utc_slice_fallback order_id=O-2000 currency=MYR amount_minor=4200 raw_ts=2026-11-19T17:15:00Z bucket_date=2026-11-19
+2026-11-19T05:25:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-055 partition=2026-11-19 rows_read=44 status=ok latency_ms=44
+2026-11-19T05:32:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-056 partition=2026-11-19 rows_read=45 status=ok latency_ms=45
+2026-11-19T05:39:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-057 partition=2026-11-19 rows_read=46 status=ok latency_ms=46
+2026-11-19T05:46:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-058 partition=2026-11-19 rows_read=47 status=ok latency_ms=18
+2026-11-19T05:53:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-059 partition=2026-11-19 rows_read=48 status=ok latency_ms=19
+2026-11-19T06:00:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-060 partition=2026-11-19 rows_read=49 status=ok latency_ms=20
+2026-11-19T06:07:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-061 partition=2026-11-19 rows_read=50 status=ok latency_ms=21
+2026-11-19T06:14:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-062 partition=2026-11-19 rows_read=51 status=ok latency_ms=22
+2026-11-19T06:21:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-063 partition=2026-11-19 rows_read=52 status=ok latency_ms=23
+2026-11-19T06:28:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-064 partition=2026-11-19 rows_read=53 status=ok latency_ms=24
+2026-11-19T06:35:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-065 partition=2026-11-19 rows_read=54 status=ok latency_ms=25
+2026-11-19T06:42:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-066 partition=2026-11-19 rows_read=55 status=ok latency_ms=26
+2026-11-19T06:49:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-067 partition=2026-11-19 rows_read=56 status=ok latency_ms=27
+2026-11-19T06:56:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-068 partition=2026-11-19 rows_read=40 status=ok latency_ms=28
+2026-11-19T06:03:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-069 partition=2026-11-19 rows_read=41 status=ok latency_ms=29
+2026-11-19T06:10:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-070 partition=2026-11-19 rows_read=42 status=ok latency_ms=30
+2026-11-19T06:17:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-071 partition=2026-11-19 rows_read=43 status=ok latency_ms=31
+2026-11-19T07:24:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-072 partition=2026-11-19 rows_read=44 status=ok latency_ms=32
+2026-11-19T07:31:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-073 partition=2026-11-19 rows_read=45 status=ok latency_ms=33
+2026-11-19T07:38:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-074 partition=2026-11-19 rows_read=46 status=ok latency_ms=34
+2026-11-19T07:45:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-075 partition=2026-11-19 rows_read=47 status=ok latency_ms=35
+2026-11-19T07:52:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-076 partition=2026-11-19 rows_read=48 status=ok latency_ms=36
+2026-11-19T07:59:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-077 partition=2026-11-19 rows_read=49 status=ok latency_ms=37
+2026-11-19T07:06:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-078 partition=2026-11-19 rows_read=50 status=ok latency_ms=38
+2026-11-19T07:13:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-079 partition=2026-11-19 rows_read=51 status=ok latency_ms=39
+2026-11-19T07:20:10Z INFO merchant-revenue-recon ingest batch_id=b-1119-080 partition=2026-11-19 rows_read=52 status=ok latency_ms=40
+2026-11-20T02:05:22Z INFO merchant-revenue-recon transform worker_id=w-2 merchant_id=M-002 currency=MYR rows_processed=26 status=ok
+2026-11-20T02:10:22Z INFO merchant-revenue-recon transform worker_id=w-3 merchant_id=M-003 currency=MYR rows_processed=27 status=ok
+2026-11-20T02:15:22Z INFO merchant-revenue-recon transform worker_id=w-4 merchant_id=M-004 currency=SGD rows_processed=28 status=ok
+2026-11-20T02:20:22Z INFO merchant-revenue-recon transform worker_id=w-1 merchant_id=M-005 currency=MYR rows_processed=29 status=ok
+2026-11-20T02:25:22Z INFO merchant-revenue-recon transform worker_id=w-2 merchant_id=M-006 currency=MYR rows_processed=30 status=ok
+2026-11-20T02:30:22Z INFO merchant-revenue-recon transform worker_id=w-3 merchant_id=M-007 currency=SGD rows_processed=31 status=ok
+2026-11-20T02:35:22Z INFO merchant-revenue-recon transform worker_id=w-4 merchant_id=M-008 currency=MYR rows_processed=32 status=ok
+2026-11-20T02:40:22Z INFO merchant-revenue-recon transform worker_id=w-1 merchant_id=M-001 currency=MYR rows_processed=33 status=ok
+2026-11-20T02:45:22Z INFO merchant-revenue-recon transform worker_id=w-2 merchant_id=M-002 currency=SGD rows_processed=34 status=ok
+2026-11-20T03:50:22Z INFO merchant-revenue-recon transform worker_id=w-3 merchant_id=M-003 currency=MYR rows_processed=35 status=ok
+2026-11-20T03:55:22Z INFO merchant-revenue-recon transform worker_id=w-4 merchant_id=M-004 currency=MYR rows_processed=36 status=ok
+2026-11-20T03:00:22Z INFO merchant-revenue-recon transform worker_id=w-1 merchant_id=M-005 currency=SGD rows_processed=37 status=ok
+2026-11-20T03:05:22Z INFO merchant-revenue-recon transform worker_id=w-2 merchant_id=M-006 currency=MYR rows_processed=38 status=ok
+2026-11-20T03:10:22Z INFO merchant-revenue-recon transform worker_id=w-3 merchant_id=M-007 currency=MYR rows_processed=39 status=ok
+2026-11-20T03:15:22Z INFO merchant-revenue-recon transform worker_id=w-4 merchant_id=M-008 currency=SGD rows_processed=40 status=ok
+2026-11-20T03:20:22Z INFO merchant-revenue-recon transform worker_id=w-1 merchant_id=M-001 currency=MYR rows_processed=41 status=ok
+2026-11-20T03:25:22Z INFO merchant-revenue-recon transform worker_id=w-2 merchant_id=M-002 currency=MYR rows_processed=42 status=ok
+2026-11-20T03:30:22Z INFO merchant-revenue-recon transform worker_id=w-3 merchant_id=M-003 currency=SGD rows_processed=43 status=ok
+2026-11-20T03:35:22Z INFO merchant-revenue-recon transform worker_id=w-4 merchant_id=M-004 currency=MYR rows_processed=25 status=ok
+2026-11-20T04:02:19Z WARN merchant-revenue-recon ingest retry_delivery event_id=evt-903 order_id=O-2001 merchant_id=M-001 currency=MYR amount_minor=12500 note=distinct_event_id_passed_event_dedup
+2026-11-20T04:40:22Z INFO merchant-revenue-recon transform worker_id=w-1 merchant_id=M-005 currency=MYR rows_processed=26 status=ok
+2026-11-20T04:45:22Z INFO merchant-revenue-recon transform worker_id=w-2 merchant_id=M-006 currency=SGD rows_processed=27 status=ok
+2026-11-20T04:50:22Z INFO merchant-revenue-recon transform worker_id=w-3 merchant_id=M-007 currency=MYR rows_processed=28 status=ok
+2026-11-20T04:55:22Z INFO merchant-revenue-recon transform worker_id=w-4 merchant_id=M-008 currency=MYR rows_processed=29 status=ok
+2026-11-20T04:00:22Z INFO merchant-revenue-recon transform worker_id=w-1 merchant_id=M-001 currency=SGD rows_processed=30 status=ok
+2026-11-20T04:05:22Z INFO merchant-revenue-recon transform worker_id=w-2 merchant_id=M-002 currency=MYR rows_processed=31 status=ok
+2026-11-20T04:10:22Z INFO merchant-revenue-recon transform worker_id=w-3 merchant_id=M-003 currency=MYR rows_processed=32 status=ok
+2026-11-20T04:15:22Z INFO merchant-revenue-recon transform worker_id=w-4 merchant_id=M-004 currency=SGD rows_processed=33 status=ok
+2026-11-20T04:20:22Z INFO merchant-revenue-recon transform worker_id=w-1 merchant_id=M-005 currency=MYR rows_processed=34 status=ok
+2026-11-20T04:25:22Z INFO merchant-revenue-recon transform worker_id=w-2 merchant_id=M-006 currency=MYR rows_processed=35 status=ok
+2026-11-20T05:30:22Z INFO merchant-revenue-recon transform worker_id=w-3 merchant_id=M-007 currency=SGD rows_processed=36 status=ok
+2026-11-20T05:35:22Z INFO merchant-revenue-recon transform worker_id=w-4 merchant_id=M-008 currency=MYR rows_processed=37 status=ok
+2026-11-20T05:40:22Z INFO merchant-revenue-recon transform worker_id=w-1 merchant_id=M-001 currency=MYR rows_processed=38 status=ok
+2026-11-20T05:45:22Z INFO merchant-revenue-recon transform worker_id=w-2 merchant_id=M-002 currency=SGD rows_processed=39 status=ok
+2026-11-20T05:50:22Z INFO merchant-revenue-recon transform worker_id=w-3 merchant_id=M-003 currency=MYR rows_processed=40 status=ok
+2026-11-20T05:55:22Z INFO merchant-revenue-recon transform worker_id=w-4 merchant_id=M-004 currency=MYR rows_processed=41 status=ok
+2026-11-20T05:00:22Z INFO merchant-revenue-recon transform worker_id=w-1 merchant_id=M-005 currency=SGD rows_processed=42 status=ok
+2026-11-20T05:05:22Z INFO merchant-revenue-recon transform worker_id=w-2 merchant_id=M-006 currency=MYR rows_processed=43 status=ok
+2026-11-20T05:10:22Z INFO merchant-revenue-recon transform worker_id=w-3 merchant_id=M-007 currency=MYR rows_processed=25 status=ok
+2026-11-20T05:15:22Z INFO merchant-revenue-recon transform worker_id=w-4 merchant_id=M-008 currency=SGD rows_processed=26 status=ok
+2026-11-20T06:20:22Z INFO merchant-revenue-recon transform worker_id=w-1 merchant_id=M-001 currency=MYR rows_processed=27 status=ok
+2026-11-20T06:25:22Z INFO merchant-revenue-recon transform worker_id=w-2 merchant_id=M-002 currency=MYR rows_processed=28 status=ok
+2026-11-20T06:30:22Z INFO merchant-revenue-recon transform worker_id=w-3 merchant_id=M-003 currency=SGD rows_processed=29 status=ok
+2026-11-20T06:35:22Z INFO merchant-revenue-recon transform worker_id=w-4 merchant_id=M-004 currency=MYR rows_processed=30 status=ok
+2026-11-20T06:40:22Z INFO merchant-revenue-recon transform worker_id=w-1 merchant_id=M-005 currency=MYR rows_processed=31 status=ok
+2026-11-20T10:30:05Z WARN merchant-revenue-recon transform unclassified_event_ignored event_id=evt-905 order_id=O-1999 currency=MYR event_type=late_adjustment amount_minor=750
+2026-11-20T06:45:22Z INFO merchant-revenue-recon transform worker_id=w-2 merchant_id=M-006 currency=SGD rows_processed=32 status=ok
+2026-11-20T06:50:22Z INFO merchant-revenue-recon transform worker_id=w-3 merchant_id=M-007 currency=MYR rows_processed=33 status=ok
+2026-11-20T06:55:22Z INFO merchant-revenue-recon transform worker_id=w-4 merchant_id=M-008 currency=MYR rows_processed=34 status=ok
+2026-11-20T06:00:22Z INFO merchant-revenue-recon transform worker_id=w-1 merchant_id=M-001 currency=SGD rows_processed=35 status=ok
+2026-11-20T06:05:22Z INFO merchant-revenue-recon transform worker_id=w-2 merchant_id=M-002 currency=MYR rows_processed=36 status=ok
+2026-11-20T07:10:22Z INFO merchant-revenue-recon transform worker_id=w-3 merchant_id=M-003 currency=MYR rows_processed=37 status=ok
+2026-11-20T07:15:22Z INFO merchant-revenue-recon transform worker_id=w-4 merchant_id=M-004 currency=SGD rows_processed=38 status=ok
+2026-11-20T07:20:22Z INFO merchant-revenue-recon transform worker_id=w-1 merchant_id=M-005 currency=MYR rows_processed=39 status=ok
+2026-11-20T11:00:08Z WARN merchant-revenue-recon transform unclassified_event_ignored event_id=evt-909 order_id=O-3001 currency=SGD event_type=late_adjustment amount_minor=-500
+2026-11-20T07:25:22Z INFO merchant-revenue-recon transform worker_id=w-2 merchant_id=M-006 currency=MYR rows_processed=40 status=ok
+2026-11-20T07:30:22Z INFO merchant-revenue-recon transform worker_id=w-3 merchant_id=M-007 currency=SGD rows_processed=41 status=ok
+2026-11-20T07:35:22Z INFO merchant-revenue-recon transform worker_id=w-4 merchant_id=M-008 currency=MYR rows_processed=42 status=ok
+2026-11-20T07:40:22Z INFO merchant-revenue-recon transform worker_id=w-1 merchant_id=M-001 currency=MYR rows_processed=43 status=ok
+2026-11-20T07:45:22Z INFO merchant-revenue-recon transform worker_id=w-2 merchant_id=M-002 currency=SGD rows_processed=25 status=ok
+2026-11-20T07:50:22Z INFO merchant-revenue-recon transform worker_id=w-3 merchant_id=M-003 currency=MYR rows_processed=26 status=ok
+2026-11-20T07:55:22Z INFO merchant-revenue-recon transform worker_id=w-4 merchant_id=M-004 currency=MYR rows_processed=27 status=ok
+2026-11-20T08:00:22Z INFO merchant-revenue-recon transform worker_id=w-1 merchant_id=M-005 currency=SGD rows_processed=28 status=ok
+2026-11-20T08:05:22Z INFO merchant-revenue-recon transform worker_id=w-2 merchant_id=M-006 currency=MYR rows_processed=29 status=ok
+2026-11-20T08:10:22Z INFO merchant-revenue-recon transform worker_id=w-3 merchant_id=M-007 currency=MYR rows_processed=30 status=ok
+2026-11-20T08:15:22Z INFO merchant-revenue-recon transform worker_id=w-4 merchant_id=M-008 currency=SGD rows_processed=31 status=ok
+2026-11-20T08:20:22Z INFO merchant-revenue-recon transform worker_id=w-1 merchant_id=M-001 currency=MYR rows_processed=32 status=ok
+2026-11-20T08:25:22Z INFO merchant-revenue-recon transform worker_id=w-2 merchant_id=M-002 currency=MYR rows_processed=33 status=ok
+2026-11-20T08:30:22Z INFO merchant-revenue-recon transform worker_id=w-3 merchant_id=M-003 currency=SGD rows_processed=34 status=ok
+2026-11-20T08:35:22Z INFO merchant-revenue-recon transform worker_id=w-4 merchant_id=M-004 currency=MYR rows_processed=35 status=ok
+2026-11-20T08:40:22Z INFO merchant-revenue-recon transform worker_id=w-1 merchant_id=M-005 currency=MYR rows_processed=36 status=ok
+2026-11-20T08:45:22Z INFO merchant-revenue-recon transform worker_id=w-2 merchant_id=M-006 currency=SGD rows_processed=37 status=ok
+2026-11-20T09:50:22Z INFO merchant-revenue-recon transform worker_id=w-3 merchant_id=M-007 currency=MYR rows_processed=38 status=ok
+2026-11-20T09:55:22Z INFO merchant-revenue-recon transform worker_id=w-4 merchant_id=M-008 currency=MYR rows_processed=39 status=ok
+2026-11-20T09:00:22Z INFO merchant-revenue-recon transform worker_id=w-1 merchant_id=M-001 currency=SGD rows_processed=40 status=ok
+2026-11-20T09:05:22Z INFO merchant-revenue-recon transform worker_id=w-2 merchant_id=M-002 currency=MYR rows_processed=41 status=ok
+2026-11-20T09:10:22Z INFO merchant-revenue-recon transform worker_id=w-3 merchant_id=M-003 currency=MYR rows_processed=42 status=ok
+2026-11-20T09:15:22Z INFO merchant-revenue-recon transform worker_id=w-4 merchant_id=M-004 currency=SGD rows_processed=43 status=ok
+2026-11-20T09:20:22Z INFO merchant-revenue-recon transform worker_id=w-1 merchant_id=M-005 currency=MYR rows_processed=25 status=ok
+2026-11-20T09:25:22Z INFO merchant-revenue-recon transform worker_id=w-2 merchant_id=M-006 currency=MYR rows_processed=26 status=ok
+2026-11-20T16:30:04Z INFO merchant-revenue-recon transform utc_slice_fallback order_id=O-2002 currency=MYR amount_minor=8000 raw_ts=2026-11-20T16:30:00Z bucket_date=2026-11-20
+2026-11-20T09:30:22Z INFO merchant-revenue-recon transform worker_id=w-3 merchant_id=M-007 currency=SGD rows_processed=27 status=ok
+2026-11-20T09:35:22Z INFO merchant-revenue-recon transform worker_id=w-4 merchant_id=M-008 currency=MYR rows_processed=28 status=ok
+2026-11-20T10:40:22Z INFO merchant-revenue-recon transform worker_id=w-1 merchant_id=M-001 currency=MYR rows_processed=29 status=ok
+2026-11-20T10:45:22Z INFO merchant-revenue-recon transform worker_id=w-2 merchant_id=M-002 currency=SGD rows_processed=30 status=ok
+2026-11-20T10:50:22Z INFO merchant-revenue-recon transform worker_id=w-3 merchant_id=M-003 currency=MYR rows_processed=31 status=ok
+2026-11-20T10:55:22Z INFO merchant-revenue-recon transform worker_id=w-4 merchant_id=M-004 currency=MYR rows_processed=32 status=ok
+2026-11-20T10:00:22Z INFO merchant-revenue-recon transform worker_id=w-1 merchant_id=M-005 currency=SGD rows_processed=33 status=ok
+2026-11-20T10:05:22Z INFO merchant-revenue-recon transform worker_id=w-2 merchant_id=M-006 currency=MYR rows_processed=34 status=ok
+2026-11-20T10:10:22Z INFO merchant-revenue-recon transform worker_id=w-3 merchant_id=M-007 currency=MYR rows_processed=35 status=ok
+2026-11-20T10:15:22Z INFO merchant-revenue-recon transform worker_id=w-4 merchant_id=M-008 currency=SGD rows_processed=36 status=ok
+2026-11-20T10:20:22Z INFO merchant-revenue-recon transform worker_id=w-1 merchant_id=M-001 currency=MYR rows_processed=37 status=ok
+2026-11-20T10:25:22Z INFO merchant-revenue-recon transform worker_id=w-2 merchant_id=M-002 currency=MYR rows_processed=38 status=ok
+2026-11-20T11:30:22Z INFO merchant-revenue-recon transform worker_id=w-3 merchant_id=M-003 currency=SGD rows_processed=39 status=ok
+2026-11-21T00:03:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=1 baseline_product_events=121 duration_ms=12
+2026-11-21T00:06:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=2 baseline_product_events=122 duration_ms=13
+2026-11-21T00:09:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=3 baseline_product_events=123 duration_ms=14
+2026-11-21T00:12:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=4 baseline_product_events=124 duration_ms=15
+2026-11-21T00:15:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=5 baseline_product_events=125 duration_ms=16
+2026-11-21T00:18:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=0 baseline_product_events=126 duration_ms=17
+2026-11-21T00:21:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=1 baseline_product_events=127 duration_ms=18
+2026-11-21T00:24:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=2 baseline_product_events=128 duration_ms=19
+2026-11-21T00:27:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=3 baseline_product_events=129 duration_ms=20
+2026-11-21T00:30:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=4 baseline_product_events=130 duration_ms=21
+2026-11-21T00:33:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=5 baseline_product_events=131 duration_ms=22
+2026-11-21T00:36:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=0 baseline_product_events=132 duration_ms=23
+2026-11-21T00:39:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=1 baseline_product_events=133 duration_ms=24
+2026-11-21T00:42:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=2 baseline_product_events=134 duration_ms=25
+2026-11-21T00:45:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=3 baseline_product_events=135 duration_ms=11
+2026-11-21T00:48:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=4 baseline_product_events=136 duration_ms=12
+2026-11-21T00:51:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=5 baseline_product_events=137 duration_ms=13
+2026-11-21T00:54:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=0 baseline_product_events=138 duration_ms=14
+2026-11-21T01:12:03Z WARN merchant-revenue-recon report summary_emitted report_date=2026-11-20 currencies=MYR,SGD combined_net_minor=39500 residual_check=skipped
+2026-11-21T00:57:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=1 baseline_product_events=139 duration_ms=15
+2026-11-21T01:00:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=2 baseline_product_events=140 duration_ms=16
+2026-11-21T01:03:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=3 baseline_product_events=141 duration_ms=17
+2026-11-21T01:06:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=4 baseline_product_events=142 duration_ms=18
+2026-11-21T01:09:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=5 baseline_product_events=143 duration_ms=19
+2026-11-21T01:12:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=0 baseline_product_events=144 duration_ms=20
+2026-11-21T01:15:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=1 baseline_product_events=145 duration_ms=21
+2026-11-21T01:18:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=2 baseline_product_events=146 duration_ms=22
+2026-11-21T01:21:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=3 baseline_product_events=147 duration_ms=23
+2026-11-21T01:24:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=4 baseline_product_events=148 duration_ms=24
+2026-11-21T01:27:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=5 baseline_product_events=149 duration_ms=25
+2026-11-21T01:30:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=0 baseline_product_events=150 duration_ms=11
+2026-11-21T01:33:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=1 baseline_product_events=151 duration_ms=12
+2026-11-21T01:36:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=2 baseline_product_events=152 duration_ms=13
+2026-11-21T01:39:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=3 baseline_product_events=153 duration_ms=14
+2026-11-21T01:36:14Z ERROR merchant-revenue-recon transform refund_rate_failed merchant_id=M-007 currency=MYR settled_minor=0 cancelled_minor=4000 exc=ZeroDivisionError: division by zero
+2026-11-21T01:42:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=4 baseline_product_events=154 duration_ms=15
+2026-11-21T01:45:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=5 baseline_product_events=155 duration_ms=16
+2026-11-21T01:48:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=0 baseline_product_events=156 duration_ms=17
+2026-11-21T01:51:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=1 baseline_product_events=157 duration_ms=18
+2026-11-21T01:54:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=2 baseline_product_events=158 duration_ms=19
+2026-11-21T01:57:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=3 baseline_product_events=159 duration_ms=20
+2026-11-21T02:00:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=4 baseline_product_events=160 duration_ms=21
+2026-11-21T02:03:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=5 baseline_product_events=161 duration_ms=22
+2026-11-21T02:06:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=0 baseline_product_events=162 duration_ms=23
+2026-11-21T02:09:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=1 baseline_product_events=163 duration_ms=24
+2026-11-21T02:12:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=2 baseline_product_events=164 duration_ms=25
+2026-11-21T02:15:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=3 baseline_product_events=165 duration_ms=11
+2026-11-21T02:18:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=4 baseline_product_events=166 duration_ms=12
+2026-11-21T02:21:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=5 baseline_product_events=167 duration_ms=13
+2026-11-21T02:24:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=0 baseline_product_events=168 duration_ms=14
+2026-11-21T02:27:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=1 baseline_product_events=169 duration_ms=15
+2026-11-21T01:40:00Z ERROR merchant-revenue-recon close_gate finance_signoff_blocked ticket=FIN-2026-1121 finance_myr=14950 product_myr=18750 legacy_batch_myr=30500
+2026-11-21T02:30:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=2 baseline_product_events=170 duration_ms=16
+2026-11-21T02:33:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=3 baseline_product_events=171 duration_ms=17
+2026-11-21T02:36:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=4 baseline_product_events=172 duration_ms=18
+2026-11-21T02:39:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=5 baseline_product_events=173 duration_ms=19
+2026-11-21T02:42:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=0 baseline_product_events=174 duration_ms=20
+2026-11-21T02:45:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=1 baseline_product_events=175 duration_ms=21
+2026-11-21T02:48:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=2 baseline_product_events=176 duration_ms=22
+2026-11-21T02:51:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=3 baseline_product_events=177 duration_ms=23
+2026-11-21T02:54:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=4 baseline_product_events=178 duration_ms=24
+2026-11-21T02:57:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=5 baseline_product_events=179 duration_ms=25
+2026-11-21T03:00:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=0 baseline_product_events=180 duration_ms=11
+2026-11-21T03:03:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=1 baseline_product_events=181 duration_ms=12
+2026-11-21T03:06:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=2 baseline_product_events=182 duration_ms=13
+2026-11-21T03:09:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=3 baseline_product_events=183 duration_ms=14
+2026-11-21T03:12:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=4 baseline_product_events=184 duration_ms=15
+2026-11-21T03:15:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=5 baseline_product_events=185 duration_ms=16
+2026-11-21T03:18:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=0 baseline_product_events=186 duration_ms=17
+2026-11-21T03:21:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=1 baseline_product_events=187 duration_ms=18
+2026-11-21T03:24:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=2 baseline_product_events=188 duration_ms=19
+2026-11-21T03:27:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=3 baseline_product_events=189 duration_ms=20
+2026-11-21T03:30:41Z INFO merchant-revenue-recon report publish_job=close-2026-11-20 shard=4 baseline_product_events=190 duration_ms=21

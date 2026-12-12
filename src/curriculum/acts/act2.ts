@@ -1646,7 +1646,7 @@ events = (
       relatedExercisePath: 'exercises/scala',
       relatedIncidentPaths: ['incidents/inc-03-kafka-poison-dlq'],
       relatedDsaKatas: ['merge_session_intervals', 'RunningMedian', 'reservoir_sample'],
-      roleCoreTracks: ['data-engineer'],
+      roleCoreTracks: ['data-engineer', 'platform-sre'],
       relatedLabTrack: 'de',
       relatedLabTab: 'airflow-flink',
     },

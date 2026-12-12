@@ -26,14 +26,59 @@ export interface DiagnosticResultRecord {
   recommendedChapters: string[];
 }
 
+export type SprintOutcome = 'incomplete' | 'needs_practice' | 'practice_target_met';
+
+export type SqlAttemptOutcomeKind =
+  | 'correct'
+  | 'incorrect'
+  | 'unsupported_dialect'
+  | 'invalid_query'
+  | 'timeout'
+  | 'runtime_unavailable';
+
+export interface SqlAttemptOutcomeSummary {
+  challengeId: string;
+  outcome: SqlAttemptOutcomeKind;
+  diagnosticCategory: string;
+}
+
+export interface InterviewAttemptSectionSummary {
+  drills: { passed: number; total: number };
+  sql: {
+    passed: number;
+    total: number;
+    verified: number;
+    outcomes: SqlAttemptOutcomeSummary[];
+  };
+  design: {
+    passed: number;
+    total: number;
+    scorePct: number;
+    rubricCoverageOnly: true;
+  };
+  flashcards: {
+    passed: number;
+    total: number;
+    selfRated: true;
+  };
+}
+
 export interface InterviewAttemptRecord {
   takenAt: number;
   durationSec: number;
   scorePct: number;
+  rawScorePct?: number;
   drillsPassed: number;
   sqlPassed: number;
   designPassed: number;
   cardsReviewed: number;
+  /** Present on execution-graded v2 sprint records; absent on legacy records. */
+  attemptId?: string;
+  scoringVersion?: 'v2-exec-sql';
+  fixtureVersion?: string;
+  outcome?: SprintOutcome;
+  reasonCodes?: string[];
+  sectionSummary?: InterviewAttemptSectionSummary;
 }
 
 export interface CloudLabAuditRecord {
@@ -127,6 +172,56 @@ export interface CapstoneRubricScore {
   notes: string;
 }
 
+export type CapstoneGraderType =
+  | 'human-offline'
+  | 'ai-assisted'
+  | 'self-review'
+  | 'legacy';
+
+export type CapstoneReviewStatus =
+  | 'reviewed'
+  | 'pending-review'
+  | 'legacy-unverified';
+
+export type CapstoneVerifyMode =
+  | 'solo'
+  | 'collab-1'
+  | 'collab-2'
+  | 'collab-local'
+  | 'collab-github';
+
+export interface CapstoneRubricCoverageEntry {
+  criterionId: string;
+  maxScore: number;
+  automatedChecks: string[];
+  automatedPassed: boolean;
+  reviewerRequired: boolean;
+  essential: boolean;
+  maxAchievableScore: number;
+}
+
+export interface CapstoneVerifyReportSummary {
+  schemaVersion: 'beelzebub.verify_report.v2';
+  rubricVersion: string;
+  capstoneId: string;
+  mode: CapstoneVerifyMode;
+  verificationRunId: string;
+  verifiedPassed: boolean;
+  conformancePassed: boolean;
+  essentialChecksSkipped: boolean;
+  dirtyWorkingTree: boolean;
+  passingScore: number;
+  maxScore: number;
+  maxAchievableScore: number;
+  gitAuditPassed: boolean;
+  gitAuditDigest: string;
+  submissionDigest: string;
+  testsPassed: boolean;
+  failedChecks: string[];
+  rubricCoverage: CapstoneRubricCoverageEntry[];
+  verifiedAt: number;
+}
+
 export interface CapstoneGradeRecord {
   capstoneId: string;
   mode: 'solo' | 'collab-local' | 'collab-github';
@@ -139,6 +234,131 @@ export interface CapstoneGradeRecord {
   gitHygieneNotes: string[];
   revisionRequests: string[];
   gradedAt: number;
+  /** Additive B2 pairing & provenance metadata (absent on legacy standalone grades). */
+  graderType?: CapstoneGraderType;
+  reviewStatus?: CapstoneReviewStatus;
+  rubricVersion?: string;
+  verificationRunId?: string;
+  gitAuditDigest?: string;
+  submissionDigest?: string;
+  verifiedByVerifier?: boolean;
+  maxAchievableScore?: number;
+  conformancePassed?: boolean;
+  provisional?: false;
+}
+
+export type EvidenceSource =
+  | 'kata-cli'
+  | 'incident-cli'
+  | 'capstone-verifier'
+  | 'browser-sql'
+  | 'graduation-exam'
+  | 'local-lab-cli'
+  | 'portfolio-packet';
+
+export type EvidenceReviewedByType =
+  | 'automated'
+  | 'self-review'
+  | 'human-offline'
+  | 'ai-assisted'
+  | 'pending';
+
+export type EvidenceStatus =
+  | 'passed'
+  | 'failed'
+  | 'pending-review'
+  | 'incomplete_starter'
+  | 'stale';
+
+export type EvidenceExecutionMode =
+  | 'browser-sim'
+  | 'local-cli'
+  | 'local-service'
+  | 'offline-fixture'
+  | 'cloud-optional';
+
+export interface EvidenceCheckSummary {
+  checkId: string;
+  label: string;
+  points: number;
+  maxPoints: number;
+  critical: boolean;
+  passed: boolean;
+  anchorNote?: string;
+}
+
+export interface EvidenceRecord {
+  schemaVersion: string;
+  policyVersion: string;
+  taskId: string;
+  roleId: RoleTrackId;
+  attemptId: string;
+  source: EvidenceSource;
+  target: string;
+  fixtureVersion: string;
+  submissionDigest: string;
+  baselineDigest?: string;
+  releaseDigest?: string;
+  status: EvidenceStatus;
+  checks: EvidenceCheckSummary[];
+  reviewedByType: EvidenceReviewedByType;
+  completedAt: number;
+  assisted?: boolean;
+  executionMode?: EvidenceExecutionMode;
+}
+
+export type GraduationExamSectionId =
+  | 'sql'
+  | 'python'
+  | 'maintenance'
+  | 'design'
+  | 'change_request';
+
+export type GraduationExamTimingMode = 'timed' | 'untimed-practice';
+
+export type GraduationExamSectionStatus =
+  | 'not_started'
+  | 'in_progress'
+  | 'passed'
+  | 'failed'
+  | 'pending_review';
+
+export interface GraduationExamSectionResult {
+  sectionId: GraduationExamSectionId;
+  variantId: string;
+  fixtureVersion: string;
+  status: GraduationExamSectionStatus;
+  score: number;
+  maxScore: 20;
+  criticalPassed: boolean;
+  checks: EvidenceCheckSummary[];
+  submissionDigest: string;
+  elapsedSec: number;
+  suggestedLimitSec: number;
+  timedOut: boolean;
+  reviewedByType: EvidenceReviewedByType;
+  reviewRationale?: string;
+  completedAt?: number;
+}
+
+export interface GraduationExamAttemptRecord {
+  attemptId: string;
+  roleId: RoleTrackId;
+  seed: number;
+  policyVersion: string;
+  fixtureVersion: string;
+  timingMode: GraduationExamTimingMode;
+  accommodationsNote?: string;
+  assisted: boolean;
+  independentDeclared: boolean;
+  status: 'in_progress' | 'paused' | 'pending_review' | 'passed' | 'failed';
+  totalScore: number;
+  maxScore: 100;
+  sections: Record<GraduationExamSectionId, GraduationExamSectionResult>;
+  startedAt: number;
+  pausedAt?: number;
+  completedAt?: number;
+  sampledSpecialties?: RoleTrackId[];
 }
 
 export interface ProgressSnapshot {
@@ -149,6 +369,13 @@ export interface ProgressSnapshot {
   completedChapters: string[];
   quizScores: Record<string, ChapterQuizRecord>;
   capstoneGrades: Record<string, CapstoneGradeRecord>;
+  capstoneVerifyReports?: Record<string, CapstoneVerifyReportSummary>;
+  capstoneGradeHistory?: CapstoneGradeRecord[];
+  evidenceRecords?: EvidenceRecord[];
+  graduationExamAttempts?: GraduationExamAttemptRecord[];
+  activeGraduationExam?: GraduationExamAttemptRecord;
+  completedSupplementalLessons?: string[];
+  lastSupplementalLessonId?: string;
   unlockAllCards: boolean;
   frugalLabProfile?: boolean;
   activeRoleTrack?: RoleTrackId;

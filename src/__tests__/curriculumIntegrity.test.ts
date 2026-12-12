@@ -25,7 +25,15 @@ import {
 import { CHAOS_DRILLS } from '../data/chaosDrills';
 import { FLASHCARDS } from '../data/flashcards';
 import { GLOSSARY_BY_ID } from '../engines/glossaryEngine';
-import { ROLE_TRACKS, ROLE_TRACK_LIST } from '../engines/interviewEngine';
+import {
+  CAPSTONE_PREREQUISITES,
+  CHAPTER_PREREQUISITES,
+  ROLE_TRACKS,
+  ROLE_TRACK_LIST,
+  detectPrerequisiteCycles,
+  generateRecommendedRoleOrder,
+  validatePrerequisiteGraph,
+} from '../engines/interviewEngine';
 
 const CAPSTONE_RUBRICS = import.meta.glob<unknown>(
   '../../capstones/cap-0*/GRADING_RUBRIC.json',
@@ -35,6 +43,36 @@ const CAPSTONE_DOCS = import.meta.glob<string>(
   '../../capstones/cap-0*/*.md',
   { eager: true, query: '?raw', import: 'default' },
 );
+
+type RoleId = (typeof ROLE_TRACK_LIST)[number]['id'];
+
+/** Chapters demanded by a role's core capstones (incl. chosen alternative track) plus transitive chapter prerequisites. */
+function roleRequiredChapterClosure(roleId: RoleId): Set<string> {
+  const role = ROLE_TRACKS[roleId];
+  const owned = new Set(role.coreChapterIds);
+  const closure = new Set<string>();
+  const queue: string[] = [];
+  const push = (id: string): void => {
+    if (!closure.has(id)) {
+      closure.add(id);
+      queue.push(id);
+    }
+  };
+  for (const capId of role.coreCapstones) {
+    const spec = CAPSTONE_PREREQUISITES[capId];
+    spec.requiredChapters.forEach(push);
+    const track = (spec.alternativeTracks ?? []).find((alt) => alt.chapterIds.every((id) => owned.has(id)));
+    track?.chapterIds.forEach(push);
+  }
+  while (queue.length > 0) {
+    const id = queue.pop()!;
+    const spec = CHAPTER_PREREQUISITES[id];
+    spec?.required.forEach(push);
+    const alt = (spec?.alternatives ?? []).find((set) => set.every((dep) => owned.has(dep)));
+    alt?.forEach(push);
+  }
+  return closure;
+}
 
 interface ParsedRubricCriterion {
   id?: string;
@@ -555,10 +593,12 @@ describe('Beelzebub v2 Curriculum, Visual Specs & Capstone Integrity', () => {
       if (track.id === 'full-staff') {
         expect(track.coreChapterIds).toEqual(ALL_CHAPTERS.map((ch) => ch.id));
       } else {
-        const expected = ALL_CHAPTERS.filter((ch) =>
+        const tagged = ALL_CHAPTERS.filter((ch) =>
           ch.roleCoreTracks?.includes(track.id as Exclude<typeof track.id, 'full-staff'>),
         ).map((ch) => ch.id);
-        expect(track.coreChapterIds, `${track.id} coreChapterIds drift`).toEqual(expected);
+        expect(track.coreChapterIds, `${track.id} coreChapterIds 1:1 parity with roleCoreTracks`).toEqual(
+          tagged,
+        );
       }
     }
 
@@ -710,6 +750,149 @@ describe('Beelzebub v2 Curriculum, Visual Specs & Capstone Integrity', () => {
       expect(componentSrc, `${relComponentPath} must not contain external URLs`).not.toMatch(/https?:\/\//i);
       expect(componentSrc, `${relComponentPath} must contain zero Unicode emojis`).not.toMatch(unicodeEmojiRe);
     }
+  });
+});
+
+describe('Role Track & Prerequisite Graph Audit', () => {
+  const ALL_IDS = ALL_CHAPTERS.map((ch) => ch.id);
+  const CAPSTONE_IDS = CAPSTONES.map((cap) => cap.id);
+
+  function expectNoDuplicates(values: readonly string[], label: string): void {
+    const dupes = values.filter((value, idx) => values.indexOf(value) !== idx);
+    expect(dupes, `${label} has duplicates`).toEqual([]);
+  }
+
+  it('covers all 54 chapters and 8 capstones in the prerequisite map with known ids only', () => {
+    expect(Object.keys(CHAPTER_PREREQUISITES).sort()).toEqual([...ALL_IDS].sort());
+    expect(Object.keys(CAPSTONE_PREREQUISITES).sort()).toEqual([...CAPSTONE_IDS].sort());
+    expect(CAPSTONE_IDS).toHaveLength(8);
+  });
+
+  it('reports zero cycles, zero missing ids and zero role gaps for the real graph', () => {
+    const report = validatePrerequisiteGraph(ALL_IDS);
+    expect(report.cycles).toEqual([]);
+    expect(report.missingIds).toEqual([]);
+    expect(report.roleGaps).toEqual([]);
+    expect(report.valid).toBe(true);
+  });
+
+  it('detects cycles, unknown ids and role gaps when the inputs are broken', () => {
+    expect(detectPrerequisiteCycles({ a: ['b'], b: ['c'], c: ['a'], d: ['a'] })).toHaveLength(1);
+    expect(detectPrerequisiteCycles({ a: ['a'] })).toEqual([['a', 'a']]);
+    expect(detectPrerequisiteCycles({ a: ['b'], b: [], c: ['a', 'b'] })).toEqual([]);
+
+    const subset = validatePrerequisiteGraph(ALL_IDS.filter((id) => id !== 'ch-5-3'));
+    expect(subset.valid).toBe(false);
+    expect(subset.missingIds).toContain('ch-5-3');
+  });
+
+  it('keeps every role plan duplicate-free, known-id-only and prerequisite-closed', () => {
+    const chapterSet = new Set(ALL_IDS);
+    const capSet = new Set(CAPSTONE_IDS);
+    const incidents = new Set(ROLE_TRACKS['full-staff'].keyIncidents);
+    for (const role of ROLE_TRACK_LIST) {
+      expectNoDuplicates(role.coreChapterIds, `${role.id} coreChapterIds`);
+      expectNoDuplicates(role.coreCapstones, `${role.id} coreCapstones`);
+      expectNoDuplicates(role.electiveCapstones ?? [], `${role.id} electiveCapstones`);
+      expectNoDuplicates(role.keyIncidents, `${role.id} keyIncidents`);
+      for (const id of role.coreChapterIds) {
+        expect(chapterSet.has(id), `${role.id} unknown chapter ${id}`).toBe(true);
+      }
+      for (const id of [...role.coreCapstones, ...(role.electiveCapstones ?? [])]) {
+        expect(capSet.has(id), `${role.id} unknown capstone ${id}`).toBe(true);
+      }
+      for (const id of role.keyIncidents) {
+        expect(incidents.has(id), `${role.id} unknown incident ${id}`).toBe(true);
+      }
+      const electiveOverlap = (role.electiveCapstones ?? []).filter((id) => role.coreCapstones.includes(id));
+      expect(electiveOverlap, `${role.id} lists a capstone as both core and elective`).toEqual([]);
+
+      // Every in-role chapter has its required prerequisites (and one alternative set) in the role too.
+      const owned = new Set(role.coreChapterIds);
+      for (const id of role.coreChapterIds) {
+        const spec = CHAPTER_PREREQUISITES[id];
+        for (const dep of spec.required) {
+          expect(owned.has(dep), `${role.id}: ${id} requires ${dep}`).toBe(true);
+        }
+        if (spec.alternatives && spec.alternatives.length > 0) {
+          expect(
+            spec.alternatives.some((set) => set.every((dep) => owned.has(dep))),
+            `${role.id}: ${id} has no satisfiable alternative prerequisite set`,
+          ).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('makes every role coreCapstone fully reachable from that role\'s coreChapterIds', () => {
+    expect(ROLE_TRACK_LIST).toHaveLength(5);
+    for (const role of ROLE_TRACK_LIST) {
+      const owned = new Set(role.coreChapterIds);
+      for (const capId of role.coreCapstones) {
+        const spec = CAPSTONE_PREREQUISITES[capId];
+        for (const id of spec.requiredChapters) {
+          expect(owned.has(id), `${role.id}/${capId} missing ${id}`).toBe(true);
+        }
+        if (spec.alternativeTracks) {
+          expect(
+            spec.alternativeTracks.some((track) => track.chapterIds.every((id) => owned.has(id))),
+            `${role.id}/${capId} lacks a complete alternative track`,
+          ).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('moves cap-03 to elective for applied-genai and adds cap-01 with its data/container/serving/deploy path', () => {
+    const genai = ROLE_TRACKS['applied-genai'];
+    expect(genai.coreCapstones).toEqual(['cap-01', 'cap-05', 'cap-06', 'cap-07']);
+    expect(genai.electiveCapstones).toEqual(['cap-03']);
+    expect(genai.coreCapstones).not.toContain('cap-03');
+    for (const id of [
+      'ch-1-1', 'ch-1-2', 'ch-1-3', 'ch-1-4',
+      'ch-5-1', 'ch-5-2', 'ch-5-3', 'ch-5-4', 'ch-5-5', 'ch-5-6',
+      'ch-4-4', 'ch-6-3', 'ch-6-4',
+    ]) {
+      expect(genai.coreChapterIds, `applied-genai missing ${id}`).toContain(id);
+    }
+    // Go/Rust chapters stay optional for GenAI, with unrestricted browsing intact.
+    for (const id of ['ch-3-1', 'ch-3-2', 'ch-3-3', 'ch-3-4', 'ch-3-5']) {
+      expect(genai.coreChapterIds).not.toContain(id);
+    }
+    // Platform/SRE still requires cap-03 and therefore owns the Go/Rust path.
+    expect(ROLE_TRACKS['platform-sre'].coreCapstones).toContain('cap-03');
+    expect(ROLE_TRACKS['platform-sre'].electiveCapstones).toBeUndefined();
+  });
+
+  it('orders every role so each in-scope prerequisite precedes its dependents', () => {
+    for (const role of ROLE_TRACK_LIST) {
+      const ordered = generateRecommendedRoleOrder(role.id, ALL_CHAPTERS);
+      const orderedIds = ordered.map((ch) => ch.id);
+      expect(orderedIds.length, `${role.id} order length`).toBe(role.coreChapterIds.length);
+      expect([...orderedIds].sort(), `${role.id} order is a permutation`).toEqual(
+        [...role.coreChapterIds].sort(),
+      );
+      expectNoDuplicates(orderedIds, `${role.id} recommended order`);
+      const index = new Map(orderedIds.map((id, idx) => [id, idx]));
+      for (const id of orderedIds) {
+        const spec = CHAPTER_PREREQUISITES[id];
+        for (const dep of spec.required) {
+          expect(index.has(dep), `${role.id}: ${id} prerequisite ${dep} absent`).toBe(true);
+          expect(index.get(dep)!, `${role.id}: ${dep} must precede ${id}`).toBeLessThan(index.get(id)!);
+        }
+        const chosen = (spec.alternatives ?? []).find((set) => set.every((dep) => index.has(dep)));
+        for (const dep of chosen ?? []) {
+          expect(index.get(dep)!, `${role.id}: ${dep} must precede ${id}`).toBeLessThan(index.get(id)!);
+        }
+      }
+    }
+  });
+
+  it('degrades cleanly when only a subset of chapters is loaded', () => {
+    const subset = ALL_CHAPTERS.filter((ch) => ['ch-0-3', 'ch-1-1', 'ch-1-3', 'ch-3-1'].includes(ch.id));
+    const ordered = generateRecommendedRoleOrder('data-engineer', subset).map((ch) => ch.id);
+    expect(ordered).toEqual(['ch-0-3', 'ch-1-1', 'ch-1-3']);
+    expect(generateRecommendedRoleOrder('full-staff', [])).toEqual([]);
   });
 });
 

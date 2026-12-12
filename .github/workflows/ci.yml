@@ -61,10 +61,10 @@ jobs:
                 throw new Error(`Network call forbidden in pure module ${file}`);
               }
             }
-            for (const file of [...walk("src/components"), ...walk("src/labs")]) {
+            for (const file of [...walk("src/components"), ...walk("src/labs"), ...walk("src/curriculum"), ...walk("src/data")]) {
               const src = fs.readFileSync(file, "utf8");
               if (/\b(?:fetch|XMLHttpRequest|WebSocket|sendBeacon)\s*\(/.test(src)) {
-                throw new Error(`Network call forbidden in offline UI module ${file}`);
+                throw new Error(`Network call forbidden in offline UI/data module ${file}`);
               }
             }
             if (!fs.existsSync("dist/sql-wasm.wasm")) {
@@ -91,17 +91,24 @@ jobs:
         working-directory: exercises/python
         run: uv sync --frozen
 
-      - name: Run offline Python, SQL-DE, DSA, GenAI, Data-Platform, Privacy, IaC, Capstone, Incident, Cloud-Lab, and Colab-Lab suites
+      - name: Run offline Python, SQL-DE, Analytics, Math, DSA, GenAI, Data-Platform, Privacy, IaC, Kata/Exam Runners, Capstone Conformance & Portfolio Packet, Local-Labs, Incident, Cloud-Lab, and Colab-Lab suites
         run: |
-          exercises/python/.venv/bin/pytest -q \
+          BEELZEBUB_TARGET=solutions exercises/python/.venv/bin/pytest -q \
+            exercises/test_kata_runner.py \
+            exercises/test_exam_runner.py \
             exercises/python \
             exercises/sql-de \
+            exercises/analytics \
+            exercises/math \
             exercises/dsa \
             exercises/genai \
             exercises/data-platform \
             exercises/privacy \
             exercises/iac \
             capstones/tools/test_capstone_tools.py \
+            capstones/tools/test_conformance.py \
+            capstones/tools/test_portfolio_packet.py \
+            local-labs/test_local_labs.py \
             incidents/test_incidents.py \
             cloud-labs/tools/test_cloud_audit.py \
             colab-labs/tools/test_colab_labs.py

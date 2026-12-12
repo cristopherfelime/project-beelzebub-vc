@@ -1,0 +1,34 @@
+TICKET: FIN-2026-1121 — Daily Merchant Revenue Mismatch (MYR / SGD)
+====================================================================
+From: Mei Ling (Finance Operations)
+To:   Data & Analytics On-Call
+Date: 2026-11-21 09:40 MYT
+
+Hi team,
+
+We cannot sign off the 2026-11-20 merchant payout batch. Three issues came up
+during morning close:
+
+1. Our Finance close sheet for 2026-11-20 MYR shows net settled revenue of
+   14,950 sen (RM 149.50), while Product's dashboard shows 18,750 sen for the
+   same date, and the batch report job emitted a completely different figure.
+2. The batch summary JSON contains a single "combined_net_minor" headline that
+   adds Malaysian Ringgit (MYR) sen and Singapore Dollar (SGD) cents together.
+   Our auditors flagged this immediately — we must NEVER sum unlike currencies.
+3. When we re-ran the job filtered to merchant M-007 (who only had cancelled
+   orders on 2026-11-20), the report script threw a ZeroDivisionError.
+
+Notes from Product Analytics (Hafiz):
+- Please do NOT break our baseline product activity summary
+  (build_baseline_product_report). Our adoption tracker reads total event
+  counts and distinct merchant counts from that output every hour.
+
+--------------------------------------------------------------------
+PR REVIEWER CHANGE REQUEST (to address in work/DELIVERABLES.md):
+--------------------------------------------------------------------
+Reviewer (Staff Analytics Engineer):
+"Before we approve the hotfix and run the backfill for 2026-11-19..2026-11-21:
+ (a) What happens if a filtered merchant or date slice has zero settled orders
+     (for example, cancellations only or an empty slice)?
+ (b) How does your patch and test suite prevent MYR and SGD minor units from
+     ever being summed into one monetary total again?"

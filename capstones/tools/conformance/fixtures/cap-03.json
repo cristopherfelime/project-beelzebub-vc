@@ -1,0 +1,74 @@
+{
+  "capstone_id": "cap-03",
+  "fixture_version": "2026.12.v1",
+  "operation": "process_bounded_pool",
+  "cases": [
+    {
+      "case_id": "cap03-bounded-deterministic",
+      "description": "Deterministic ordered output under bounded concurrency across repeated runs with zero leaked handles.",
+      "essential": true,
+      "repeat": 2,
+      "rubric_criteria": ["core-concurrency-memory", "automated-tests-race-safety"],
+      "payload": {
+        "workers": 3,
+        "queue_capacity": 4,
+        "cancel_at_index": null,
+        "fail_at_index": null,
+        "items": [
+          {"id": "k-00", "value": 101},
+          {"id": "k-01", "value": 202},
+          {"id": "k-02", "value": 303},
+          {"id": "k-03", "value": 404},
+          {"id": "k-04", "value": 505},
+          {"id": "k-05", "value": 606},
+          {"id": "k-06", "value": 707},
+          {"id": "k-07", "value": 808},
+          {"id": "k-08", "value": 909},
+          {"id": "k-09", "value": 1010}
+        ]
+      }
+    },
+    {
+      "case_id": "cap03-cancellation-cleanup",
+      "description": "Explicit cancellation stops work cleanly at cancel_at_index and releases all handles.",
+      "essential": true,
+      "repeat": 1,
+      "rubric_criteria": ["cancellation-error-handling"],
+      "payload": {
+        "workers": 2,
+        "queue_capacity": 2,
+        "cancel_at_index": 3,
+        "fail_at_index": null,
+        "items": [
+          {"id": "c-00", "value": 11},
+          {"id": "c-01", "value": 22},
+          {"id": "c-02", "value": 33},
+          {"id": "c-03", "value": 44},
+          {"id": "c-04", "value": 55},
+          {"id": "c-05", "value": 66}
+        ]
+      }
+    },
+    {
+      "case_id": "cap03-error-propagation-cleanup",
+      "description": "Item error propagates exact item_index while preserving input order and closing all handles.",
+      "essential": true,
+      "repeat": 1,
+      "rubric_criteria": ["cancellation-error-handling", "core-concurrency-memory"],
+      "payload": {
+        "workers": 2,
+        "queue_capacity": 2,
+        "cancel_at_index": null,
+        "fail_at_index": 4,
+        "items": [
+          {"id": "e-00", "value": 7},
+          {"id": "e-01", "value": 14},
+          {"id": "e-02", "value": 21},
+          {"id": "e-03", "value": 28},
+          {"id": "e-04", "value": 35},
+          {"id": "e-05", "value": 42}
+        ]
+      }
+    }
+  ]
+}

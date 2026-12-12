@@ -1,0 +1,11 @@
+{
+  "variant_id": "maint-platform-v2",
+  "section_id": "maintenance",
+  "title": "Canary rollout promoted with no traffic (platform / SRE / MLOps)",
+  "roles": ["platform-sre", "mlops", "applied-genai", "full-staff"],
+  "seed": 20261212,
+  "fixture_version": "2026.12.v1",
+  "sut_modules": ["rollout"],
+  "required_files": ["rollout/engine.py", "rollout/gate.py", "rollout/health.py", "rollout/policy.py"],
+  "superseded_tests": []
+}

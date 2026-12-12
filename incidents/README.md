@@ -54,12 +54,13 @@ Keep `broken_service/` pristine as the baseline and work inside an isolated, git
 | `inc-09-db-deadlock-migration-lock` | `ledger-service` concurrent transfer aborts & migration query stall | `app.log`, `pg_locks_dump.txt` | `ledger_migrator.py` | `exercises/python/.venv/bin/python incidents/arena.py init inc-09-db-deadlock-migration-lock` |
 | `inc-10-docker-dns-split-listener` | `consumer-api` / `redpanda` Compose unreachability & image hygiene | `app.log`, `docker_inspect.txt` | `consumer_api.py`, `Dockerfile`, `docker-compose.yml`, `.dockerignore` | `exercises/python/.venv/bin/python incidents/arena.py init inc-10-docker-dns-split-listener` |
 | `inc-11-privacy-pii-erasure-leak` | `sea-fintech-rag-pipeline` RAG PII leak, DSAR zombie data & residency drift | `app.log`, `dsar_audit_report.csv`, `residency_scan.txt` | `privacy_pipeline.py`, `residency_config.json` | `exercises/python/.venv/bin/python incidents/arena.py init inc-11-privacy-pii-erasure-leak` |
+| `inc-12-revenue-reconciliation` | `merchant-revenue-ledger` Finance vs Product multi-currency reconciliation & cutoff drift | `app.log`, `finance_vs_product_ticket.txt`, `merchant_settlement_sample.jsonl`, `reconciliation_diff.csv` | `ingest.py`, `transform.py`, `report.py`, `test_service.py`, `DELIVERABLES.md` | `exercises/python/.venv/bin/python incidents/arena.py init inc-12-revenue-reconciliation` |
 
 ---
 
 ## Automated Harness Validation
 
-Verify that all 11 incident alerts, progressive hints, spoiler-free `broken_service/` baselines, passing `reference_fix/` implementations, and `arena.py` `work/` lifecycles behave deterministically:
+Verify that all 12 incident alerts, progressive hints, spoiler-free `broken_service/` baselines, passing `reference_fix/` implementations, and `arena.py` `work/` lifecycles behave deterministically:
 
 ```bash
 exercises/python/.venv/bin/pytest -q incidents/test_incidents.py

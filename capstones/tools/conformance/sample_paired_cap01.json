@@ -1,0 +1,312 @@
+{
+  "verify_report": {
+    "schema_version": "beelzebub.verify_report.v2",
+    "rubric_version": "2026.12.v1",
+    "capstone_id": "cap-01",
+    "mode": "solo",
+    "verification_run_id": "vrun-cap-01-a533575a4562b1fea52b1f99",
+    "verified_passed": true,
+    "conformance_passed": true,
+    "essential_checks_skipped": false,
+    "dirty_working_tree": false,
+    "passing_score": 80,
+    "max_score": 100,
+    "max_achievable_score": 100,
+    "git_audit_passed": true,
+    "git_audit_digest": "e55146a894d97e10a0b07ff69265e78852287664725c4bccb381579a29ea4942",
+    "submission_digest": "sha256:0075bbf1fb28cd076c58c036c54bdb924f17ddd17eb37b645fbefc3847ebf418",
+    "tests_passed": true,
+    "checks": [
+      {
+        "id": "git-hygiene-clean",
+        "category": "git",
+        "passed": true,
+        "skipped": false,
+        "essential": true,
+        "detail": "No committed .env/.envrc, build artifacts, or secret patterns detected."
+      },
+      {
+        "id": "git-conventional-commits",
+        "category": "git",
+        "passed": true,
+        "skipped": false,
+        "essential": true,
+        "detail": "Conventional commit rate: 100.0% (minimum required: 80.0%)."
+      },
+      {
+        "id": "git-working-tree-clean",
+        "category": "git",
+        "passed": true,
+        "skipped": false,
+        "essential": true,
+        "detail": "Working tree is clean (excluding untracked generated reports)."
+      },
+      {
+        "id": "git-require-tag",
+        "category": "git",
+        "passed": true,
+        "skipped": false,
+        "essential": true,
+        "detail": "Found 1 annotated tag(s) (1 total tag(s))."
+      },
+      {
+        "id": "git-max-direct-main",
+        "category": "git",
+        "passed": true,
+        "skipped": false,
+        "essential": true,
+        "detail": "Direct single-parent commits on main: 0 (max allowed: 0)."
+      },
+      {
+        "id": "execution-plans-present",
+        "category": "artifacts",
+        "passed": true,
+        "skipped": false,
+        "detail": "Found non-empty docs/EXECUTION_PLANS.md."
+      },
+      {
+        "id": "lakehouse-src-and-tests",
+        "category": "artifacts",
+        "passed": true,
+        "skipped": false,
+        "detail": "Found 1 src/*.py file(s) and 1 Python test file(s)."
+      },
+      {
+        "id": "learner-tests-non-trivial",
+        "category": "tests",
+        "passed": true,
+        "skipped": false,
+        "essential": true,
+        "detail": "Detected 1/1 non-trivial test function(s) across 1 Python test file(s)."
+      },
+      {
+        "id": "pytest-suite",
+        "category": "tests",
+        "passed": true,
+        "skipped": false,
+        "essential": true,
+        "detail": "[exercises/python/.venv/bin/pytest] .                                                                        [100%] | 1 passed in 0.00s"
+      },
+      {
+        "id": "conformance-adapter",
+        "category": "conformance",
+        "passed": true,
+        "skipped": false,
+        "essential": true,
+        "detail": "Resolved learner adapter via beelzebub_adapter.py (python beelzebub_adapter.py)."
+      },
+      {
+        "id": "conformance.cap01-idempotent-replay",
+        "category": "conformance",
+        "passed": true,
+        "skipped": false,
+        "essential": true,
+        "detail": "Passed conformance case cap01-idempotent-replay."
+      },
+      {
+        "id": "conformance.cap01-scd2-multichange-and-backfill",
+        "category": "conformance",
+        "passed": true,
+        "skipped": false,
+        "essential": true,
+        "detail": "Passed conformance case cap01-scd2-multichange-and-backfill."
+      }
+    ],
+    "failed_checks": [],
+    "rubric_coverage": [
+      {
+        "criterion_id": "medallion-lazy-pipeline",
+        "max_score": 25,
+        "automated_checks": [
+          "lakehouse-src-and-tests",
+          "conformance.cap01-idempotent-replay"
+        ],
+        "automated_passed": true,
+        "reviewer_required": true,
+        "essential": true,
+        "max_achievable_score": 25
+      },
+      {
+        "criterion_id": "scd2-idempotency",
+        "max_score": 25,
+        "automated_checks": [
+          "conformance.cap01-idempotent-replay",
+          "conformance.cap01-scd2-multichange-and-backfill"
+        ],
+        "automated_passed": true,
+        "reviewer_required": false,
+        "essential": true,
+        "max_achievable_score": 25
+      },
+      {
+        "criterion_id": "dq-assertions-tests",
+        "max_score": 20,
+        "automated_checks": [
+          "pytest-suite",
+          "learner-tests-non-trivial",
+          "conformance.cap01-idempotent-replay",
+          "conformance.cap01-scd2-multichange-and-backfill"
+        ],
+        "automated_passed": true,
+        "reviewer_required": false,
+        "essential": true,
+        "max_achievable_score": 20
+      },
+      {
+        "criterion_id": "storage-sql-diagnostics",
+        "max_score": 15,
+        "automated_checks": [
+          "execution-plans-present"
+        ],
+        "automated_passed": true,
+        "reviewer_required": true,
+        "essential": false,
+        "max_achievable_score": 15
+      },
+      {
+        "criterion_id": "git-hygiene-audit",
+        "max_score": 15,
+        "automated_checks": [
+          "git_audit"
+        ],
+        "automated_passed": true,
+        "reviewer_required": false,
+        "essential": true,
+        "max_achievable_score": 15
+      }
+    ],
+    "verified_at": "2026-12-12T01:02:20Z",
+    "suggested_grade_skeleton": {
+      "capstoneId": "cap-01",
+      "mode": "solo",
+      "graderAgent": "Beelzebub Deterministic Pre-Verifier",
+      "graderType": "automated-precheck",
+      "reviewStatus": "pending-review",
+      "status": "provisional",
+      "provisional": true,
+      "rubricVersion": "2026.12.v1",
+      "verificationRunId": "vrun-cap-01-a533575a4562b1fea52b1f99",
+      "gitAuditDigest": "e55146a894d97e10a0b07ff69265e78852287664725c4bccb381579a29ea4942",
+      "submissionDigest": "sha256:0075bbf1fb28cd076c58c036c54bdb924f17ddd17eb37b645fbefc3847ebf418",
+      "maxAchievableScore": 100,
+      "conformancePassed": true,
+      "totalScore": 100,
+      "maxScore": 100,
+      "passed": false,
+      "summary": "Provisional automated pre-check passed; pair with a reviewed GRADE_REPORT.json to award credit.",
+      "rubricScores": [
+        {
+          "criterionId": "medallion-lazy-pipeline",
+          "label": "Bronze-Silver-Gold Lazy Pushdown Pipeline",
+          "score": 25,
+          "maxScore": 25,
+          "passed": false,
+          "notes": "Provisional ceiling 25/25; requires offline human or AI rubric review."
+        },
+        {
+          "criterionId": "scd2-idempotency",
+          "label": "SCD Type 2 History & True Replay Idempotency",
+          "score": 25,
+          "maxScore": 25,
+          "passed": false,
+          "notes": "Automated checks passed (ceiling 25/25); provisional until review finalization."
+        },
+        {
+          "criterionId": "dq-assertions-tests",
+          "label": "Data Quality Assertions & Offline Pytest Suite",
+          "score": 20,
+          "maxScore": 20,
+          "passed": false,
+          "notes": "Automated checks passed (ceiling 20/20); provisional until review finalization."
+        },
+        {
+          "criterionId": "storage-sql-diagnostics",
+          "label": "Execution Plan, Partitioning & Cost Guardrails",
+          "score": 15,
+          "maxScore": 15,
+          "passed": false,
+          "notes": "Provisional ceiling 15/15; requires offline human or AI rubric review."
+        },
+        {
+          "criterionId": "git-hygiene-audit",
+          "label": "Solo Git Hygiene & `git_audit.py` Pass",
+          "score": 15,
+          "maxScore": 15,
+          "passed": false,
+          "notes": "Automated checks passed (ceiling 15/15); provisional until review finalization."
+        }
+      ],
+      "gitHygieneNotes": [
+        "audit_passed=True",
+        "audit_digest=e55146a894d97e10a0b07ff69265e78852287664725c4bccb381579a29ea4942",
+        "conventional_rate=1.0, direct_main=0, real_reverts=0, annotated_tags=1"
+      ],
+      "revisionRequests": [],
+      "gradedAt": 0
+    }
+  },
+  "grade_report": {
+    "capstoneId": "cap-01",
+    "mode": "solo",
+    "graderAgent": "human-reviewer-offline",
+    "graderType": "human-offline",
+    "reviewStatus": "reviewed",
+    "rubricVersion": "2026.12.v1",
+    "verificationRunId": "vrun-cap-01-a533575a4562b1fea52b1f99",
+    "gitAuditDigest": "e55146a894d97e10a0b07ff69265e78852287664725c4bccb381579a29ea4942",
+    "submissionDigest": "sha256:0075bbf1fb28cd076c58c036c54bdb924f17ddd17eb37b645fbefc3847ebf418",
+    "provisional": false,
+    "totalScore": 97,
+    "maxScore": 100,
+    "passed": true,
+    "summary": "Offline human review paired with deterministic verifier v2 report for cap-01.",
+    "rubricScores": [
+      {
+        "criterionId": "medallion-lazy-pipeline",
+        "label": "Bronze-Silver-Gold Lazy Pushdown Pipeline",
+        "score": 24,
+        "maxScore": 25,
+        "passed": true,
+        "notes": "Verified lazy scan and deterministic Bronze/Silver/Gold partition outputs."
+      },
+      {
+        "criterionId": "scd2-idempotency",
+        "label": "SCD Type 2 History & True Replay Idempotency",
+        "score": 25,
+        "maxScore": 25,
+        "passed": true,
+        "notes": "Replay convergence, non-overlapping valid_from/valid_to, and backfill correction verified."
+      },
+      {
+        "criterionId": "dq-assertions-tests",
+        "label": "Data Quality Assertions & Offline Pytest Suite",
+        "score": 19,
+        "maxScore": 20,
+        "passed": true,
+        "notes": "Decimal minor-unit totals, quarantine routing, and offline pytest suite verified."
+      },
+      {
+        "criterionId": "storage-sql-diagnostics",
+        "label": "Execution Plan, Partitioning & Cost Guardrails",
+        "score": 14,
+        "maxScore": 15,
+        "passed": true,
+        "notes": "EXPLAIN plan demonstrates Hive partition pruning on event_date."
+      },
+      {
+        "criterionId": "git-hygiene-audit",
+        "label": "Solo Git Hygiene & `git_audit.py` Pass",
+        "score": 15,
+        "maxScore": 15,
+        "passed": true,
+        "notes": "Clean feature-branch merge, annotated release tag, and zero hygiene findings."
+      }
+    ],
+    "gitHygieneNotes": [
+      "audit_passed=True",
+      "audit_digest=e55146a894d97e10a0b07ff69265e78852287664725c4bccb381579a29ea4942"
+    ],
+    "revisionRequests": [],
+    "gradedAt": 1797062400000
+  }
+}

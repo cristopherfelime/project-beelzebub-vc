@@ -1,0 +1,49 @@
+{
+  "schema_version": "beelzebub.portfolio_packet.v1",
+  "policy_version": "2026.12.v1",
+  "fixture_version": "2026.12.v1",
+  "project_id": "cap-01-lifecycle",
+  "capstone_id": "cap-01",
+  "status": "passed",
+  "packet_digest": "sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+  "baseline_submission_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+  "release_v2_submission_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+  "follow_up_change_verified": true,
+  "regression_test": {
+    "test_file": "tests/test_release_v2_regression.py",
+    "failed_on_baseline": true,
+    "passed_on_release_v2": true,
+    "intentional_output_change": true
+  },
+  "benchmark_reproduced": true,
+  "benchmark_summary": {
+    "preset": "small",
+    "fixture_rows": 1200,
+    "runs": 3,
+    "execution_mode": "offline-fixture",
+    "median_ms": 2.45,
+    "min_ms": 2.1,
+    "max_ms": 2.8,
+    "device_constraints": {
+      "python_version": "3.12",
+      "platform": "Linux",
+      "machine": "x86_64",
+      "cpu_count": 4
+    }
+  },
+  "reviewed_by_type": "human-offline",
+  "artifact_references": [
+    "README.md",
+    "docs/ARCHITECTURE.md",
+    "docs/DATA_DICTIONARY.md",
+    "docs/ADR_001_DECISION.md",
+    "docs/BENCHMARK_METHOD.md",
+    "docs/INCIDENT_TIMELINE.md",
+    "docs/PR_AND_REVIEW.md",
+    "PACKET_INPUTS.json"
+  ],
+  "limitations": [
+    "Measured locally on synthetic offline fixtures (small preset, 1200 rows); timings are hardware-dependent and not cloud warehouse throughput claims."
+  ],
+  "generated_at": "2026-12-12T08:00:00Z"
+}

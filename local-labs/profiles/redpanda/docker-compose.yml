@@ -1,0 +1,49 @@
+# Beelzebub optional local lab: redpanda
+# Scoped compose project: beelzebub-lab-redpanda (always started via labctl.py with -p).
+# Loopback-only broker and admin ports, isolated network, disposable project-scoped volume.
+name: beelzebub-lab-redpanda
+
+services:
+  redpanda:
+    image: docker.redpanda.com/redpandadata/redpanda:v24.2.8
+    pull_policy: never
+    command:
+      - redpanda
+      - start
+      - --smp
+      - "1"
+      - --memory
+      - "1G"
+      - --reserve-memory
+      - "0M"
+      - --overprovisioned
+      - --node-id
+      - "0"
+      - --check=false
+      - --kafka-addr
+      - internal://0.0.0.0:9092,external://0.0.0.0:19192
+      - --advertise-kafka-addr
+      - internal://redpanda:9092,external://127.0.0.1:19192
+      - --admin-addr
+      - 0.0.0.0:9644
+    ports:
+      - "127.0.0.1:19192:19192"
+      - "127.0.0.1:19644:9644"
+    volumes:
+      - redpanda-data:/var/lib/redpanda/data
+    networks:
+      - lab
+    mem_limit: 1536m
+    cpus: 1.0
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+networks:
+  lab:
+    driver: bridge
+
+volumes:
+  redpanda-data: {}

@@ -1,0 +1,12 @@
+beelzebub_lab_dbt:
+  target: lab
+  outputs:
+    lab:
+      type: postgres
+      host: warehouse
+      port: 5432
+      user: lab_user
+      pass: "{{ env_var('LAB_DBT_PASSWORD', 'lab_only_synthetic') }}"
+      dbname: lab
+      schema: analytics
+      threads: 2

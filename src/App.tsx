@@ -32,6 +32,7 @@ import type { MlOpsTab } from './labs/MlOpsGenAiLab';
 import type { SystemsTab } from './labs/RustGoLab';
 import type { ScalaSparkTab } from './labs/ScalaSparkLab';
 import {
+  appendEvidenceRecords,
   computeMasteryStats,
   createInitialProgress,
   exportProgressJson,
@@ -39,15 +40,21 @@ import {
   getUnlockedCards,
   importProgressJson,
   loadProgress,
-  saveProgress,
+  MAX_CAPSTONE_GRADE_HISTORY,
+  MAX_GRADUATION_EXAM_ATTEMPTS,
+  saveProgressWithResult,
   scheduleReview,
 } from './state/progressStore';
+import type { SqlExecutionReceipt } from './engines/sqlCrucibleEngine';
 import type {
   AppMode,
   CapstoneGradeRecord,
+  CapstoneVerifyReportSummary,
   CloudLabAuditRecord,
   DiagnosticResultRecord,
+  EvidenceRecord,
   GcpBudgetMode,
+  GraduationExamAttemptRecord,
   InterviewAttemptRecord,
   LabMeta,
   ProgressSnapshot,
@@ -61,6 +68,12 @@ const ChapterReader = lazy(() =>
 );
 const CapstoneHub = lazy(() =>
   import('./components/CapstoneHub').then((m) => ({ default: m.CapstoneHub })),
+);
+const GraduationExamModal = lazy(() =>
+  import('./components/GraduationExamModal').then((m) => ({ default: m.GraduationExamModal })),
+);
+const SupplementalLessonView = lazy(() =>
+  import('./components/SupplementalLessonView').then((m) => ({ default: m.SupplementalLessonView })),
 );
 const InterviewCrucibleModal = lazy(() =>
   import('./components/InterviewCrucibleModal').then((m) => ({
@@ -92,7 +105,8 @@ const RefreshCallbackLab = lazy(() =>
 type AcademyViewState =
   | { kind: 'roadmap' }
   | { kind: 'chapter'; chapterId: string }
-  | { kind: 'capstone'; capstoneId?: string };
+  | { kind: 'capstone'; capstoneId?: string }
+  | { kind: 'supplemental'; lessonId?: string };
 
 interface SandboxDeepLink {
   tab?: string;
@@ -237,8 +251,10 @@ export function App() {
   }, [reading]);
   const [mobileNavOpen, setMobileNavOpen] = useState<boolean>(false);
   const [progress, setProgress] = useState<ProgressSnapshot>(() => loadProgress());
+  const [storageWarning, setStorageWarning] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [crucibleModalMode, setCrucibleModalMode] = useState<'diagnostic' | 'interview' | null>(null);
+  const [graduationExamOpen, setGraduationExamOpen] = useState<boolean>(false);
   const [importText, setImportText] = useState('');
   const [modalNotice, setModalNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
@@ -263,6 +279,7 @@ export function App() {
       lastModalTriggerRef.current = document.activeElement as HTMLElement | null;
     }
     setCrucibleModalMode(null);
+    setGraduationExamOpen(false);
     setModalNotice(null);
     setConfirmReset(false);
     setModalOpen(true);
@@ -285,6 +302,7 @@ export function App() {
       lastModalTriggerRef.current = document.activeElement as HTMLElement | null;
     }
     setModalOpen(false);
+    setGraduationExamOpen(false);
     setMobileNavOpen(false);
     setCrucibleModalMode(initialTab);
   }, []);
@@ -304,8 +322,31 @@ export function App() {
     }
   }, []);
 
+  const openGraduationExamModal = useCallback(() => {
+    if (typeof document !== 'undefined') {
+      lastModalTriggerRef.current = document.activeElement as HTMLElement | null;
+    }
+    setModalOpen(false);
+    setCrucibleModalMode(null);
+    setMobileNavOpen(false);
+    setGraduationExamOpen(true);
+  }, []);
+
+  const closeGraduationExamModal = useCallback(() => {
+    setGraduationExamOpen(false);
+    const trigger = lastModalTriggerRef.current;
+    if (trigger && typeof window !== 'undefined') {
+      window.requestAnimationFrame(() => {
+        if (trigger.isConnected) {
+          trigger.focus();
+        }
+      });
+    }
+  }, []);
+
   useEffect(() => {
-    saveProgress(progress);
+    const result = saveProgressWithResult(progress);
+    setStorageWarning(result.ok ? null : (result.message ?? 'Unable to persist progress locally.'));
   }, [progress]);
 
   useEffect(() => {
@@ -646,6 +687,34 @@ export function App() {
     setMobileNavOpen(false);
   }, []);
 
+  const handleOpenSupplemental = useCallback((lessonId?: string) => {
+    setMode('academy');
+    setAcademyView({ kind: 'supplemental', lessonId });
+    setMobileNavOpen(false);
+    if (lessonId) {
+      setProgress((prev) => ({
+        ...prev,
+        lastSupplementalLessonId: lessonId,
+        updatedAt: Date.now(),
+      }));
+    }
+  }, []);
+
+  const handleCompleteSupplemental = useCallback((lessonId: string) => {
+    setProgress((prev) => {
+      const existing = prev.completedSupplementalLessons ?? [];
+      if (existing.includes(lessonId)) {
+        return prev;
+      }
+      return {
+        ...prev,
+        completedSupplementalLessons: [...existing, lessonId],
+        lastSupplementalLessonId: lessonId,
+        updatedAt: Date.now(),
+      };
+    });
+  }, []);
+
   const handleBackToRoadmap = useCallback(() => {
     setMode('academy');
     setAcademyView({ kind: 'roadmap' });
@@ -705,14 +774,120 @@ export function App() {
   }, []);
 
   const handleImportGrade = useCallback((grade: CapstoneGradeRecord) => {
-    setProgress((prev) => ({
-      ...prev,
-      capstoneGrades: {
-        ...prev.capstoneGrades,
-        [grade.capstoneId]: grade,
-      },
-      updatedAt: Date.now(),
-    }));
+    setProgress((prev) => {
+      const nextHistory = [...(prev.capstoneGradeHistory ?? []), grade].slice(
+        -MAX_CAPSTONE_GRADE_HISTORY,
+      );
+      return {
+        ...prev,
+        capstoneGrades: {
+          ...prev.capstoneGrades,
+          [grade.capstoneId]: grade,
+        },
+        capstoneGradeHistory: nextHistory,
+        updatedAt: Date.now(),
+      };
+    });
+  }, []);
+
+  const handleImportPairedCapstone = useCallback(
+    (verifyReport: CapstoneVerifyReportSummary, grade: CapstoneGradeRecord) => {
+      setProgress((prev) => {
+        const nextHistory = [...(prev.capstoneGradeHistory ?? []), grade].slice(
+          -MAX_CAPSTONE_GRADE_HISTORY,
+        );
+        return {
+          ...prev,
+          capstoneGrades: {
+            ...prev.capstoneGrades,
+            [grade.capstoneId]: grade,
+          },
+          capstoneVerifyReports: {
+            ...(prev.capstoneVerifyReports ?? {}),
+            [verifyReport.capstoneId]: verifyReport,
+          },
+          capstoneGradeHistory: nextHistory,
+          updatedAt: Date.now(),
+        };
+      });
+    },
+    [],
+  );
+
+  const handleImportEvidenceRecords = useCallback((records: readonly EvidenceRecord[]) => {
+    // Validate synchronously so the import dialog can catch duplicate or bad reports.
+    setProgress(appendEvidenceRecords(progress, records));
+  }, [progress]);
+
+  const handleUpdateActiveExam = useCallback((exam: GraduationExamAttemptRecord | undefined) => {
+    setProgress((prev) => {
+      const next: ProgressSnapshot = { ...prev, updatedAt: Date.now() };
+      if (exam) {
+        next.activeGraduationExam = exam;
+      } else {
+        delete next.activeGraduationExam;
+      }
+      return next;
+    });
+  }, []);
+
+  const handleCompleteExamAttempt = useCallback(
+    (attempt: GraduationExamAttemptRecord, evidence: EvidenceRecord) => {
+      setProgress((prev) => {
+        const filtered = (prev.graduationExamAttempts ?? []).filter(
+          (a) => a.attemptId !== attempt.attemptId,
+        );
+        const nextAttempts = [...filtered, attempt].slice(-MAX_GRADUATION_EXAM_ATTEMPTS);
+        const existingEvidence = (prev.evidenceRecords ?? []).filter(
+          (e) =>
+            !(
+              e.source === evidence.source &&
+              e.taskId === evidence.taskId &&
+              e.attemptId === evidence.attemptId
+            ),
+        );
+        return appendEvidenceRecords(
+          {
+            ...prev,
+            graduationExamAttempts: nextAttempts,
+            activeGraduationExam: attempt,
+            evidenceRecords: existingEvidence,
+          },
+          [evidence],
+        );
+      });
+    },
+    [],
+  );
+
+  const handleRecordSqlEvidence = useCallback((receipt: SqlExecutionReceipt) => {
+    const now = Date.now();
+    const record: EvidenceRecord = {
+      schemaVersion: 'beelzebub.evidence.v1',
+      policyVersion: '2026.12.v1',
+      taskId: receipt.challengeId,
+      roleId: 'data-engineer',
+      attemptId: `${receipt.attemptId}:${now}`,
+      source: 'browser-sql',
+      target: 'sql-crucible',
+      fixtureVersion: receipt.fixtureVersion,
+      submissionDigest: `sql:${receipt.challengeId}:${receipt.casesPassed}/${receipt.casesTotal}:${now}`,
+      status: receipt.passed && receipt.outcome === 'correct' ? 'passed' : 'failed',
+      checks: [
+        {
+          checkId: 'sqlite_fixtures',
+          label: `${receipt.casesPassed}/${receipt.casesTotal} SQLite fixtures`,
+          points: receipt.casesPassed,
+          maxPoints: Math.max(1, receipt.casesTotal),
+          critical: true,
+          passed: receipt.passed && receipt.outcome === 'correct',
+        },
+      ],
+      reviewedByType: 'automated',
+      completedAt: now,
+      executionMode: 'browser-sim',
+    };
+    setProgress((prev) => appendEvidenceRecords(prev, [record], now));
   }, []);
 
   const hasCurriculumChapters = ALL_CHAPTER_INDEX.length > 0;
@@ -809,6 +984,12 @@ export function App() {
         subtitle: 'Solo AI-graded missions, offline Git team simulation & GitHub PR workflows',
       };
     }
+    if (academyView.kind === 'supplemental') {
+      return {
+        title: 'Supplemental Practice (C1–C3)',
+        subtitle: 'Business analytics reconciliation, engineering math & optional local infrastructure labs',
+      };
+    }
     return {
       title: 'Academy Roadmap',
       subtitle: 'Guided 8-Act visual path across Git, DE, GCP/K8s, Systems & GenAI',
@@ -825,6 +1006,7 @@ export function App() {
     mode === 'sandbox' ||
     academyView.kind === 'chapter' ||
     academyView.kind === 'capstone' ||
+    academyView.kind === 'supplemental' ||
     focusMode;
 
   const isViewingLastChapter =
@@ -1010,6 +1192,25 @@ export function App() {
                     <span>Capstones</span>
                     {passedCapstonesCount > 0 && (
                       <span className="badge badge-ok">{passedCapstonesCount} passed</span>
+                    )}
+                  </span>
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className={`nav-item ${academyView.kind === 'supplemental' ? 'active' : ''}`}
+                onClick={() => handleOpenSupplemental(progress.lastSupplementalLessonId)}
+                aria-current={academyView.kind === 'supplemental' ? 'page' : undefined}
+              >
+                <AcademyIcon name="book" />
+                <span className="nav-item-main">
+                  <span className="nav-item-title">
+                    <span>Analytics &amp; Math</span>
+                    {(progress.completedSupplementalLessons?.length ?? 0) > 0 && (
+                      <span className="badge badge-ok">
+                        {progress.completedSupplementalLessons?.length}/10
+                      </span>
                     )}
                   </span>
                 </span>
@@ -1330,6 +1531,20 @@ export function App() {
           ))}
 
         <main className="content-container">
+          {storageWarning && (
+            <div className="callout callout-warn row-wrap" role="alert" style={{ justifyContent: 'space-between', marginBottom: 14 }}>
+              <span>
+                <strong>Storage Warning:</strong> {storageWarning}
+              </span>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={openProgressModal}
+              >
+                Export Progress JSON
+              </button>
+            </div>
+          )}
           <Suspense fallback={<div className="panel">Loading module...</div>}>
             {mode === 'academy' ? (
               ACT_INDEX.length === 0 ? (
@@ -1437,6 +1652,7 @@ export function App() {
                     onPassQuiz={handlePassQuiz}
                     onJumpToTrack={handleJumpToTrack}
                     onCompleteActivity={handleCompleteActivity}
+                    onOpenSupplemental={handleOpenSupplemental}
                   />
                 )
               ) : academyView.kind === 'capstone' ? (
@@ -1473,9 +1689,25 @@ export function App() {
                     initialCapstoneId={academyView.capstoneId}
                     onBackToRoadmap={handleBackToRoadmap}
                     onImportGrade={handleImportGrade}
+                    onImportPairedCapstone={handleImportPairedCapstone}
                     onImportCloudAudit={handleImportCloudAudit}
                   />
                 )
+              ) : academyView.kind === 'supplemental' ? (
+                <SupplementalLessonView
+                  initialLessonId={academyView.lessonId ?? progress.lastSupplementalLessonId}
+                  completedSupplementalIds={progress.completedSupplementalLessons ?? []}
+                  onSelectLesson={(lessonId) =>
+                    setProgress((prev) => ({
+                      ...prev,
+                      lastSupplementalLessonId: lessonId,
+                      updatedAt: Date.now(),
+                    }))
+                  }
+                  onCompleteSupplemental={handleCompleteSupplemental}
+                  onBackToRoadmap={handleBackToRoadmap}
+                  onOpenChapter={handleOpenChapter}
+                />
               ) : (
                 <RoadmapView
                   acts={roadmapActs}
@@ -1488,6 +1720,10 @@ export function App() {
                   onChangeRoleTrack={handleChangeRoleTrack}
                   onOpenDiagnostic={() => openCrucibleModal('diagnostic')}
                   onOpenInterviewCrucible={() => openCrucibleModal('interview')}
+                  onOpenGraduationExam={openGraduationExamModal}
+                  onImportEvidenceRecords={handleImportEvidenceRecords}
+                  onOpenProgressExport={openProgressModal}
+                  onOpenSupplemental={handleOpenSupplemental}
                 />
               )
             ) : (
@@ -1497,6 +1733,7 @@ export function App() {
                     completedActivities={progress.completedActivities}
                     onCompleteActivity={handleCompleteActivity}
                     initialTab={resolveDeTab(sandboxDeepLink.tab)}
+                    onRecordSqlEvidence={handleRecordSqlEvidence}
                   />
                 )}
                 {activeTrack === 'mlops' && (
@@ -1565,8 +1802,28 @@ export function App() {
             progress={progress}
             onClose={closeCrucibleModal}
             onOpenChapter={handleOpenChapter}
+            onJumpToPractice={handleJumpToTrack}
             onSaveDiagnostic={handleSaveDiagnostic}
             onSaveInterviewAttempt={handleSaveInterviewAttempt}
+          />
+        </Suspense>
+      )}
+
+      {graduationExamOpen && (
+        <Suspense
+          fallback={
+            <div className="modal-backdrop" role="status">
+              <div className="modal-dialog">Loading Offline Graduation Exam...</div>
+            </div>
+          }
+        >
+          <GraduationExamModal
+            roleId={activeRoleTrack}
+            activeExam={progress.activeGraduationExam}
+            priorAttempts={progress.graduationExamAttempts ?? []}
+            onUpdateActiveExam={handleUpdateActiveExam}
+            onCompleteExamAttempt={handleCompleteExamAttempt}
+            onClose={closeGraduationExamModal}
           />
         </Suspense>
       )}

@@ -1,0 +1,11 @@
+{
+  "variant_id": "py-de-v1",
+  "section_id": "python",
+  "title": "Ledger vs bank reconciliation (data engineering)",
+  "roles": ["data-engineer", "full-staff"],
+  "seed": 20261201,
+  "fixture_version": "2026.12.v1",
+  "sut_modules": ["solution"],
+  "required_files": ["solution.py"],
+  "superseded_tests": []
+}

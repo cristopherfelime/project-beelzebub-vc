@@ -1,0 +1,40 @@
+# Beelzebub optional local lab: airflow
+# Scoped compose project: beelzebub-lab-airflow (always started via labctl.py with -p).
+# Loopback-only UI port, isolated network, disposable project-scoped volume,
+# read-only DAG mount, synthetic lab-only credentials.
+name: beelzebub-lab-airflow
+
+services:
+  airflow:
+    image: apache/airflow:2.10.3-python3.12
+    pull_policy: never
+    command: ["standalone"]
+    environment:
+      AIRFLOW__CORE__EXECUTOR: SequentialExecutor
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: sqlite:////opt/airflow/data/airflow.db
+      AIRFLOW__WEBSERVER__SECRET_KEY: lab_only_synthetic
+      _AIRFLOW_WWW_USER_USERNAME: lab_admin
+      _AIRFLOW_WWW_USER_PASSWORD: lab_only_synthetic
+      LAB_DATA_DIR: /opt/airflow/data/partitions
+    ports:
+      - "127.0.0.1:18080:8080"
+    volumes:
+      - ./dags:/opt/airflow/dags:ro
+      - airflow-data:/opt/airflow/data
+    networks:
+      - lab
+    mem_limit: 3072m
+    cpus: 2.0
+    healthcheck:
+      test: ["CMD-SHELL", "airflow db check"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+networks:
+  lab:
+    driver: bridge
+
+volumes:
+  airflow-data: {}

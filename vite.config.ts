@@ -40,6 +40,23 @@ export default defineConfig({
             return 'app-core';
           }
           if (
+            normalized.includes('/src/curriculum/supplementalLessons.ts') ||
+            normalized.includes('/src/components/SupplementalLessonView.tsx') ||
+            normalized.includes('/src/components/AnalyticsReconciliationVisual.tsx') ||
+            normalized.includes('/src/components/MathPracticeVisual.tsx')
+          ) {
+            return 'supplemental-practice';
+          }
+          if (
+            normalized.includes('/src/data/graduationExamBank.ts') ||
+            normalized.includes('/src/components/GraduationExamModal.tsx')
+          ) {
+            return 'graduation-exam';
+          }
+          if (normalized.includes('/src/data/sqlCrucibleFixtures.ts')) {
+            return 'sql-crucible-fixtures';
+          }
+          if (
             normalized.includes('/src/data/') ||
             normalized.includes('/src/curriculum/extras/') ||
             normalized.includes('/src/engines/sqlCrucibleEngine.ts') ||
@@ -51,7 +68,8 @@ export default defineConfig({
           if (
             normalized.includes('/src/labs/DataEngineeringLab.tsx') ||
             normalized.includes('/src/engines/deSimulator.ts') ||
-            normalized.includes('/src/utils/browserSqlRunner.ts')
+            normalized.includes('/src/utils/browserSqlRunner.ts') ||
+            normalized.includes('/src/utils/gradeSqlSubmission.ts')
           ) {
             return 'sandbox-labs-de';
           }

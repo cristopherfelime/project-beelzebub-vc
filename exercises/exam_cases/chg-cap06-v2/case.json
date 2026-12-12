@@ -1,0 +1,11 @@
+{
+  "variant_id": "chg-cap06-v2",
+  "section_id": "change_request",
+  "title": "Capstone 06 model promotion gate: protected slices (MLOps / applied GenAI)",
+  "roles": ["mlops", "applied-genai", "platform-sre", "full-staff"],
+  "seed": 20261222,
+  "fixture_version": "2026.12.v1",
+  "sut_modules": ["gate"],
+  "required_files": ["gate/promote.py", "gate/metrics.py", "gate/schema.py"],
+  "superseded_tests": ["tests/test_promote.py::test_result_shape_is_exact"]
+}

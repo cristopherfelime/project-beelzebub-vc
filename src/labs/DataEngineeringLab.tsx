@@ -27,16 +27,19 @@ import {
 import {
   DESIGN_PUSHBACK_SCENARIOS,
   SQL_CRUCIBLE_CHALLENGES,
+  detectUnsupportedSqliteDialect,
   evaluateDesignDefense,
   evaluateSqlAttempt,
   type DesignDefenseResult,
   type DesignPushbackScenario,
   type SqlEvaluationResult,
+  type SqlExecutionReceipt,
 } from '../engines/sqlCrucibleEngine';
 import {
-  runSqlChallengeInSqlite,
-  type BrowserSqlRunResult,
-} from '../utils/browserSqlRunner';
+  ACTIVE_SQL_FIXTURE_VERSION,
+  gradeSqlSubmission,
+  type SqlGraderFn,
+} from '../utils/gradeSqlSubmission';
 
 export type DeTab = 'kafka' | 'dns' | 'airflow-flink' | 'lakehouse' | 'crucible';
 type CrucibleMode = 'sql' | 'design';
@@ -580,12 +583,6 @@ function formatCountdown(totalSeconds: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
-function isDialectSpecificWarehouseSql(sql: string): boolean {
-  return /\bASOF\s+LEFT\b|\bQUALIFY\b|\bDISTINCT\s+ON\b|\bDATE_TRUNC\b|\bEXTRACT\s*\(\s*EPOCH\b|\bINTERVAL\s+'|\bTIMESTAMP(?:TZ)?\s+'|\bDATE\s+'\d{4}-\d{2}-\d{2}'|\bIS\s+DISTINCT\s+FROM\b|\bMERGE\s+INTO\b|(?:\w+\.)?activity_date\s*-\s*(?:CAST\s*\(|ROW_NUMBER\b|DENSE_RANK\b|[a-z_]\w*|\()|\bDATE_SUB\s*\(|\bDATEADD\s*\(|::\s*[a-z_]\w*/i.test(
-    sql,
-  );
-}
-
 function buildDesignGradingPrompt(
   scenario: DesignPushbackScenario,
   answers: Record<number, string>,
@@ -634,11 +631,15 @@ export function DataEngineeringLab({
   onCompleteActivity,
   initialTab,
   embedded = false,
+  sqlGrader = gradeSqlSubmission,
+  onRecordSqlEvidence,
 }: {
   completedActivities: string[];
   onCompleteActivity: (id: string) => void;
   initialTab?: DeTab;
   embedded?: boolean;
+  sqlGrader?: SqlGraderFn;
+  onRecordSqlEvidence?: (receipt: SqlExecutionReceipt) => void;
 }) {
   const uid = useId();
   const [tab, setTab] = useState<DeTab>(initialTab ?? 'kafka');
@@ -692,7 +693,7 @@ export function DataEngineeringLab({
     Object.fromEntries(SQL_CRUCIBLE_CHALLENGES.map((c) => [c.id, c.starterSql])),
   );
   const [sqlResultById, setSqlResultById] = useState<Record<string, SqlEvaluationResult>>({});
-  const [sqliteRunById, setSqliteRunById] = useState<Record<string, BrowserSqlRunResult>>({});
+  const [sqlReceiptById, setSqlReceiptById] = useState<Record<string, SqlExecutionReceipt>>({});
   const [sqliteRunningId, setSqliteRunningId] = useState<string | null>(null);
   const [showSqliteSeedById, setShowSqliteSeedById] = useState<Record<string, boolean>>({});
   const [showSqlRefById, setShowSqlRefById] = useState<Record<string, boolean>>({});
@@ -709,9 +710,14 @@ export function DataEngineeringLab({
   const [timerRunning, setTimerRunning] = useState<boolean>(false);
   const [copyToast, setCopyToast] = useState<{ kind: 'ok' | 'warn'; text: string } | null>(null);
 
-  const sqliteRunSeqRef = useRef<number>(0);
+  const sqliteRunSeqByIdRef = useRef<Record<string, number>>({});
+  const sqlDraftByIdRef = useRef<Record<string, string>>(sqlDraftById);
   const isMountedRef = useRef<boolean>(true);
   const copyToastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    sqlDraftByIdRef.current = sqlDraftById;
+  }, [sqlDraftById]);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -790,9 +796,32 @@ export function DataEngineeringLab({
 
   const activeSqlDraft = sqlDraftById[activeSqlChallenge.id] ?? activeSqlChallenge.starterSql;
   const activeSqlResult = sqlResultById[activeSqlChallenge.id];
-  const activeSqliteRun = sqliteRunById[activeSqlChallenge.id];
+  const rawActiveSqlReceipt = sqlReceiptById[activeSqlChallenge.id];
+  const activeSqlReceipt =
+    rawActiveSqlReceipt && rawActiveSqlReceipt.submittedSql === activeSqlDraft
+      ? rawActiveSqlReceipt
+      : undefined;
+  const activeSqliteRun = activeSqlReceipt?.primaryRun;
+  const activeDialectCheck = useMemo(
+    () => detectUnsupportedSqliteDialect(activeSqlDraft),
+    [activeSqlDraft],
+  );
   const isSqliteRunning = sqliteRunningId === activeSqlChallenge.id;
-  const hasAttemptedSql = Boolean(activeSqlResult || activeSqliteRun);
+  const hasAttemptedSql = Boolean(activeSqlResult || rawActiveSqlReceipt);
+  const hasAnyVerifiedSqlPass = useMemo(
+    () =>
+      SQL_CRUCIBLE_CHALLENGES.some((ch) => {
+        const receipt = sqlReceiptById[ch.id];
+        const draft = sqlDraftById[ch.id] ?? ch.starterSql;
+        return Boolean(
+          receipt &&
+            receipt.outcome === 'correct' &&
+            receipt.passed &&
+            receipt.submittedSql === draft,
+        );
+      }),
+    [sqlReceiptById, sqlDraftById],
+  );
 
   const activeDesignDrafts = designDraftById[activeDesignScenario.id] ?? {};
   const totalDesignChars = activeDesignScenario.pushbackQuestions.reduce(
@@ -805,29 +834,57 @@ export function DataEngineeringLab({
     [activeDesignScenario, activeDesignDrafts],
   );
 
+  const handleSqlDraftChange = (challengeId: string, nextDraft: string) => {
+    // Invalidate any in-flight or prior execution pass for this challenge on edit
+    sqliteRunSeqByIdRef.current[challengeId] =
+      (sqliteRunSeqByIdRef.current[challengeId] ?? 0) + 1;
+    setSqliteRunningId((prev) => (prev === challengeId ? null : prev));
+    setSqlDraftById((prev) => ({
+      ...prev,
+      [challengeId]: nextDraft,
+    }));
+    setSqlReceiptById((prev) => {
+      if (!prev[challengeId]) {
+        return prev;
+      }
+      const next = { ...prev };
+      delete next[challengeId];
+      return next;
+    });
+  };
+
   const handleRunSqlInSqlite = async () => {
     const challenge = activeSqlChallenge;
     const draft = sqlDraftById[challenge.id] ?? challenge.starterSql;
     const structural = evaluateSqlAttempt(challenge.id, draft);
     setSqlResultById((prev) => ({ ...prev, [challenge.id]: structural }));
 
-    const runSeq = ++sqliteRunSeqRef.current;
+    const runSeq = (sqliteRunSeqByIdRef.current[challenge.id] ?? 0) + 1;
+    sqliteRunSeqByIdRef.current[challenge.id] = runSeq;
     setSqliteRunningId(challenge.id);
     try {
-      const wasmResult = await runSqlChallengeInSqlite(challenge, draft);
-      if (!isMountedRef.current || sqliteRunSeqRef.current !== runSeq) {
+      const receipt = await sqlGrader({
+        attemptId: `lab:${challenge.id}:${runSeq}`,
+        challengeId: challenge.id,
+        sql: draft,
+        fixtureVersion: ACTIVE_SQL_FIXTURE_VERSION,
+      });
+      const latestDraft = sqlDraftByIdRef.current[challenge.id] ?? challenge.starterSql;
+      if (
+        !isMountedRef.current ||
+        sqliteRunSeqByIdRef.current[challenge.id] !== runSeq ||
+        latestDraft !== draft
+      ) {
         return;
       }
-      setSqliteRunById((prev) => ({ ...prev, [challenge.id]: wasmResult }));
-      if (
-        (wasmResult.ok && structural.passed) ||
-        (structural.passed && isDialectSpecificWarehouseSql(draft))
-      ) {
+      setSqlReceiptById((prev) => ({ ...prev, [challenge.id]: receipt }));
+      if (receipt.outcome === 'correct' && receipt.passed) {
         onCompleteActivity('de-sql-crucible');
+        onRecordSqlEvidence?.(receipt);
       }
     } finally {
-      if (isMountedRef.current && sqliteRunSeqRef.current === runSeq) {
-        setSqliteRunningId(null);
+      if (isMountedRef.current && sqliteRunSeqByIdRef.current[challenge.id] === runSeq) {
+        setSqliteRunningId((prev) => (prev === challenge.id ? null : prev));
       }
     }
   };
@@ -837,9 +894,13 @@ export function DataEngineeringLab({
     const draft = sqlDraftById[challenge.id] ?? challenge.starterSql;
     const result = evaluateSqlAttempt(challenge.id, draft);
     setSqlResultById((prev) => ({ ...prev, [challenge.id]: result }));
+    // Structural check is coaching only; execution receipt for this exact draft is required to complete.
+    const existingReceipt = sqlReceiptById[challenge.id];
     if (
-      result.passed &&
-      (sqliteRunById[challenge.id]?.ok || isDialectSpecificWarehouseSql(draft))
+      existingReceipt &&
+      existingReceipt.outcome === 'correct' &&
+      existingReceipt.passed &&
+      existingReceipt.submittedSql === draft
     ) {
       onCompleteActivity('de-sql-crucible');
     }
@@ -847,7 +908,8 @@ export function DataEngineeringLab({
 
   const handleResetSqlStarter = () => {
     const challengeId = activeSqlChallenge.id;
-    sqliteRunSeqRef.current += 1;
+    sqliteRunSeqByIdRef.current[challengeId] =
+      (sqliteRunSeqByIdRef.current[challengeId] ?? 0) + 1;
     setSqliteRunningId((prev) => (prev === challengeId ? null : prev));
     setSqlDraftById((prev) => ({
       ...prev,
@@ -858,7 +920,7 @@ export function DataEngineeringLab({
       delete next[challengeId];
       return next;
     });
-    setSqliteRunById((prev) => {
+    setSqlReceiptById((prev) => {
       const next = { ...prev };
       delete next[challengeId];
       return next;
@@ -941,12 +1003,13 @@ export function DataEngineeringLab({
   );
 
   const solvedSqlCount = SQL_CRUCIBLE_CHALLENGES.filter((challenge) => {
-    const evalRes = sqlResultById[challenge.id];
-    const wasmRes = sqliteRunById[challenge.id];
+    const receipt = sqlReceiptById[challenge.id];
     const draft = sqlDraftById[challenge.id] ?? challenge.starterSql;
-    return (
-      Boolean(wasmRes?.ok && evalRes?.passed) ||
-      Boolean(evalRes?.passed && isDialectSpecificWarehouseSql(draft))
+    return Boolean(
+      receipt &&
+        receipt.outcome === 'correct' &&
+        receipt.passed &&
+        receipt.submittedSql === draft,
     );
   }).length;
 
@@ -2144,12 +2207,14 @@ export function DataEngineeringLab({
             >
               <div className="lx-presets" role="group" aria-label="SQL Crucible Challenges">
                 {SQL_CRUCIBLE_CHALLENGES.map((challenge) => {
-                  const evalRes = sqlResultById[challenge.id];
-                  const wasmRes = sqliteRunById[challenge.id];
+                  const receipt = sqlReceiptById[challenge.id];
                   const draft = sqlDraftById[challenge.id] ?? challenge.starterSql;
-                  const challengePassed =
-                    Boolean(wasmRes?.ok && evalRes?.passed) ||
-                    Boolean(evalRes?.passed && isDialectSpecificWarehouseSql(draft));
+                  const challengePassed = Boolean(
+                    receipt &&
+                      receipt.outcome === 'correct' &&
+                      receipt.passed &&
+                      receipt.submittedSql === draft,
+                  );
                   const isActive = challenge.id === activeSqlChallenge.id;
                   return (
                     <button
@@ -2182,8 +2247,17 @@ export function DataEngineeringLab({
                   {activeSqlChallenge.allowDml && (
                     <span className="ax-tag">Transactional DML sandbox</span>
                   )}
+                  <span className="ax-tag">Offline SQLite WASM + held-out cases</span>
                 </div>
                 <p className="lx-lede">{activeSqlChallenge.prompt}</p>
+                <p className="lx-hint">
+                  Scored execution runs in offline SQLite (WASM) against the visible example plus
+                  held-out edge cases. Use SQLite-compatible syntax (<code>strftime</code>,{' '}
+                  <code>unixepoch</code>, <code>julianday</code>, CTE + <code>ROW_NUMBER()</code>)
+                  to verify execution; warehouse-only syntax (<code>QUALIFY</code>,{' '}
+                  <code>ASOF LEFT</code>, <code>DATE_TRUNC</code>, <code>INTERVAL</code>) stays
+                  unverified structural practice.
+                </p>
               </div>
 
               <div className="cr-grid">
@@ -2247,12 +2321,7 @@ export function DataEngineeringLab({
                       rows={11}
                       spellCheck={false}
                       value={activeSqlDraft}
-                      onChange={(e) =>
-                        setSqlDraftById((prev) => ({
-                          ...prev,
-                          [activeSqlChallenge.id]: e.target.value,
-                        }))
-                      }
+                      onChange={(e) => handleSqlDraftChange(activeSqlChallenge.id, e.target.value)}
                     />
                   </div>
 
@@ -2317,43 +2386,82 @@ export function DataEngineeringLab({
                 </div>
               </div>
 
-              {(activeSqliteRun || activeSqlResult) && (
+              {(activeSqlReceipt || activeSqlResult) && (
                 <section className="vx-stage cr-results" aria-live="polite">
-                  {activeSqliteRun && (
+                  {activeSqlReceipt && (
                     <div
-                      role={activeSqliteRun.error ? 'alert' : 'status'}
-                      className={`lx-verdict ${activeSqliteRun.ok ? 'tone-ok' : 'tone-err'}`}
+                      role={activeSqlReceipt.error ? 'alert' : 'status'}
+                      className={`lx-verdict ${
+                        activeSqlReceipt.outcome === 'correct'
+                          ? 'tone-ok'
+                          : activeSqlReceipt.outcome === 'unsupported_dialect' ||
+                              activeSqlReceipt.outcome === 'runtime_unavailable' ||
+                              activeSqlReceipt.outcome === 'timeout'
+                            ? 'tone-warn'
+                            : 'tone-err'
+                      }`}
                     >
                       <div className="lx-verdict-text">
-                        <p className="lx-verdict-title">{activeSqliteRun.feedback}</p>
-                        {activeSqliteRun.error && (
+                        <p className="lx-verdict-title">{activeSqlReceipt.feedback}</p>
+                        {activeSqlReceipt.diagnosticCategory !== 'none' && (
                           <p className="lx-verdict-body mono">
-                            SQLite Error: {activeSqliteRun.error}
+                            Outcome: {activeSqlReceipt.outcome} · Diagnostic:{' '}
+                            {activeSqlReceipt.diagnosticCategory}
                           </p>
                         )}
-                        {activeSqlResult?.passed &&
-                          isDialectSpecificWarehouseSql(activeSqlDraft) &&
-                          !activeSqliteRun.ok && (
-                            <p className="lx-verdict-body">
-                              Dialect Note: Structural checks passed for PostgreSQL / DuckDB /
-                              BigQuery syntax. Toggle Reference SQL to inspect or load the
-                              SQLite-compatible variant for WASM execution.
-                            </p>
-                          )}
+                        {activeSqlReceipt.error && (
+                          <p className="lx-verdict-body mono">
+                            SQLite Detail: {activeSqlReceipt.error}
+                          </p>
+                        )}
+                        {activeSqlReceipt.outcome === 'unsupported_dialect' && (
+                          <p className="lx-verdict-body">
+                            Unverified warehouse syntax cannot award execution credit. Rewrite using
+                            SQLite-compatible syntax (or inspect the SQLite reference after trying)
+                            and run again.
+                          </p>
+                        )}
+                        {(activeSqlReceipt.outcome === 'runtime_unavailable' ||
+                          activeSqlReceipt.outcome === 'timeout') && (
+                          <div className="ax-actions" style={{ marginTop: 8 }}>
+                            <button
+                              type="button"
+                              className="lx-btn"
+                              disabled={sqliteRunningId !== null}
+                              onClick={handleRunSqlInSqlite}
+                            >
+                              Retry SQLite Execution
+                            </button>
+                          </div>
+                        )}
                       </div>
                       <dl className="lx-stats">
-                        <div className={`lx-stat ${activeSqliteRun.rowMatch ? '' : 'is-bad'}`}>
-                          <dt>Row match</dt>
-                          <dd>{activeSqliteRun.rowMatch ? 'EXACT' : 'MISMATCH'}</dd>
+                        <div
+                          className={`lx-stat ${
+                            activeSqlReceipt.casesPassed === activeSqlReceipt.casesTotal &&
+                            activeSqlReceipt.casesTotal > 0
+                              ? ''
+                              : 'is-bad'
+                          }`}
+                        >
+                          <dt>Cases verified</dt>
+                          <dd>
+                            {activeSqlReceipt.casesPassed}/{activeSqlReceipt.casesTotal}
+                          </dd>
+                        </div>
+                        <div className={`lx-stat ${activeSqliteRun?.rowMatch ? '' : 'is-bad'}`}>
+                          <dt>Example rows</dt>
+                          <dd>{activeSqliteRun?.rowMatch ? 'EXACT' : 'MISMATCH'}</dd>
                         </div>
                         <div
                           className={`lx-stat ${
-                            activeSqliteRun.indexSeekUsed === false ? 'is-bad' : ''
+                            activeSqliteRun?.indexSeekUsed === false ? 'is-bad' : ''
                           }`}
                         >
                           <dt>Index seek</dt>
                           <dd>
-                            {activeSqliteRun.indexSeekUsed === null
+                            {activeSqliteRun?.indexSeekUsed === null ||
+                            activeSqliteRun?.indexSeekUsed === undefined
                               ? 'N/A'
                               : activeSqliteRun.indexSeekUsed
                                 ? 'VERIFIED'
@@ -2367,24 +2475,23 @@ export function DataEngineeringLab({
                   {activeSqlResult && (
                     <div className="cr-struct-box">
                       <div className="lx-section-head">
-                        <strong>{activeSqlResult.summary}</strong>
+                        <strong>Structural coaching: {activeSqlResult.summary}</strong>
                         <span
                           className={`vx-chip ${activeSqlResult.passed ? 'tone-ok' : 'tone-err'}`}
                         >
-                          Structure score {activeSqlResult.scorePct}%
+                          Coaching {activeSqlResult.scorePct}%
                         </span>
                       </div>
                       <div className={`ax-meter ${activeSqlResult.passed ? 'tone-ok' : ''}`}>
                         <span style={{ width: `${activeSqlResult.scorePct}%` }} />
                       </div>
-                      {activeSqlResult.passed &&
-                        !activeSqliteRun?.ok &&
-                        !isDialectSpecificWarehouseSql(activeSqlDraft) && (
-                          <p className="lx-hint">
-                            Run your query with <strong>Run in Offline SQLite (WASM)</strong> to
-                            verify exact rows and complete this challenge automatically.
-                          </p>
-                        )}
+                      {!activeSqlReceipt?.passed && (
+                        <p className="lx-hint">
+                          {activeDialectCheck.unsupported
+                            ? `${activeDialectCheck.guidance} Structural coaching alone never marks this challenge complete.`
+                            : 'Run your query with Run in Offline SQLite (WASM) to verify exact rows across visible and held-out cases.'}
+                        </p>
+                      )}
                       {activeSqlResult.antiPatternsTriggered.length > 0 && (
                         <ul className="cr-checklist">
                           {activeSqlResult.antiPatternsTriggered.map((hint) => (
@@ -2392,7 +2499,7 @@ export function DataEngineeringLab({
                               <span className="cr-check-icon" aria-hidden="true">
                                 <AlertTriangleIcon size={13} />
                               </span>
-                              <span>Anti-pattern: {hint}</span>
+                              <span>Coaching hint: {hint}</span>
                             </li>
                           ))}
                         </ul>
@@ -2454,7 +2561,7 @@ export function DataEngineeringLab({
                     </div>
                   )}
 
-                  {activeSqliteRun && !activeSqliteRun.rowMatch && !activeSqliteRun.error && (
+                  {activeSqlReceipt && activeSqliteRun && !activeSqliteRun.rowMatch && !activeSqlReceipt.error && (
                     <details className="ax-disclosure">
                       <summary>
                         <span className="ax-disclosure-title">Inspect expected output</span>
@@ -2503,12 +2610,11 @@ export function DataEngineeringLab({
                       type="button"
                       className="lx-btn"
                       onClick={() =>
-                        setSqlDraftById((prev) => ({
-                          ...prev,
-                          [activeSqlChallenge.id]:
-                            activeSqlChallenge.sqliteReferenceSql ??
+                        handleSqlDraftChange(
+                          activeSqlChallenge.id,
+                          activeSqlChallenge.sqliteReferenceSql ??
                             activeSqlChallenge.referenceSql,
-                        }))
+                        )
                       }
                     >
                       Load SQLite Reference into Editor
@@ -2542,19 +2648,27 @@ export function DataEngineeringLab({
 
               <div className="lx-complete">
                 <p>
-                  Verified exact rows and an index-backed plan in offline SQLite WASM?
+                  Pass all visible and held-out offline SQLite WASM cases on any challenge above to
+                  verify SQL Crucible completion.
                 </p>
                 <button
                   type="button"
                   className={`lx-btn ${isDone('de-sql-crucible') ? 'lx-btn-done' : 'lx-btn-go'}`}
-                  onClick={() => onCompleteActivity('de-sql-crucible')}
+                  disabled={!isDone('de-sql-crucible') && !hasAnyVerifiedSqlPass}
+                  onClick={() => {
+                    if (hasAnyVerifiedSqlPass) {
+                      onCompleteActivity('de-sql-crucible');
+                    }
+                  }}
                 >
                   {isDone('de-sql-crucible') ? (
                     <>
-                      <CheckIcon size={14} /> Completed: SQL Crucible
+                      <CheckIcon size={14} /> Verified: SQL Crucible
                     </>
+                  ) : hasAnyVerifiedSqlPass ? (
+                    'Record Verified SQL Crucible Completion'
                   ) : (
-                    'Mark SQL Crucible Complete'
+                    'Run & Verify a SQLite Query First'
                   )}
                 </button>
               </div>

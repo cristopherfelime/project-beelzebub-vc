@@ -1,12 +1,14 @@
-# `project-beelzebub-vc` — Project Context & Architecture Reference (v3.1)
+# `project-beelzebub-vc` — Project Context & Architecture Reference (v3.2)
 
 ## 1. Purpose & Scope
 
-**Beelzebub v3.1** (`beelzebub-sandbox`) is Jeremie's **Tier-1 100% offline** Interactive Engineering Academy, Visual Simulator Sandbox, Browser SQLite WASM Crucible, Noisy Incident Arena, Spaced-Repetition (`[Refresh Callback]`) Trainer, and AI/CLI-Graded Capstone Studio — plus **optional Tier-2A CLI Live GCP Cloud Labs (`cloud-labs/`)** bounded to a recurring **`$10/month` Google Developer Program (GDP) credit** + GCP Always Free Tier and **optional Tier-2B Google Colab GPU Burst Labs (`colab-labs/`)** running on **`200 Compute Units/month`** via Google AI Pro at **`$0` extra GCP billing**.
+**Beelzebub v3.2** (`beelzebub-sandbox`) is Jeremie's **Tier-1 100% offline** Interactive Engineering Academy, Visual Simulator Sandbox, Browser SQLite WASM Crucible, Noisy Incident Arena, Spaced-Repetition (`[Refresh Callback]`) Trainer, and AI/CLI-Graded Capstone Studio — plus **optional Tier-2A CLI Live GCP Cloud Labs (`cloud-labs/`)** bounded to a recurring **`$10/month` Google Developer Program (GDP) credit** + GCP Always Free Tier and **optional Tier-2B Google Colab GPU Burst Labs (`colab-labs/`)** running on **`200 Compute Units/month`** via Google AI Pro at **`$0` extra GCP billing**.
 
 It teaches **Data Engineering -> MLOps -> GenAI Engineering**, **System Analysis & Design** (sharding, consistent hashing, `W+R>N` quorums, WAL/PITR RPO/RTO clones, polyglot storage selection, Erlang-C / capacity math), **Global & SEA Data Privacy Laws & Privacy-by-Design** (Indonesia UU PDP + PP 33/2026 [eff. Jan 16, 2027], Malaysia PDPA Amendment 2024, EU GDPR, Singapore PDPA, US CCPA/CPRA, HIPAA, EU AI Act, crypto-shredding, DSAR erasure & regional cloud residency), **GCP + Vertex AI + Kubernetes (GKE) + VPC/WIF Security + `$10/mo` FinOps**, **DuckDB, Polars, dbt & PySpark**, **Rust & Go Systems**, **Scala / Spark / JVM**, and **Git Solo + Team Mastery**.
 
 ---
+
+The [v3.2 review](ASTRA_PLANS/06_REVIEW.md) covers the report contracts, exam evidence, retest procedure and optional runtime limits. Keep `src/engines/examChecks.ts` aligned with the Python CLI scoring anchors. The active progress schema remains version 2.
 
 ## 2. System Architecture & Module Map
 
@@ -42,7 +44,7 @@ It teaches **Data Engineering -> MLOps -> GenAI Engineering**, **System Analysis
   5. `ChaosDrillsLab.tsx` (`chaos`, 56 drills with hypothesis gate)
   6. `RefreshCallbackLab.tsx` (`refresh`, 174 flashcards with active-recall prompt)
   7. `GitCloudLab.tsx` (`git-cloud`, 4 tabs incl. `$10/mo` FinOps, Network/IAM Tracer, and Tab 4 `Privacy Laws & Residency (ID/MY/GDPR)` powered by `privacyEngine.ts`, reduced-motion guarded)
-- **Automated Frontend Tests (`src/__tests__/` — `16` files, `155` tests):**
+- **Automated Frontend Tests (`src/__tests__/` — `18` files, `188` tests):**
   - `lessonGuides.test.ts` (5 tests covering lesson labels, practice links, code fidelity, flows and simulations), `linuxLesson.test.ts`, `sqlLesson.test.ts`, `readingPreferences.test.ts`, `progressStore.test.ts`, `deSimulator.test.ts`, `mlopsEngine.test.ts` (9 tests incl. Colab L4/A100 VRAM targets & 6-tier `estimateColabCuBudget`), `systemsAndSpark.test.ts`, `formulaEngine.test.ts` (12 tests incl. binary `/ 1024^3` KV-cache spec & BigQuery `Number.isFinite` clamping), `gitAndGcpEngines.test.ts`, `privacyEngine.test.ts` (17 tests covering all 7 privacy jurisdictions, cross-border consent parity, SG PDPA `'not-notifiable'` cliff, ID PP 33/2026 precautionary Safe Harbor framing, DSAR crypto-shredding, and 38-province NIK / JPN PB MyKad / NPWP16 / trailing-period SEA PII scrubbing), `inlineMarkdown.test.ts`, `mathAstEngine.test.ts` (10 tests), `glossaryAndStructural.test.ts` (10 tests), `assessmentAndCrucible.test.ts` (11 tests), `curriculumIntegrity.test.ts` (11 tests enforcing 1:1 `actIndex.ts` parity across 54 chapters / 115 visuals / `relatedLabTab` / 270 quizzes / 174 flashcards / 56 drills, `animated-flow` edge-endpoint coherence, 54/54 `intuition`, `>= 2`/Act & `>= 20` total `structural-diagram` coverage across all 5 primitives, `ROLE_TRACKS` sync, on-disk incident/exercise path existence incl. `inc-11-privacy-pii-erasure-leak` & `exercises/privacy`, quiz/drill anti-bias, 100% flashcard/drill reachability, Tier-2B `COLAB_LABS` on-disk/mapping/offline/emoji hygiene, and zero `react` imports across all 19 pure engines incl. `privacyEngine.ts`, `mathAstEngine.ts`, `glossaryEngine.ts`, `structuralVisualEngine.ts`).
 
 ### 2.2 Offline Capstone Packs, Incidents, Exercises & Optional Cloud / Colab Labs
@@ -68,10 +70,12 @@ It teaches **Data Engineering -> MLOps -> GenAI Engineering**, **System Analysis
 ## 4. Verification Commands (WSL2 Ubuntu)
 ```bash
 npm run typecheck && npm test && npm run build
-exercises/python/.venv/bin/pytest -q \
-  exercises/python exercises/sql-de exercises/dsa \
-  exercises/genai exercises/data-platform exercises/iac exercises/privacy \
-  capstones/tools/test_capstone_tools.py \
+BEELZEBUB_TARGET=solutions exercises/python/.venv/bin/pytest -q \
+  exercises/test_kata_runner.py exercises/test_exam_runner.py \
+  exercises/python exercises/sql-de exercises/analytics exercises/math exercises/dsa \
+  exercises/genai exercises/data-platform exercises/privacy exercises/iac \
+  capstones/tools/test_capstone_tools.py capstones/tools/test_conformance.py capstones/tools/test_portfolio_packet.py \
+  local-labs/test_local_labs.py \
   incidents/test_incidents.py \
   cloud-labs/tools/test_cloud_audit.py \
   colab-labs/tools/test_colab_labs.py

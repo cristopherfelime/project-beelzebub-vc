@@ -1,0 +1,50 @@
+{
+  "uid": "beelzebub-lab-latency",
+  "title": "Beelzebub Lab: Saturation vs Latency",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Request Latency Percentiles (p50 / p95 / p99)",
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.50, rate(lab_request_duration_seconds_bucket[1m]))",
+          "legendFormat": "p50"
+        },
+        {
+          "expr": "histogram_quantile(0.95, rate(lab_request_duration_seconds_bucket[1m]))",
+          "legendFormat": "p95"
+        },
+        {
+          "expr": "histogram_quantile(0.99, rate(lab_request_duration_seconds_bucket[1m]))",
+          "legendFormat": "p99"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Worker Saturation Ratio",
+      "targets": [
+        {
+          "expr": "lab_saturation_ratio",
+          "legendFormat": "saturation"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Admission Control Rejected Requests",
+      "targets": [
+        {
+          "expr": "lab_admission_rejected_total",
+          "legendFormat": "rejected"
+        }
+      ]
+    }
+  ]
+}

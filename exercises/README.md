@@ -9,10 +9,13 @@ Use `exercises/kata.py` directly (zero `make` dependency required) or `make` ins
 ```bash
 exercises/python/.venv/bin/python exercises/kata.py doctor
 exercises/python/.venv/bin/python exercises/kata.py reset all
-exercises/python/.venv/bin/python exercises/kata.py test all --target solutions
-exercises/python/.venv/bin/python exercises/kata.py test genai --target practice
+exercises/python/.venv/bin/python exercises/kata.py test python
+exercises/python/.venv/bin/python exercises/kata.py test all --target practice --python-only
+exercises/python/.venv/bin/python exercises/kata.py test all --target solutions --python-only
 exercises/python/.venv/bin/python exercises/kata.py timed-dsa --minutes 25
 ```
+
+Note: `kata.py test` and `Makefile` default to `--target practice` so learner runs never silently grade reference solutions. Pass `--target solutions` explicitly only to verify bundled references, and `--report <path>` to emit a privacy-safe JSON execution report.
 
 Or run `pytest` directly from the repository root using the pinned offline virtualenv (`Python 3.12 + pydantic + duckdb + polars + pytest`):
 
@@ -54,8 +57,8 @@ exercises/python/.venv/bin/python exercises/kata.py test python --target solutio
 
 - **25 SQLite 3.53.1 Production SQL Katas** (`seed_db.py`, `starter/queries.py`, `solutions/queries.py`, `test_sql_crucible.py`): Top-N `DENSE_RANK()`, CDC deduplication, 7-day rolling revenue, MoM growth with safe zero-division, gaps-and-islands streaks, retention cohorts, 30m user sessionization, conversion funnel, Pareto revenue share, first/last-touch attribution, SCD Type 2 current-state audit & overlap detector, Point-in-Time AS-OF feature join with 24h TTL preserving cold-start users, recursive org GMV rollup, integer-cent net-settlement reconciliation, orphan payments, 2-sigma anomaly orders, peak concurrent sessions, `FILTER` pivot, recursive calendar spine gap-fill, sargable composite index lookup verified with `EXPLAIN QUERY PLAN`, multi-change batch dedup, 90d cohort LTV, median/p95 latency, and version-guarded `ON CONFLICT DO UPDATE`.
 - **Real Polars + DuckDB Pack (`exercises/sql-de/polars_duckdb/`)**: `starter/katas.py`, `solutions/katas.py`, `test_polars_duckdb.py` (`kata.py test polars-duckdb`) covering `pl.scan_parquet` predicate/projection pushdown verified via `.explain()`, `collect(engine="streaming")` parity, safe `Datetime("us")` vs year-2262 `ns` overflow, and DuckDB Hive-partitioned Parquet pruning + `ASOF LEFT JOIN` with 24h `CASE WHEN` TTL.
-- **Runnable dbt-DuckDB Mini-Project (`exercises/sql-de/dbt_mini_project/`)**: `dbt_project.yml`, `seeds/orders_cdc.csv`, `seeds/merchants_scd2.csv`, `stg_orders.sql`, incremental merge + version-guarded `fct_orders.sql`, SCD-2 `dim_merchant_snapshot.sql`, `assert_single_current_scd2.sql`, and `test_dbt_runner.py` executing real compiled SQL inside DuckDB (proving both clean passes and 0-active / 2-active SCD-2 failure detection).
-- **Mock-Runnable PySpark Katas (`exercises/sql-de/starter/pyspark_katas.py`, `pyspark_katas.py`, `test_pyspark_mock.py`)**: Broadcast join hinting, AQE + deterministic salted skew join, `Window.partitionBy` CDC deduplication, and Catalyst `explain("formatted")` verified offline without requiring a JVM.
+- **Offline DuckDB Jinja-Template dbt Simulator (`exercises/sql-de/dbt_mini_project/`)**: `dbt_project.yml`, `seeds/`, reference models (`stg_orders.sql`, incremental version-guarded `fct_orders.sql`, `dim_merchant_snapshot.sql`, `assert_single_current_scd2.sql`), matching `starter/` templates (`kata.py reset dbt-duckdb` / `kata.py test dbt-duckdb --target practice`), and `test_dbt_runner.py` compiling a deterministic dbt Jinja subset into DuckDB SQL without invoking `dbt-core` CLI.
+- **In-Process Python PySpark API Mock Harness (`exercises/sql-de/starter/pyspark_katas.py`, `pyspark_katas.py`, `test_pyspark_mock.py`)**: Exercises broadcast join hinting, AQE + deterministic salted skew join, `Window.partitionBy` CDC deduplication, and Catalyst plan inspection against a Python mock harness (not a JVM Spark execution engine).
 
 Run offline:
 
@@ -144,7 +147,7 @@ cd exercises/go && go test -race -v -bench=. ./...
 
 Zero external crates (pure `std`):
 - `src/lib.rs`, `starter/lib.rs`, `solutions/lib.rs`: Borrowing/lifetimes, typed error parsing, zero-copy `&str` aggregation, and `std::thread::scope` zero-copy `parallel_chunk_reduce` / `parallel_square_sum` propagating panics & arithmetic overflow via `Result<i64, WorkerError>`.
-- `src/traits_and_async.rs`: Static `<S: EventSink>` vs dynamic `Box<dyn EventSink>` dispatch + minimal `std::future::Future` / `Waker` / `Box::pin` `block_on` executor.
+- `src/traits_and_async.rs`, `starter/traits_and_async.rs`, `solutions/traits_and_async.rs`: Static `<S: EventSink>` vs dynamic `Box<dyn EventSink>` dispatch + minimal `std::future::Future` / `Waker` / `Box::pin` `block_on` executor.
 - `tests/integration_tests.rs`: Integration tests validating zero-copy parsing, panic/overflow propagation, and async executor behavior.
 
 Run offline (requires local `cargo`/`rustc`):

@@ -1,0 +1,80 @@
+{
+  "capstone_id": "cap-00",
+  "fixture_version": "2026.12.v1",
+  "operation": "validate_orders",
+  "cases": [
+    {
+      "case_id": "cap00-exact-money-and-quarantine",
+      "description": "Reject malformed/negative/non-finite rows while retaining exact decimal minor-unit totals.",
+      "essential": true,
+      "rubric_criteria": ["validator-correctness"],
+      "payload": {
+        "batches": [
+          [
+            {"order_id": "ord-1001", "amount": "0.10", "currency": "USD"},
+            {"order_id": "ord-1002", "amount": "0.20", "currency": "USD"},
+            {"order_id": "ord-1003", "amount": "-5.00", "currency": "USD"},
+            {"order_id": "ord-1004", "amount": "NaN", "currency": "USD"},
+            {"order_id": "ord-1005", "amount": "19.95", "currency": "MYR"},
+            {"order_id": "", "amount": "12.00", "currency": "USD"}
+          ]
+        ]
+      },
+      "expected": {
+        "stable_ids_on_replay": false,
+        "batches": [
+          {
+            "accepted": [
+              {"order_id": "ord-1001", "currency": "USD", "amount_minor": 10},
+              {"order_id": "ord-1002", "currency": "USD", "amount_minor": 20},
+              {"order_id": "ord-1005", "currency": "MYR", "amount_minor": 1995}
+            ],
+            "rejected_indices": [2, 3, 5],
+            "totals_minor": {"MYR": 1995, "USD": 30}
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "cap00-replay-stable-ids",
+      "description": "Replaying the same batch yields stable deterministic record_ids and identical minor-unit totals.",
+      "essential": true,
+      "rubric_criteria": ["validator-correctness", "hex-architecture"],
+      "payload": {
+        "batches": [
+          [
+            {"order_id": "ord-2001", "amount": "0.10", "currency": "USD"},
+            {"order_id": "ord-2002", "amount": "0.20", "currency": "USD"},
+            {"order_id": "ord-2003", "amount": "bad-amt", "currency": "EUR"}
+          ],
+          [
+            {"order_id": "ord-2001", "amount": "0.10", "currency": "USD"},
+            {"order_id": "ord-2002", "amount": "0.20", "currency": "USD"},
+            {"order_id": "ord-2003", "amount": "bad-amt", "currency": "EUR"}
+          ]
+        ]
+      },
+      "expected": {
+        "stable_ids_on_replay": true,
+        "batches": [
+          {
+            "accepted": [
+              {"order_id": "ord-2001", "currency": "USD", "amount_minor": 10},
+              {"order_id": "ord-2002", "currency": "USD", "amount_minor": 20}
+            ],
+            "rejected_indices": [2],
+            "totals_minor": {"USD": 30}
+          },
+          {
+            "accepted": [
+              {"order_id": "ord-2001", "currency": "USD", "amount_minor": 10},
+              {"order_id": "ord-2002", "currency": "USD", "amount_minor": 20}
+            ],
+            "rejected_indices": [2],
+            "totals_minor": {"USD": 30}
+          }
+        ]
+      }
+    }
+  ]
+}

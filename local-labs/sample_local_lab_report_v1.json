@@ -1,0 +1,59 @@
+{
+  "before_after_metrics": {
+    "after": {
+      "execution_ms": 19.7,
+      "index_present": 1,
+      "indexed": true,
+      "migration_applied": 1,
+      "plan_node": "Index Search",
+      "remediation_source": "reference",
+      "report_orders": 3288,
+      "report_total_cents": 164972332,
+      "rows_examined": 3288,
+      "stranded_sessions": 0,
+      "waiting_locks": 0
+    },
+    "before": {
+      "execution_ms": 709.6,
+      "indexed": false,
+      "migration_blocked": 1,
+      "plan_node": "Seq Scan",
+      "rows_examined": 200000,
+      "stranded_sessions": 1
+    }
+  },
+  "checks_run": [
+    {
+      "detail": "orders=3288 (expected 3288), total_cents=164972332",
+      "id": "report_reconciles",
+      "passed": true
+    },
+    {
+      "detail": "plan_node=Index Search index_present=1",
+      "id": "plan_uses_index",
+      "passed": true
+    },
+    {
+      "detail": "rows_examined 200000 -> 3288",
+      "id": "rows_examined_reduced",
+      "passed": true
+    },
+    {
+      "detail": "discount_cents column present=1",
+      "id": "migration_completed",
+      "passed": true
+    },
+    {
+      "detail": "stranded_sessions=0 waiting_locks=0",
+      "id": "no_stranded_sessions",
+      "passed": true
+    }
+  ],
+  "completed_at": "2026-12-12T01:05:42Z",
+  "digest": "sha256:e74164b5bb669719038d784d634aff41bcacccfcaf3cc3dfc298c5ba0c6dcb73",
+  "execution_mode": "offline-fixture",
+  "profile_id": "postgres",
+  "schema_version": "beelzebub.local_lab_report.v1",
+  "status": "passed",
+  "teardown_clean": true
+}

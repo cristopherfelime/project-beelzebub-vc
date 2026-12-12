@@ -1,0 +1,11 @@
+{
+  "variant_id": "chg-cap01-v1",
+  "section_id": "change_request",
+  "title": "Capstone 01 orders revenue: late corrections (data engineering)",
+  "roles": ["data-engineer", "full-staff"],
+  "seed": 20261221,
+  "fixture_version": "2026.12.v1",
+  "sut_modules": ["orders"],
+  "required_files": ["orders/revenue.py", "orders/validate.py"],
+  "superseded_tests": ["tests/test_revenue.py::test_duplicate_order_first_row_wins"]
+}

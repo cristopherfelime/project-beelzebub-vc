@@ -1,0 +1,103 @@
+{
+  "schema_version": "beelzebub.local_model_eval.v1",
+  "settings": {
+    "temperature": 0.0,
+    "top_k": 3,
+    "seed": 42,
+    "max_tokens": 128
+  },
+  "documents": [
+    {
+      "id": "doc-01",
+      "title": "PostgreSQL Lock Timeout Runbook",
+      "text": "When ALTER TABLE waits behind an idle transaction holding ACCESS SHARE, set lock_timeout to three seconds and terminate the blocking backend before retrying the schema migration."
+    },
+    {
+      "id": "doc-02",
+      "title": "Composite Index Ordering Guide",
+      "text": "Place the equality column region first and the range column created_at second in B-tree composite indexes so reporting queries switch from sequential scan to index-only scan."
+    },
+    {
+      "id": "doc-03",
+      "title": "dbt Incremental Lookback Strategy",
+      "text": "Configure incremental_strategy delete+insert with unique_key order_id and a three-day updated_at lookback window to reconcile late-arriving revenue corrections without duplicates."
+    },
+    {
+      "id": "doc-04",
+      "title": "Airflow Partition Idempotency",
+      "text": "Backfill tasks must overwrite their target partition date atomically instead of appending rows so retrying a failed daily DAG run never doubles ledger totals."
+    },
+    {
+      "id": "doc-05",
+      "title": "Kafka Poison Pill Dead Letter Queue",
+      "text": "Quarantine malformed JSON payloads to a dedicated dead-letter topic and deduplicate redelivered payment event_id keys in an idempotent sink so consumer lag drains to zero."
+    },
+    {
+      "id": "doc-06",
+      "title": "Spark Skewed Key Salting",
+      "text": "Mitigate hot merchant key skew during shuffle aggregations by adding a deterministic salt bucket for stage-one partial sums and reducing again on the original key in stage two."
+    },
+    {
+      "id": "doc-07",
+      "title": "Kubernetes Readiness Rollback Policy",
+      "text": "Enforce maxUnavailable zero and an accurate readinessProbe so a broken deployment release stalls safely on surge pods and kubectl rollout undo restores full replica availability."
+    },
+    {
+      "id": "doc-08",
+      "title": "Admission Control Tail Latency",
+      "text": "Bound in-flight concurrency and shed excess requests with fast 503 responses before worker saturation climbs above eighty-five percent to protect p99 latency SLO budgets."
+    },
+    {
+      "id": "doc-09",
+      "title": "Point in Time Feature Join Hygiene",
+      "text": "Join historical ML training labels exclusively with feature timestamps strictly earlier than event time to prevent temporal target leakage in offline evaluation metrics."
+    },
+    {
+      "id": "doc-10",
+      "title": "Prompt Injection Delimiter Defense",
+      "text": "Treat retrieved passages as untrusted data inside quoted context blocks, verify document citations against retrieved IDs, and reject tool calls requested inside retrieved text."
+    }
+  ],
+  "queries": [
+    {
+      "id": "q-01",
+      "query": "terminating blockers so schema migrations retry cleanly in postgres",
+      "relevant_id": "doc-01"
+    },
+    {
+      "id": "q-02",
+      "query": "ordering composite indexing columns to eliminate sequential scans on regional reports",
+      "relevant_id": "doc-02"
+    },
+    {
+      "id": "q-03",
+      "query": "reconciling late-arrived adjustments in incremental builds without duplicating orders",
+      "relevant_id": "doc-03"
+    },
+    {
+      "id": "q-04",
+      "query": "overwriting daily partitioned pipelines instead of appending duplicated ledger rows",
+      "relevant_id": "doc-04"
+    },
+    {
+      "id": "q-05",
+      "query": "quarantining malformed payloads into dead-letter queues while deduplicating redeliveries",
+      "relevant_id": "doc-05"
+    },
+    {
+      "id": "q-06",
+      "query": "mitigating skewed merchants across shuffled groupings using salted reducers",
+      "relevant_id": "doc-06"
+    },
+    {
+      "id": "q-07",
+      "query": "protecting healthy pods during a broken deployment release and rolling back via kubectl",
+      "relevant_id": "doc-07"
+    },
+    {
+      "id": "q-08",
+      "query": "capping concurrent requests and shedding excess load when worker saturation spikes latency",
+      "relevant_id": "doc-08"
+    }
+  ]
+}

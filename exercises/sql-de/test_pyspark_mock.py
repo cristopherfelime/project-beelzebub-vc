@@ -1,3 +1,9 @@
+"""In-process Python PySpark API mock harness (no JVM / Spark execution engine).
+
+Exercises PySpark DataFrame/Window API patterns offline; use local Spark or
+Dataproc/Colab for real distributed JVM Catalyst execution.
+"""
+
 from __future__ import annotations
 
 from collections.abc import Callable, Generator, Sequence

@@ -1,0 +1,18 @@
+version: 2
+
+models:
+  - name: fct_orders
+    columns:
+      - name: order_id
+        tests:
+          - not_null
+          - unique
+      - name: customer_id
+        tests:
+          - not_null
+      - name: amount_cents
+        tests:
+          - not_null
+      - name: status
+        tests:
+          - not_null

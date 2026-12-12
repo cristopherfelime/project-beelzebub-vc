@@ -1,9 +1,41 @@
 # AGENTS/STATE.md — `project-beelzebub-vc` (`beelzebub-sandbox`)
 
 ## Current Bookmark
-- **Phase:** Beelzebub v3.1 — Academy-wide visual rollout implemented and verified
-- **Last Updated:** 2026-12-12T06:45:43+08:00
-- **Last Active Agent:** Ren (Codex), with Jasmin and Ezra contributions
+- **Phase** Beelzebub v3.2 independent review and corrective pass
+- **Last updated** 2026-12-12T11:54:09+08:00
+- **Last active agent** Ren (Codex)
+
+See [review and regrade](ASTRA_PLANS/06_REVIEW.md). Typecheck, 188 Vitest tests, production build, 413 pytest tests and offline checks passed. The production browser flow accepted real CLI results and preserved a completed test attempt after reload. Docker was unreachable. Native compiled runners and live model output remain unverified. Earlier results below describe Jasmin's initial implementation.
+
+## Evidence, Assessment, Practice Extensions & Portfolio Lifecycle Rollout (A1–R1, 2026-12-12)
+
+Implemented the full `AGENTS/ASTRA_PLANS/` roadmap while preserving the original 8 Acts / 54 core chapters, Midnight/Dusk/Paper Academy themes, 7 sandbox tracks, Tier-1 100% offline boundary, and v1/legacy-v2 progress compatibility:
+
+1. **A1 & A2 — Execution-Backed SQL Crucible, Truthful Sprint Policy & Async UI:**
+   - Added disposable offline Web Worker SQLite WASM grader (`src/utils/sqlGraderWorker.ts`, `src/utils/gradeSqlSubmission.ts`) and lazy held-out fixtures (`src/data/sqlCrucibleFixtures.ts`, 16 held-out cases across all 8 challenges) with `MAX_SQL_RESULT_ROWS = 500`, `EXPLAIN QUERY PLAN` index checks, DML postconditions, and edit-time receipt invalidation.
+   - Replaced structural-only sprint pass and hiring verdicts with `evaluateSprintOutcomePolicy` (pre-rounding `rawScorePct`, section minima, strict receipt matching, async race coordinator `createSprintAttemptCoordinator`, `"Practice diagnostic & mock interview"` modal, clickable remediation jumps, and `"Earlier scoring method"` legacy labels).
+2. **B1 & B2 — Practice/Incident/DAG Integrity & Independent Capstone Conformance:**
+   - Switched `exercises/kata.py` & `exercises/Makefile` default target to `practice`, added non-destructive `reset`, compiled runner dispatch (`go`/`cargo`/`sbt`) + `--python-only`, closed `exercises/rust/starter/traits_and_async.rs` & `exercises/sql-de/dbt_mini_project/starter/` gaps, routed `exercises/iac/test_iac_offline.py` through target trees, added opt-in atomic privacy-safe reports (`beelzebub.practice_report.v1`, `beelzebub.incident_report.v1`), and added a cycle-checked 5-role prerequisite DAG (`CHAPTER_PREREQUISITES`, `CAPSTONE_PREREQUISITES`) synced 1:1 with `act1/2/4/5/6.ts` and `actIndex.ts`.
+   - Built instructor-owned capstone conformance (`capstones/tools/conformance/` covering `cap-00..07` with valid + realistic broken reference adapters, trivial-test AST detection, native Go/Rust support for `cap-03`), upgraded `verify_capstone.py` to `beelzebub.verify_report.v2` (`100%` 42-criterion `rubric_coverage`, distinct `git_audit_digest` vs `submission_digest`, `dirty_working_tree`, provisional `suggested_grade_skeleton`), and wired paired `VERIFY_REPORT.json` + `GRADE_REPORT.json` validation + offline human review templates in `src/state/progressStore.ts` and `src/components/CapstoneHub.tsx`.
+3. **B3 — Derived Evidence Store, Skills Demonstrated View & Offline Graduation Exam:**
+   - Added additive optional `evidenceRecords`, `graduationExamAttempts`, `activeGraduationExam`, `completedSupplementalLessons`, `lastSupplementalLessonId` on `ProgressSnapshot` plus `saveProgressWithResult` storage quota/unavailable warning with one-click export.
+   - Built pure on-read milestone derivation (`src/engines/evidenceEngine.ts`, 4 role milestones + separate Acts 0–2 Early DE checkpoint, regression invalidation on latest run, staleness detection) and compact `"Skills demonstrated"` panel in `RoadmapView.tsx`.
+   - Built lazy 5-section Offline Graduation Exam (`src/engines/graduationExamEngine.ts`, `src/data/graduationExamBank.ts`, `src/components/GraduationExamModal.tsx`, `exercises/exam_runner.py`, `exercises/exam_cases/` with 6 CLI variants + 3 unseen SQL variants x 2 fixtures = 12 real SQLite fixtures, no cross-section compensation, pending design review, pause/reload persistence, and sanitized export).
+4. **C1, C2, C3 & D1 — Optional Local Labs, Multi-Currency Analytics/Incident 12, Engineering Math & Portfolio Lifecycle:**
+   - **C1 (`local-labs/`):** 8 pinned loopback-only (`127.0.0.1`) profiles (`postgres`, `dbt-core`, `airflow`, `redpanda`, `spark`, `kubernetes`, `prometheus-grafana`, `local-model`), `labctl.py` offline preflight/collision-guard/scoped-teardown launcher, and `beelzebub.local_lab_report.v1` JSON reports (`25` offline/fake-Docker tests).
+   - **C2 & C3:** Lazy supplemental lessons registry (`src/curriculum/supplementalLessons.ts`, 4 C2 Analytics + 6 C3 Math lessons), pure `src/engines/analyticsReconciliationEngine.ts` & `src/engines/mathPractice.ts`, lazy `AnalyticsReconciliationVisual.tsx`, `MathPracticeVisual.tsx`, and `SupplementalLessonView.tsx`, plus `exercises/analytics/`, `exercises/math/`, and inherited multi-file `incidents/inc-12-revenue-reconciliation/` (`12` total incidents).
+   - **D1 (`capstones/`):** `LIFECYCLE_GUIDE.md`, `cap-{01,05,06,07}/MAINTENANCE_BRIEF.md`, `portfolio-packet-starter/`, and `capstones/tools/portfolio_packet.py` (deterministic small/stress synthetic datasets, multi-run local benchmarks, sanitized `REVIEWER_PACKET.md` + `PORTFOLIO_PACKET.json` blocking private data/paths/stale baselines/missing artifacts) + spoiler-gated post-submission maintenance panel in `CapstoneHub.tsx`.
+
+### v3.2 Verification Evidence (2026-12-12T09:16:46+08:00)
+- **`npm run typecheck`:** Exit `0` (`0` errors).
+- **`npm test` (`vitest run`):** **`18/18` test files, `184/184` tests passed** (incl. cross-language validation of `sample_paired_cap01.json`, `sample_cli_report_v1.json`, `sample_local_lab_report_v1.json`, and `sample_portfolio_packet_v1.json`).
+- **`npm run build`:** Exit `0` (`dist/assets/index-*.js` `163K`, CSS `199K`, lazy `graduation-exam` `53K`, lazy `supplemental-practice` `63K`, lazy `sql-crucible-fixtures` `19K`, lazy `sqlGraderWorker` `63K`, local `dist/sql-wasm.wasm` `673K`).
+- **Offline Python `pytest` (all 18 CI suites, `BEELZEBUB_TARGET=solutions`):** **`412 passed in 73.01s`** (exit `0`).
+- **Offline/Purity/Shell/Diff Checks:** `OFFLINE_AND_PURITY_OK`, `BASH_SYNTAX_OK`, `GIT_DIFF_CLEAN`, `0` stray `.practice/` / `incidents/*/work/` / `.local-lab-state/` dirs.
+- **Visual Browser QA (incognito profile via `preview_*`):** `0` external network requests, `0` console/page errors, `0` horizontal overflow across `320`/`390`/`768`/`1280` CSS px and Midnight/Dusk/Paper themes; verified fresh Chapter 0.1 landing, Full Scroll ch 2.2 (2 embedded labs), ch 1.1 matrix, ch 2.5 formulas, ch 1.3 C1/C2/C3 cards, all 7 Sandbox tracks, real Web Worker SQLite WASM execution + edit invalidation (`1/8 -> 0/8`), paired capstone rejection & acceptance, paused Graduation Exam persistence across reload, and C2/C3 interactive visuals.
+- **Optional Runtimes Locally Untested (Honest Boundary):** `go`, `cargo`, `sbt`, `tofu` not installed on `PATH`; WSL2 Docker Desktop daemon stopped (`local-labs/labctl.py preflight --offline` reported `missing_prerequisite` cleanly); compiled dispatch & Docker lifecycles verified via fake executables and offline fixtures.
+
+---
 
 ## Academy-wide visual rollout
 

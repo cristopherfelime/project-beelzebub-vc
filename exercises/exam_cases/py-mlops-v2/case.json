@@ -1,0 +1,11 @@
+{
+  "variant_id": "py-mlops-v2",
+  "section_id": "python",
+  "title": "Rolling-window rate limiter for an inference gateway (MLOps / GenAI / platform)",
+  "roles": ["mlops", "applied-genai", "platform-sre", "full-staff"],
+  "seed": 20261202,
+  "fixture_version": "2026.12.v1",
+  "sut_modules": ["solution"],
+  "required_files": ["solution.py"],
+  "superseded_tests": []
+}

@@ -6,9 +6,17 @@ import { InlineText } from './InlineText';
 import { useTablistKeyboardNav } from '../hooks/useTablistKeyboardNav';
 import type { CapstoneDefinition } from '../curriculum/types';
 import { getColabLabsForCapstone } from '../curriculum/colabLabsIndex';
-import { validateCapstoneGradeJson, validateCloudAuditJson } from '../state/progressStore';
+import {
+  buildOfflineHumanReviewTemplate,
+  getCapstoneGradeVerificationStatus,
+  parseVerifyReportJson,
+  validateCapstoneGradeJson,
+  validateCloudAuditJson,
+  validatePairedCapstoneSubmission,
+} from '../state/progressStore';
 import type {
   CapstoneGradeRecord,
+  CapstoneVerifyReportSummary,
   CloudLabAuditRecord,
   ProgressSnapshot,
 } from '../types/sandbox';
@@ -55,6 +63,61 @@ const projectNames = [
   'ML pipeline', 'Serving', 'Hybrid RAG', 'Platform',
 ];
 
+const FLAGSHIP_MAINTENANCE_META: Record<
+  string,
+  {
+    briefPath: string;
+    estimatedHours: string;
+    prerequisites: string;
+    spoilerSummary: string;
+    reproCmd: string;
+    packetCmd: string;
+  }
+> = {
+  'cap-01': {
+    briefPath: 'capstones/cap-01/MAINTENANCE_BRIEF.md',
+    estimatedHours: '2–3 hrs post-v1',
+    prerequisites: 'Verified cap-01 baseline + ch-1-2, ch-1-3, ch-1-7',
+    spoilerSummary:
+      'Retroactive merchant tier change (3 days back) + Finance 1-day restatement with duplicate replays & partial refund; rebuild affected partitions without double counting.',
+    reproCmd:
+      'python3 capstones/tools/portfolio_packet.py generate-dataset --project cap-01 --preset small --seed 202602 --out /tmp/cap01-v2-data',
+    packetCmd:
+      'python3 capstones/tools/portfolio_packet.py build-packet --project cap-01 --workspace /tmp/beelzebub-cap-01 --out-dir /tmp/cap01-packet',
+  },
+  'cap-05': {
+    briefPath: 'capstones/cap-05/MAINTENANCE_BRIEF.md',
+    estimatedHours: '2–3 hrs post-v1',
+    prerequisites: 'Verified cap-04 + cap-05 baseline + ch-4-3, ch-5-2, ch-5-4',
+    spoilerSummary:
+      'Model update alters a feature contract field and saturates the serving queue; restore dual-schema compatibility, enforce bounded concurrency, and document rollback postmortem.',
+    reproCmd:
+      'python3 capstones/tools/portfolio_packet.py generate-dataset --project cap-05 --preset small --seed 202605 --out /tmp/cap05-v2-data',
+    packetCmd:
+      'python3 capstones/tools/portfolio_packet.py build-packet --project cap-05 --workspace /tmp/beelzebub-cap-05 --out-dir /tmp/cap05-packet',
+  },
+  'cap-06': {
+    briefPath: 'capstones/cap-06/MAINTENANCE_BRIEF.md',
+    estimatedHours: '2–3 hrs post-v1',
+    prerequisites: 'Verified cap-06 baseline + ch-6-3, ch-6-4, ch-6-5',
+    spoilerSummary:
+      '20% of corpus clauses are superseded and held-out eval adds unanswerable questions; re-index cleanly, enforce citation subsets, and add calibrated abstention.',
+    reproCmd:
+      'python3 capstones/tools/portfolio_packet.py generate-dataset --project cap-06 --preset small --seed 202606 --out /tmp/cap06-v2-data',
+    packetCmd:
+      'python3 capstones/tools/portfolio_packet.py build-packet --project cap-06 --workspace /tmp/beelzebub-cap-06 --out-dir /tmp/cap06-packet',
+  },
+  'cap-07': {
+    briefPath: 'capstones/cap-07/MAINTENANCE_BRIEF.md',
+    estimatedHours: '2 hrs integration review',
+    prerequisites: 'Maintained outputs from cap-01, cap-05, and cap-06',
+    spoilerSummary:
+      'Integrate maintained lakehouse, serving, and retrieval contracts under a shared failure budget and independently recompute capacity units.',
+    reproCmd: 'cat capstones/cap-07/MAINTENANCE_BRIEF.md',
+    packetCmd: 'cat capstones/LIFECYCLE_GUIDE.md',
+  },
+};
+
 export function CapstoneHub({
   capstones,
   acts,
@@ -62,6 +125,7 @@ export function CapstoneHub({
   initialCapstoneId,
   onBackToRoadmap,
   onImportGrade,
+  onImportPairedCapstone,
   onImportCloudAudit,
 }: {
   capstones: readonly CapstoneDefinition[];
@@ -70,6 +134,10 @@ export function CapstoneHub({
   initialCapstoneId?: string | null;
   onBackToRoadmap: () => void;
   onImportGrade: (grade: CapstoneGradeRecord) => void;
+  onImportPairedCapstone?: (
+    verifyReport: CapstoneVerifyReportSummary,
+    grade: CapstoneGradeRecord,
+  ) => void;
   onImportCloudAudit?: (audit: CloudLabAuditRecord) => void;
 }) {
   const [selectedId, setSelectedId] = useState<string>(() => {
@@ -82,7 +150,9 @@ export function CapstoneHub({
   const { getTabProps: getStepProps } = useTablistKeyboardNav(projectSteps, step, setStep);
   const [collabMode, setCollabMode] = useState<'local' | 'github' | 'cloud'>('local');
   const [copyToast, setCopyToast] = useState<{ kind: 'ok' | 'warn'; text: string } | null>(null);
+  const [verifyJsonInput, setVerifyJsonInput] = useState<string>('');
   const [gradeJsonInput, setGradeJsonInput] = useState<string>('');
+  const [legacyGradeJsonInput, setLegacyGradeJsonInput] = useState<string>('');
   const [gradeFeedback, setGradeFeedback] = useState<{
     kind: 'ok' | 'err' | 'warn';
     text: string;
@@ -130,6 +200,19 @@ export function CapstoneHub({
   );
 
   const activeGrade = activeCapstone ? progress.capstoneGrades[activeCapstone.id] : undefined;
+  const activeVerifyReport = activeCapstone
+    ? progress.capstoneVerifyReports?.[activeCapstone.id]
+    : undefined;
+  const activeGradeHistory = useMemo(
+    () =>
+      activeCapstone
+        ? (progress.capstoneGradeHistory ?? [])
+            .filter((entry) => entry.capstoneId === activeCapstone.id)
+            .slice()
+            .reverse()
+        : [],
+    [activeCapstone, progress.capstoneGradeHistory],
+  );
   const activeCloudLab = activeCapstone?.cloudLabMode;
   const colabCompanionLabs = useMemo(
     () => (activeCapstone ? getColabLabsForCapstone(activeCapstone.id) : []),
@@ -177,70 +260,174 @@ export function CapstoneHub({
     }
   };
 
-  const handleImportGradeJson = () => {
+  const resolveTargetCapstoneFromJson = (raw: string): CapstoneDefinition | undefined => {
+    const cleaned = raw
+      .trim()
+      .replace(/^```(?:json)?\s*\r?\n?([\s\S]*?)\r?\n?```$/i, '$1')
+      .trim();
     try {
-      const cleaned = gradeJsonInput
-        .trim()
-        .replace(/^```(?:json)?\s*\r?\n?([\s\S]*?)\r?\n?```$/i, '$1')
-        .trim();
-
-      let targetCapstone = activeCapstone;
-      try {
-        const parsedPreview = JSON.parse(cleaned) as unknown;
-        if (
-          typeof parsedPreview === 'object' &&
-          parsedPreview !== null &&
-          !Array.isArray(parsedPreview) &&
-          typeof (parsedPreview as { capstoneId?: unknown }).capstoneId === 'string'
-        ) {
-          const parsedId = (parsedPreview as { capstoneId: string }).capstoneId.trim();
-          if (parsedId.length > 0) {
-            const matched = capstones.find((c) => c.id === parsedId);
-            if (!matched) {
-              throw new Error(
-                `Unknown capstoneId "${parsedId}". Expected one of: ${capstones.map((c) => c.id).join(', ')}.`,
-              );
-            }
-            targetCapstone = matched;
+      const parsedPreview = JSON.parse(cleaned) as unknown;
+      if (
+        typeof parsedPreview === 'object' &&
+        parsedPreview !== null &&
+        !Array.isArray(parsedPreview)
+      ) {
+        const obj = parsedPreview as { capstoneId?: unknown; capstone_id?: unknown };
+        const candidate =
+          typeof obj.capstoneId === 'string'
+            ? obj.capstoneId.trim()
+            : typeof obj.capstone_id === 'string'
+              ? obj.capstone_id.trim()
+              : '';
+        if (candidate.length > 0) {
+          const matched = capstones.find((c) => c.id === candidate);
+          if (!matched) {
+            throw new Error(
+              `Unknown capstoneId "${candidate}". Expected one of: ${capstones.map((c) => c.id).join(', ')}.`,
+            );
           }
+          return matched;
         }
-      } catch (err) {
-        if (err instanceof Error && err.message.startsWith('Unknown capstoneId')) {
-          throw err;
-        }
-        // Let validateCapstoneGradeJson emit canonical parse/schema errors below.
       }
+    } catch (err) {
+      if (err instanceof Error && err.message.startsWith('Unknown capstoneId')) {
+        throw err;
+      }
+    }
+    return activeCapstone;
+  };
 
-      const grade = validateCapstoneGradeJson(
+  const handleImportPairedSubmission = () => {
+    try {
+      const targetCapstone =
+        resolveTargetCapstoneFromJson(verifyJsonInput) ??
+        resolveTargetCapstoneFromJson(gradeJsonInput) ??
+        activeCapstone;
+
+      const { verifyReport, gradeRecord } = validatePairedCapstoneSubmission(
+        verifyJsonInput,
         gradeJsonInput,
         targetCapstone
           ? {
               id: targetCapstone.id,
+              mode: targetCapstone.mode,
               rubric: targetCapstone.rubric,
               passingScore: targetCapstone.passingScore ?? 80,
             }
           : undefined,
       );
-      onImportGrade(grade);
+
+      if (onImportPairedCapstone) {
+        onImportPairedCapstone(verifyReport, gradeRecord);
+      } else {
+        onImportGrade(gradeRecord);
+      }
+      setVerifyJsonInput('');
       setGradeJsonInput('');
 
-      if (activeCapstone && grade.capstoneId !== activeCapstone.id && targetCapstone) {
+      const statusLabel =
+        gradeRecord.reviewStatus === 'pending-review'
+          ? 'PENDING REVIEW'
+          : gradeRecord.passed
+            ? 'VERIFIED PASS'
+            : 'NEEDS REVISION';
+
+      if (activeCapstone && gradeRecord.capstoneId !== activeCapstone.id && targetCapstone) {
         setSelectedId(targetCapstone.id);
         setGradeFeedback({
-          kind: 'ok',
-          text: `Saved grade for ${targetCapstone.title} (${grade.totalScore}/${grade.maxScore}). Switched view to ${targetCapstone.id}.`,
+          kind: gradeRecord.passed ? 'ok' : 'warn',
+          text: `Saved paired ${statusLabel} report for ${targetCapstone.title} (${gradeRecord.totalScore}/${gradeRecord.maxScore}, run ${verifyReport.verificationRunId}). Switched view to ${targetCapstone.id}.`,
         });
         return;
       }
 
       setGradeFeedback({
-        kind: 'ok',
-        text: `Imported ${grade.passed ? 'PASS' : 'NEEDS REVISION'} scorecard (${grade.totalScore}/${grade.maxScore}) from ${grade.graderAgent}.`,
+        kind: gradeRecord.passed ? 'ok' : 'warn',
+        text: `Imported paired ${statusLabel} report (${gradeRecord.totalScore}/${gradeRecord.maxScore}, ceiling ${verifyReport.maxAchievableScore}/${verifyReport.maxScore}, reviewer type: ${gradeRecord.graderType ?? 'ai-assisted'}).`,
       });
     } catch (err) {
       setGradeFeedback({
         kind: 'err',
-        text: err instanceof Error ? err.message : 'Failed to validate GRADE_REPORT.json payload.',
+        text:
+          err instanceof Error
+            ? err.message
+            : 'Failed to validate paired VERIFY_REPORT.json and GRADE_REPORT.json payloads.',
+      });
+    }
+  };
+
+  const handleGenerateHumanTemplate = () => {
+    if (!activeCapstone) {
+      return;
+    }
+    let parsedVerify: CapstoneVerifyReportSummary | undefined;
+    if (verifyJsonInput.trim().length > 0) {
+      try {
+        parsedVerify = parseVerifyReportJson(verifyJsonInput);
+      } catch (err) {
+        setGradeFeedback({
+          kind: 'err',
+          text:
+            err instanceof Error
+              ? `Cannot prefill template from VERIFY_REPORT.json: ${err.message}`
+              : 'Cannot prefill template from VERIFY_REPORT.json.',
+        });
+        return;
+      }
+    }
+    const template = buildOfflineHumanReviewTemplate(
+      {
+        id: activeCapstone.id,
+        mode: activeCapstone.mode,
+        rubric: activeCapstone.rubric,
+        passingScore: activeCapstone.passingScore ?? 80,
+      },
+      parsedVerify,
+    );
+    setGradeJsonInput(template);
+    setGradeFeedback({
+      kind: 'ok',
+      text: parsedVerify
+        ? `Generated offline human-review template bound to verification run ${parsedVerify.verificationRunId}. Fill scores (<= verifier ceilings) and switch reviewStatus to "reviewed" when done.`
+        : 'Generated offline human-review template from rubric. Paste VERIFY_REPORT.json above first to auto-bind digests and score ceilings.',
+    });
+  };
+
+  const handleImportLegacyStandaloneGrade = () => {
+    try {
+      const targetCapstone = resolveTargetCapstoneFromJson(legacyGradeJsonInput);
+      const parsed = validateCapstoneGradeJson(
+        legacyGradeJsonInput,
+        targetCapstone
+          ? {
+              id: targetCapstone.id,
+              mode: targetCapstone.mode,
+              rubric: targetCapstone.rubric,
+              passingScore: targetCapstone.passingScore ?? 80,
+            }
+          : undefined,
+      );
+      const legacyRecord: CapstoneGradeRecord = {
+        ...parsed,
+        graderType: parsed.graderType ?? 'legacy',
+        reviewStatus: 'legacy-unverified',
+        verifiedByVerifier: false,
+      };
+      onImportGrade(legacyRecord);
+      setLegacyGradeJsonInput('');
+
+      if (activeCapstone && legacyRecord.capstoneId !== activeCapstone.id && targetCapstone) {
+        setSelectedId(targetCapstone.id);
+      }
+
+      setGradeFeedback({
+        kind: 'warn',
+        text: `Imported legacy standalone grade (${legacyRecord.totalScore}/${legacyRecord.maxScore}) marked as UNVERIFIED. Pair with VERIFY_REPORT.json to establish verified conformance.`,
+      });
+    } catch (err) {
+      setGradeFeedback({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'Failed to validate legacy GRADE_REPORT.json payload.',
       });
     }
   };
@@ -312,10 +499,21 @@ export function CapstoneHub({
           </h1>
           <span className="badge badge-accent">
             {
-              capstones.filter((cap) => progress.capstoneGrades[cap.id]?.passed === true)
-                .length
+              capstones.filter(
+                (cap) =>
+                  progress.capstoneGrades[cap.id]?.passed === true &&
+                  getCapstoneGradeVerificationStatus(progress.capstoneGrades[cap.id]) === 'verified',
+              ).length
             }
-            /{capstones.length} passed
+            /{capstones.length} verified
+            {(() => {
+              const legacyPassed = capstones.filter(
+                (cap) =>
+                  progress.capstoneGrades[cap.id]?.passed === true &&
+                  getCapstoneGradeVerificationStatus(progress.capstoneGrades[cap.id]) !== 'verified',
+              ).length;
+              return legacyPassed > 0 ? ` · ${legacyPassed} legacy` : '';
+            })()}
           </span>
         </div>
         {copyToast && (
@@ -334,6 +532,7 @@ export function CapstoneHub({
         {capstones.map(cap => {
           const act = acts.find(a => a.id === cap.actId);
           const grade = progress.capstoneGrades[cap.id];
+          const verificationStatus = grade ? getCapstoneGradeVerificationStatus(grade) : null;
           return (
             <button type="button" key={cap.id} title={cap.title} aria-pressed={cap.id === activeCapstone.id}
               onClick={() => {
@@ -346,8 +545,14 @@ export function CapstoneHub({
               }}>
               <span>Unit {act?.number}</span>
               <strong>{projectNames[act?.number ?? -1] ?? cap.title}</strong>
-              {grade && <span className={grade.passed ? 'project-pass' : 'project-revise'}>
-                {grade.passed ? 'Passed' : 'Revise'} · {grade.totalScore}/{grade.maxScore}
+              {grade && <span className={grade.passed && verificationStatus === 'verified' ? 'project-pass' : 'project-revise'}>
+                {verificationStatus === 'pending-review'
+                  ? 'Pending'
+                  : verificationStatus === 'legacy-unverified'
+                    ? (grade.passed ? 'Legacy' : 'Revise')
+                    : grade.passed
+                      ? 'Verified'
+                      : 'Revise'} · {grade.totalScore}/{grade.maxScore}
               </span>}
             </button>
           );
@@ -434,6 +639,86 @@ export function CapstoneHub({
                 </ul>
               </div>
             </div>
+
+            {(() => {
+              const maint = FLAGSHIP_MAINTENANCE_META[activeCapstone.id];
+              if (!maint) return null;
+              const packetEvidence = (progress.evidenceRecords ?? []).find(
+                (r) => r.source === 'portfolio-packet' && r.taskId === `${activeCapstone.id}-lifecycle`,
+              );
+              const verifiedStatus = activeGrade
+                ? getCapstoneGradeVerificationStatus(activeGrade)
+                : null;
+              const nextStepText =
+                verifiedStatus !== 'verified' || !activeGrade?.passed
+                  ? 'Finish v1 and import a paired VERIFY_REPORT.json + GRADE_REPORT.json first.'
+                  : packetEvidence?.status === 'passed'
+                    ? 'Reviewer packet verified. You can update this project anytime without resetting other evidence.'
+                    : 'Run the v2 change request, write a failing-then-passing regression test, and export PORTFOLIO_PACKET.json.';
+              return (
+                <div className="panel stack" style={{ marginTop: 12 }}>
+                  <div className="panel-header">
+                    <div>
+                      <div className="row-wrap">
+                        <h3 className="panel-title">Post-Submission Maintenance &amp; Portfolio Packet (D1)</h3>
+                        <span className="badge badge-accent">{maint.estimatedHours}</span>
+                        {packetEvidence?.status === 'passed' && (
+                          <span className="badge badge-ok">
+                            <CheckIcon size={12} /> Packet Verified
+                          </span>
+                        )}
+                      </div>
+                      <p className="panel-subtitle" style={{ margin: 0 }}>
+                        Prerequisites: {maint.prerequisites} · Brief: <code>{maint.briefPath}</code>
+                      </p>
+                    </div>
+                  </div>
+                  <div className="row-wrap" style={{ fontSize: 12.5 }}>
+                    <span className="badge">
+                      Last v1 status:{' '}
+                      {activeGrade
+                        ? `${verifiedStatus} (${activeGrade.totalScore}/${activeGrade.maxScore})`
+                        : 'Not yet submitted'}
+                    </span>
+                    <span className="badge">
+                      Reviewer: {activeGrade?.graderType ?? 'none'}
+                    </span>
+                  </div>
+                  <p style={{ margin: 0, fontSize: 13 }}>
+                    <strong>Next step:</strong> {nextStepText}
+                  </p>
+                  <details className="internals-drawer">
+                    <summary className="internals-summary">
+                      <span>Reveal Release v2 Surprise Change Request (Spoiler Disclosure)</span>
+                      <span className="badge badge-warn">Post-v1 Twist</span>
+                    </summary>
+                    <div className="internals-body stack" style={{ paddingTop: 10 }}>
+                      <p style={{ margin: 0, fontSize: 13 }}>{maint.spoilerSummary}</p>
+                      <div className="cmd-copy-row">
+                        <pre className="code-block">{maint.reproCmd}</pre>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => handleCopyText(maint.reproCmd, 'v2 dataset command')}
+                        >
+                          Copy
+                        </button>
+                      </div>
+                      <div className="cmd-copy-row">
+                        <pre className="code-block">{maint.packetCmd}</pre>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => handleCopyText(maint.packetCmd, 'reviewer packet command')}
+                        >
+                          Copy
+                        </button>
+                      </div>
+                    </div>
+                  </details>
+                </div>
+              );
+            })()}
           </section>
 
         )}
@@ -804,14 +1089,24 @@ export function CapstoneHub({
         )}
 
         {step === 'Grade' && (
-          <section className="panel" role="tabpanel" aria-labelledby="project-tab-Grade" id="project-panel-Grade">
+          <section className="panel stack" role="tabpanel" aria-labelledby="project-tab-Grade" id="project-panel-Grade">
             <div className="panel-header">
               <div>
-                <h3 className="panel-title">Import GRADE_REPORT.json</h3>
+                <h3 className="panel-title">Paired Verifier &amp; Review Import</h3>
                 <p className="panel-subtitle">
-                  Paste the <code>GRADE_REPORT.json</code> generated by your Solo Grader agent (after feeding it <code>GIT_AUDIT.json</code> and the grader prompt from Workspace).
+                  Pair <code>VERIFY_REPORT.json</code> (from <code>verify_capstone.py</code>) with{' '}
+                  <code>GRADE_REPORT.json</code> (offline human review, self-review, or optional AI-assisted review).
+                  Provisional pre-verifier skeletons are rejected as final grades.
                 </p>
               </div>
+            </div>
+
+            <div className="callout">
+              <strong>Local Consistency Check Only:</strong> Matching{' '}
+              <code>verification_run_id</code>, <code>git_audit_digest</code>, and{' '}
+              <code>submission_digest</code> verifies that both reports describe the same local
+              submission run. Local digests are a consistency check only and are{' '}
+              <strong>not</strong> cryptographic proof of authorship, identity, or tamper resistance.
             </div>
 
             {gradeFeedback && (
@@ -825,20 +1120,44 @@ export function CapstoneHub({
                       ? 'callout-warn'
                       : 'callout-err'
                 }`}
+                style={{ whiteSpace: 'pre-line' }}
               >
                 {gradeFeedback.text}
               </div>
             )}
 
             <div className="field">
-              <label className="field-label" htmlFor="capstone-grade-json">
-                GRADE_REPORT.json Payload
+              <label className="field-label" htmlFor="capstone-verify-json">
+                1. VERIFY_REPORT.json Payload (Schema <code>beelzebub.verify_report.v2</code>)
               </label>
+              <textarea
+                id="capstone-verify-json"
+                className="input mono"
+                rows={4}
+                placeholder={`{"schema_version":"beelzebub.verify_report.v2","rubric_version":"2026.12.v1","capstone_id":"${activeCapstone.id}","mode":"${activeCapstone.mode}","verification_run_id":"vrun-...","verified_passed":true,"conformance_passed":true,...}`}
+                value={verifyJsonInput}
+                onChange={(e) => setVerifyJsonInput(e.target.value)}
+              />
+            </div>
+
+            <div className="field">
+              <div className="row-wrap" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+                <label className="field-label" htmlFor="capstone-grade-json">
+                  2. GRADE_REPORT.json Payload (Human Offline, Self-Review, or Optional AI-Assisted)
+                </label>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={handleGenerateHumanTemplate}
+                >
+                  Generate Offline Human Review Template
+                </button>
+              </div>
               <textarea
                 id="capstone-grade-json"
                 className="input mono"
                 rows={5}
-                placeholder={`{"capstoneId":"${activeCapstone.id}","mode":"solo","graderAgent":"claude-code","totalScore":92,"maxScore":100,"passed":true,"summary":"...","rubricScores":[...],"gitHygieneNotes":[],"revisionRequests":[],"gradedAt":${Date.now()}}`}
+                placeholder={`{"capstoneId":"${activeCapstone.id}","mode":"${activeCapstone.mode === 'solo' ? 'solo' : 'collab-local'}","graderAgent":"human-reviewer-offline","graderType":"human-offline","reviewStatus":"reviewed","rubricVersion":"2026.12.v1","verificationRunId":"vrun-...","gitAuditDigest":"...","submissionDigest":"sha256:...","totalScore":92,"maxScore":100,"passed":true,...}`}
                 value={gradeJsonInput}
                 onChange={(e) => setGradeJsonInput(e.target.value)}
               />
@@ -848,103 +1167,270 @@ export function CapstoneHub({
               <button
                 type="button"
                 className="btn btn-primary"
-                disabled={gradeJsonInput.trim().length === 0}
-                onClick={handleImportGradeJson}
+                disabled={verifyJsonInput.trim().length === 0 || gradeJsonInput.trim().length === 0}
+                onClick={handleImportPairedSubmission}
               >
-                Validate &amp; Import Grade Report
+                Validate &amp; Import Paired Reports
               </button>
             </div>
 
-            {activeGrade && (
-              <div className="scorecard-panel">
-                <div className="scorecard-header">
-                  <div className="row-wrap">
-                    <span className={`badge ${activeGrade.passed ? 'badge-ok' : 'badge-warn'}`}>
-                      {activeGrade.passed ? (
-                        <>
-                          <CheckIcon size={12} />
-                          <span>Pass</span>
-                        </>
-                      ) : (
-                        'Needs Revision'
-                      )}
-                    </span>
-                    <strong style={{ fontSize: 16 }}>
-                      Score: {activeGrade.totalScore} / {activeGrade.maxScore}
-                    </strong>
-                    <span className="badge mono">{activeGrade.mode}</span>
-                    <span className="badge">{activeGrade.graderAgent}</span>
-                  </div>
-                  <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                    Graded {new Date(activeGrade.gradedAt).toLocaleString()}
-                  </span>
-                </div>
-
-                <p className="scorecard-summary">
-                  <InlineText text={activeGrade.summary} />
+            <details className="internals-drawer">
+              <summary className="internals-summary">
+                <span>Legacy Standalone GRADE_REPORT.json Import (Unverified)</span>
+                <span className="badge badge-warn">Unverified</span>
+              </summary>
+              <div className="internals-body stack" style={{ paddingTop: 10 }}>
+                <p className="panel-subtitle" style={{ margin: 0 }}>
+                  Standalone imports without a matching <code>VERIFY_REPORT.json</code> are retained
+                  for compatibility and permanently marked as <strong>Legacy / unverified</strong>.
+                  They do not satisfy verified capstone conformance milestones.
                 </p>
+                <textarea
+                  id="capstone-legacy-grade-json"
+                  className="input mono"
+                  rows={4}
+                  aria-label="Legacy standalone GRADE_REPORT.json payload"
+                  placeholder={`{"capstoneId":"${activeCapstone.id}","mode":"${activeCapstone.mode === 'solo' ? 'solo' : 'collab-local'}","graderAgent":"claude-code","totalScore":92,"maxScore":100,"passed":true,"summary":"...","rubricScores":[...],"gitHygieneNotes":[],"revisionRequests":[],"gradedAt":${Date.now()}}`}
+                  value={legacyGradeJsonInput}
+                  onChange={(e) => setLegacyGradeJsonInput(e.target.value)}
+                />
+                <div className="row-wrap">
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    disabled={legacyGradeJsonInput.trim().length === 0}
+                    onClick={handleImportLegacyStandaloneGrade}
+                  >
+                    Import Legacy Standalone Grade (Unverified)
+                  </button>
+                </div>
+              </div>
+            </details>
 
-                {activeGrade.rubricScores.length > 0 && (
-                  <div className="table-scroll">
-                    <table className="table">
-                      <thead>
-                        <tr>
-                          <th>Criterion</th>
-                          <th>Score</th>
-                          <th>Status</th>
-                          <th>Notes</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {activeGrade.rubricScores.map((item) => (
-                          <tr key={item.criterionId}>
-                            <td>
-                              <strong>{item.label}</strong>
+            {activeGrade && (() => {
+              const verificationStatus = getCapstoneGradeVerificationStatus(activeGrade);
+              const graderTypeLabel =
+                activeGrade.graderType === 'human-offline'
+                  ? 'Human Offline Review'
+                  : activeGrade.graderType === 'self-review'
+                    ? 'Self-Review'
+                    : activeGrade.graderType === 'ai-assisted'
+                      ? 'AI-Assisted Review'
+                      : 'Legacy Standalone';
+              return (
+                <div className="scorecard-panel">
+                  <div className="scorecard-header">
+                    <div className="row-wrap">
+                      <span
+                        className={`badge ${
+                          verificationStatus === 'verified' && activeGrade.passed
+                            ? 'badge-ok'
+                            : verificationStatus === 'pending-review'
+                              ? 'badge-warn'
+                              : 'badge-warn'
+                        }`}
+                      >
+                        {verificationStatus === 'pending-review' ? (
+                          'Pending Review'
+                        ) : activeGrade.passed ? (
+                          <>
+                            <CheckIcon size={12} />
+                            <span>
+                              {verificationStatus === 'verified' ? 'Verified Pass' : 'Pass (Unverified)'}
+                            </span>
+                          </>
+                        ) : (
+                          'Needs Revision'
+                        )}
+                      </span>
+                      <span
+                        className={`badge ${
+                          verificationStatus === 'verified' ? 'badge-ok' : 'badge-warn'
+                        }`}
+                      >
+                        {verificationStatus === 'verified'
+                          ? 'Paired Verifier Match'
+                          : verificationStatus === 'pending-review'
+                            ? 'Awaiting Reviewer Sign-Off'
+                            : 'Legacy / Unverified Standalone'}
+                      </span>
+                      <strong style={{ fontSize: 16 }}>
+                        Score: {activeGrade.totalScore} / {activeGrade.maxScore}
+                      </strong>
+                      <span className="badge mono">{activeGrade.mode}</span>
+                      <span className="badge">{graderTypeLabel}</span>
+                      <span className="badge mono">{activeGrade.graderAgent}</span>
+                    </div>
+                    <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                      Graded {new Date(activeGrade.gradedAt).toLocaleString()}
+                    </span>
+                  </div>
+
+                  {activeGrade.graderType === 'ai-assisted' && (
+                    <div className="callout" style={{ marginTop: 8 }}>
+                      <strong>Provenance Disclosure:</strong> This rubric review was AI-assisted (
+                      <code>{activeGrade.graderAgent}</code>). You may substitute or follow up with
+                      an offline human review using the same rubric at any time.
+                    </div>
+                  )}
+
+                  {verificationStatus === 'legacy-unverified' && (
+                    <div className="callout callout-warn" style={{ marginTop: 8 }}>
+                      <strong>Unverified Legacy Grade:</strong> This grade was imported without a
+                      paired <code>VERIFY_REPORT.json</code> conformance report. Re-run{' '}
+                      <code>verify_capstone.py</code> and import the matched pair to earn verified
+                      capstone credit.
+                    </div>
+                  )}
+
+                  {(activeGrade.verificationRunId || activeVerifyReport) && (
+                    <div className="row-wrap" style={{ marginTop: 8, fontSize: 12, color: 'var(--text-muted)' }}>
+                      {activeGrade.rubricVersion && (
+                        <span className="badge mono">rubric: {activeGrade.rubricVersion}</span>
+                      )}
+                      {activeGrade.verificationRunId && (
+                        <span className="badge mono">run: {activeGrade.verificationRunId}</span>
+                      )}
+                      {activeGrade.submissionDigest && (
+                        <span className="badge mono">
+                          submission: {activeGrade.submissionDigest.slice(0, 19)}
+                        </span>
+                      )}
+                      {activeGrade.gitAuditDigest && (
+                        <span className="badge mono">
+                          git: {activeGrade.gitAuditDigest.slice(0, 14)}
+                        </span>
+                      )}
+                      {activeGrade.maxAchievableScore !== undefined && (
+                        <span className="badge mono">
+                          ceiling: {activeGrade.maxAchievableScore}/{activeGrade.maxScore}
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  <p className="scorecard-summary">
+                    <InlineText text={activeGrade.summary} />
+                  </p>
+
+                  {activeGrade.rubricScores.length > 0 && (
+                    <div className="table-scroll">
+                      <table className="table">
+                        <thead>
+                          <tr>
+                            <th>Criterion</th>
+                            <th>Score</th>
+                            <th>Status</th>
+                            <th>Notes</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {activeGrade.rubricScores.map((item) => (
+                            <tr key={item.criterionId}>
+                              <td>
+                                <strong>{item.label}</strong>
+                              </td>
+                              <td className="mono">
+                                {item.score}/{item.maxScore}
+                              </td>
+                              <td>
+                                <span className={`badge ${item.passed ? 'badge-ok' : 'badge-err'}`}>
+                                  {item.passed ? 'PASS' : 'FAIL'}
+                                </span>
+                              </td>
+                              <td>
+                                <InlineText text={item.notes} />
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+
+                  {activeGrade.gitHygieneNotes.length > 0 && (
+                    <div className="callout">
+                      <strong>Git Hygiene Audit Notes:</strong>
+                      <ul className="lesson-bullets" style={{ marginTop: 6 }}>
+                        {activeGrade.gitHygieneNotes.map((note, idx) => (
+                          <li key={idx}>
+                            <InlineText text={note} />
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {activeGrade.revisionRequests.length > 0 && (
+                    <div className="callout callout-warn">
+                      <strong>Revision Requests:</strong>
+                      <ul className="lesson-bullets" style={{ marginTop: 6 }}>
+                        {activeGrade.revisionRequests.map((req, idx) => (
+                          <li key={idx}>
+                            <InlineText text={req} />
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
+            {activeGradeHistory.length > 1 && (
+              <details className="internals-drawer">
+                <summary className="internals-summary">
+                  <span>Submission &amp; Re-Check History ({activeGradeHistory.length} runs)</span>
+                  <span className="badge">Chronological Log</span>
+                </summary>
+                <div className="internals-body table-scroll" style={{ paddingTop: 10 }}>
+                  <table className="table">
+                    <thead>
+                      <tr>
+                        <th>Date</th>
+                        <th>Outcome</th>
+                        <th>Score</th>
+                        <th>Provenance</th>
+                        <th>Run / Digest</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {activeGradeHistory.map((entry, idx) => {
+                        const status = getCapstoneGradeVerificationStatus(entry);
+                        return (
+                          <tr key={`${entry.gradedAt}-${idx}`}>
+                            <td className="mono" style={{ fontSize: 12 }}>
+                              {new Date(entry.gradedAt).toLocaleString()}
                             </td>
-                            <td className="mono">
-                              {item.score}/{item.maxScore}
-                            </td>
                             <td>
-                              <span className={`badge ${item.passed ? 'badge-ok' : 'badge-err'}`}>
-                                {item.passed ? 'PASS' : 'FAIL'}
+                              <span
+                                className={`badge ${
+                                  status === 'verified' && entry.passed ? 'badge-ok' : 'badge-warn'
+                                }`}
+                              >
+                                {status === 'pending-review'
+                                  ? 'Pending'
+                                  : entry.passed
+                                    ? status === 'verified'
+                                      ? 'Verified Pass'
+                                      : 'Legacy Pass'
+                                    : 'Revise'}
                               </span>
                             </td>
-                            <td>
-                              <InlineText text={item.notes} />
+                            <td className="mono">
+                              {entry.totalScore}/{entry.maxScore}
+                            </td>
+                            <td>{entry.graderType ?? 'legacy'} ({entry.graderAgent})</td>
+                            <td className="mono" style={{ fontSize: 11 }}>
+                              {entry.verificationRunId ?? 'standalone'}
                             </td>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-
-                {activeGrade.gitHygieneNotes.length > 0 && (
-                  <div className="callout">
-                    <strong>Git Hygiene Audit Notes:</strong>
-                    <ul className="lesson-bullets" style={{ marginTop: 6 }}>
-                      {activeGrade.gitHygieneNotes.map((note, idx) => (
-                        <li key={idx}>
-                          <InlineText text={note} />
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-
-                {activeGrade.revisionRequests.length > 0 && (
-                  <div className="callout callout-warn">
-                    <strong>Revision Requests:</strong>
-                    <ul className="lesson-bullets" style={{ marginTop: 6 }}>
-                      {activeGrade.revisionRequests.map((req, idx) => (
-                        <li key={idx}>
-                          <InlineText text={req} />
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </div>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </details>
             )}
           </section>
         )}

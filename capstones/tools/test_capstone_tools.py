@@ -20,6 +20,11 @@ SETUP_TEAM_SIM = TOOLS_DIR / "setup_team_sim.py"
 GIT_AUDIT = TOOLS_DIR / "git_audit.py"
 VERIFY_CAPSTONE = TOOLS_DIR / "verify_capstone.py"
 
+if str(TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(TOOLS_DIR))
+
+from conformance._reference import install_reference_adapter  # noqa: E402
+
 
 def _run_cmd(
     args: list[str],
@@ -513,7 +518,8 @@ def test_verify_capstone_cap00_pass_and_missing_doc_fail(tmp_path: Path) -> None
         "def test_decimal():\n    assert add_cents('0.10', '0.20') == Decimal('0.30')\n",
         encoding="utf-8",
     )
-    _git(repo, ["add", "src", "tests"])
+    install_reference_adapter(repo, "cap-00", valid=True)
+    _git(repo, ["add", "src", "tests", "beelzebub_adapter.py"])
     _git(repo, ["commit", "-m", "feat(core): add validator"])
     culprit_sha = _git(repo, ["rev-parse", "--short=7", "HEAD"])
     (repo / "BISECT_REPORT.md").write_text(
@@ -543,12 +549,20 @@ def test_verify_capstone_cap00_pass_and_missing_doc_fail(tmp_path: Path) -> None
     )
     assert ok_res.returncode == 0, ok_res.stderr + ok_res.stdout
     ok_payload = json.loads(ok_res.stdout)
+    assert ok_payload["schema_version"] == "beelzebub.verify_report.v2"
+    assert ok_payload["rubric_version"] == "2026.12.v1"
     assert ok_payload["verified_passed"] is True
+    assert ok_payload["conformance_passed"] is True
+    assert ok_payload["essential_checks_skipped"] is False
+    assert ok_payload["dirty_working_tree"] is False
     assert ok_payload["passing_score"] == 80
     assert ok_payload["git_audit_passed"] is True
     assert ok_payload["tests_passed"] is True
     assert ok_payload["failed_checks"] == []
     assert ok_payload["max_achievable_score"] == 100
+    assert ok_payload["git_audit_digest"] != ok_payload["submission_digest"]
+    assert ok_payload["suggested_grade_skeleton"]["provisional"] is True
+    assert ok_payload["suggested_grade_skeleton"]["passed"] is False
     assert out_file.is_file()
     assert json.loads(out_file.read_text(encoding="utf-8"))["git_audit_digest"] == ok_payload["git_audit_digest"]
 
@@ -662,9 +676,15 @@ spec:
 """,
         encoding="utf-8",
     )
-    (good_repo / "tests" / "test_smoke.py").write_text(
-        "def test_ok():\n    assert 1 + 1 == 2\n", encoding="utf-8"
+    (good_repo / "src").mkdir()
+    (good_repo / "src" / "scorer.py").write_text(
+        "def score(x: float) -> float:\n    return round(x * 2.0, 4)\n", encoding="utf-8"
     )
+    (good_repo / "tests" / "test_smoke.py").write_text(
+        "from src.scorer import score\ndef test_ok():\n    assert score(0.25) == 0.5\n",
+        encoding="utf-8",
+    )
+    install_reference_adapter(good_repo, "cap-05", valid=True)
     _git(good_repo, ["add", "."])
     _git(good_repo, ["commit", "-m", "chore(init): seed platform"])
 
@@ -1055,13 +1075,16 @@ def test_verify_capstone_venv_detection_sha_check_cap03_and_cap07(tmp_path: Path
     _git(repo00, ["switch", "-c", "feat/bisect-bad-sha"])
     (repo00 / "src").mkdir()
     (repo00 / "tests").mkdir()
-    (repo00 / "src" / "app.py").write_text("X = 1\n", encoding="utf-8")
-    (repo00 / "tests" / "test_app.py").write_text("def test_x():\n    assert True\n", encoding="utf-8")
+    (repo00 / "src" / "app.py").write_text("def double(x: int) -> int:\n    return x * 2\n", encoding="utf-8")
+    (repo00 / "tests" / "test_app.py").write_text(
+        "from src.app import double\ndef test_x():\n    assert double(3) == 6\n", encoding="utf-8"
+    )
     (repo00 / "BISECT_REPORT.md").write_text(
         "# Bisect\nCulprit SHA: deadbeef99\n",
         encoding="utf-8",
     )
-    _git(repo00, ["add", "src", "tests", "BISECT_REPORT.md"])
+    install_reference_adapter(repo00, "cap-00", valid=True)
+    _git(repo00, ["add", "src", "tests", "BISECT_REPORT.md", "beelzebub_adapter.py"])
     _git(repo00, ["commit", "-m", "feat: add app with bogus sha"])
     _git(repo00, ["switch", "main"])
     _git(repo00, ["merge", "--no-ff", "feat/bisect-bad-sha", "-m", "merge: add app"])
@@ -1081,8 +1104,12 @@ def test_verify_capstone_venv_detection_sha_check_cap03_and_cap07(tmp_path: Path
     repo03 = tmp_path / "cap03-go"
     _init_repo(repo03)
     (repo03 / "go.mod").write_text("module example.com/cap03\ngo 1.23\n", encoding="utf-8")
-    (repo03 / "pool_test.go").write_text("package main\n", encoding="utf-8")
-    _git(repo03, ["add", "go.mod", "pool_test.go"])
+    (repo03 / "pool_test.go").write_text(
+        'package main\nimport "testing"\nfunc TestPool(t *testing.T) {\n\tgot := 2 + 2\n\tif got != 4 {\n\t\tt.Fatalf("bad")\n\t}\n}\n',
+        encoding="utf-8",
+    )
+    install_reference_adapter(repo03, "cap-03", valid=True)
+    _git(repo03, ["add", "go.mod", "pool_test.go", "beelzebub_adapter.py"])
     _git(repo03, ["commit", "-m", "chore(init): seed go repo"])
     _git(repo03, ["switch", "-c", "feat/bench"])
     (repo03 / "BENCHMARK_AND_DESIGN.md").write_text("# Bench\n100k rows/sec.\n", encoding="utf-8")
@@ -1105,6 +1132,8 @@ def test_verify_capstone_venv_detection_sha_check_cap03_and_cap07(tmp_path: Path
     p03 = json.loads(res03.stdout)
     sys_chk = next(c for c in p03["checks"] if c["id"] == "systems-test-suite")
     assert sys_chk["passed"] is True and sys_chk["skipped"] is False
+    assert p03["verified_passed"] is True
+    assert p03["conformance_passed"] is True
 
     # 3. cap-07: verifies deploy/sql/*.sql + HPA YAML + full rubric deductions
     repo07 = tmp_path / "cap07-bad"
@@ -1330,9 +1359,12 @@ def test_phase6_verify_capstone_tightened_gates(tmp_path: Path) -> None:
     _git(you_ws, ["switch", "-c", "feat/cap00"])
     (you_ws / "src").mkdir()
     (you_ws / "tests").mkdir()
-    (you_ws / "src" / "app.py").write_text("X = 1\n", encoding="utf-8")
-    (you_ws / "tests" / "test_app.py").write_text("def test_x():\n    assert True\n", encoding="utf-8")
-    _git(you_ws, ["add", "src", "tests"])
+    (you_ws / "src" / "app.py").write_text("def add_one(v: int) -> int:\n    return v + 1\n", encoding="utf-8")
+    (you_ws / "tests" / "test_app.py").write_text(
+        "from src.app import add_one\ndef test_x():\n    assert add_one(1) == 2\n", encoding="utf-8"
+    )
+    install_reference_adapter(you_ws, "cap-00", valid=True)
+    _git(you_ws, ["add", "src", "tests", "beelzebub_adapter.py"])
     _git(you_ws, ["commit", "-m", "feat: add app"])
     culprit_sha = _git(you_ws, ["rev-parse", "--short=7", "HEAD"])
     # Include a sha256: digest to verify sha256 digests are ignored while real SHAs count >= 2.
@@ -1351,11 +1383,20 @@ def test_phase6_verify_capstone_tightened_gates(tmp_path: Path) -> None:
     assert bare_fail.returncode == 2
     assert json.loads(bare_fail.stdout)["verified_passed"] is False
 
-    bare_skip_ok = _run_cmd(
+    # In verifier v2, skipping essential checks on a bare repo still cannot award verified_passed=True.
+    bare_skip = _run_cmd(
         [sys.executable, str(VERIFY_CAPSTONE), "--capstone", "cap-00", "--repo", str(origin_git), "--json", "--skip-pytest"]
     )
-    assert bare_skip_ok.returncode == 0
-    assert json.loads(bare_skip_ok.stdout)["verified_passed"] is True
+    assert bare_skip.returncode == 2
+    bare_skip_payload = json.loads(bare_skip.stdout)
+    assert bare_skip_payload["git_audit_passed"] is True
+    assert bare_skip_payload["essential_checks_skipped"] is True
+    assert bare_skip_payload["verified_passed"] is False
+
+    # Running on the working-tree checkout passes cleanly.
+    ws_ok = _run_cmd([sys.executable, str(VERIFY_CAPSTONE), "--capstone", "cap-00", "--repo", str(you_ws), "--json"])
+    assert ws_ok.returncode == 0, ws_ok.stderr + ws_ok.stdout
+    assert json.loads(ws_ok.stdout)["verified_passed"] is True
 
     # 2. cap-00 single SHA (plus a sha256: image digest) fails >= 2 SHA check.
     _git(you_ws, ["switch", "-c", "fix/one-sha"])
@@ -1376,17 +1417,21 @@ def test_phase6_verify_capstone_tightened_gates(tmp_path: Path) -> None:
     # 3. cap-04 required manifest keys & >= 0.90 conventional commit rate.
     repo04 = tmp_path / "cap04-manifest"
     _init_repo(repo04)
+    (repo04 / ".gitignore").write_text(".venv/\n__pycache__/\n.pytest_cache/\n", encoding="utf-8")
     (repo04 / "src").mkdir()
     (repo04 / "tests").mkdir()
     (repo04 / "artifacts").mkdir()
-    (repo04 / "src" / "pipe.py").write_text("def run():\n    return 1\n", encoding="utf-8")
-    (repo04 / "tests" / "test_pipe.py").write_text("def test_p():\n    assert True\n", encoding="utf-8")
+    (repo04 / "src" / "pipe.py").write_text("def run(x: int) -> int:\n    return x + 1\n", encoding="utf-8")
+    (repo04 / "tests" / "test_pipe.py").write_text(
+        "from src.pipe import run\ndef test_p():\n    assert run(1) == 2\n", encoding="utf-8"
+    )
     (repo04 / "artifacts" / "lineage_manifest.json").write_text('{"git_sha": "abc"}', encoding="utf-8")
+    install_reference_adapter(repo04, "cap-04", valid=True)
     _git(repo04, ["add", "."])
     _git(repo04, ["commit", "-m", "chore(init): seed cap04"])
     _git(repo04, ["tag", "-a", "v0.4.0", "-m", "cap04"])
     res04_bad = _run_cmd(
-        [sys.executable, str(VERIFY_CAPSTONE), "--capstone", "cap-04", "--repo", str(repo04), "--json", "--skip-pytest"]
+        [sys.executable, str(VERIFY_CAPSTONE), "--capstone", "cap-04", "--repo", str(repo04), "--json"]
     )
     assert res04_bad.returncode == 2
     assert "lineage-manifest-valid" in json.loads(res04_bad.stdout)["failed_checks"]
@@ -1407,9 +1452,10 @@ def test_phase6_verify_capstone_tightened_gates(tmp_path: Path) -> None:
     _git(repo04, ["add", "artifacts/lineage_manifest.json"])
     _git(repo04, ["commit", "-m", "feat(lineage): complete manifest"])
     res04_ok = _run_cmd(
-        [sys.executable, str(VERIFY_CAPSTONE), "--capstone", "cap-04", "--repo", str(repo04), "--json", "--skip-pytest"]
+        [sys.executable, str(VERIFY_CAPSTONE), "--capstone", "cap-04", "--repo", str(repo04), "--json"]
     )
-    assert res04_ok.returncode == 0
+    assert res04_ok.returncode == 0, res04_ok.stderr + res04_ok.stdout
+    assert json.loads(res04_ok.stdout)["verified_passed"] is True
 
     # 4. cap-05 Dockerfile ending in USER root, missing K8s requests, Cloud Run cpu-throttling=false,
     #    paid ingress, and forbidden IAM/key patterns.

@@ -1,0 +1,50 @@
+{
+  "capstone_id": "cap-04",
+  "fixture_version": "2026.12.v1",
+  "operation": "pit_join_and_score",
+  "cases": [
+    {
+      "case_id": "cap04-pit-coldstart-embargo-onnx",
+      "description": "Retain cold starts, reject future/stale features, enforce embargo gap, and match deterministic ONNX parity.",
+      "essential": true,
+      "rubric_criteria": ["pit-leakage-pipeline", "gbdt-reproducibility-onnx"],
+      "payload": {
+        "ttl_seconds": 3600,
+        "train_cutoff_ts": 10000,
+        "embargo_seconds": 1000,
+        "impute_value": 0.5,
+        "onnx_atol": 1e-5,
+        "model": {"weight": 1.2, "bias": -0.4},
+        "labels": [
+          {"row_id": "r1", "entity_id": "u1", "event_ts": 9000, "label": 1},
+          {"row_id": "r2", "entity_id": "u2", "event_ts": 9500, "label": 0},
+          {"row_id": "r3", "entity_id": "u3", "event_ts": 10500, "label": 0},
+          {"row_id": "r4", "entity_id": "u1", "event_ts": 12000, "label": 1},
+          {"row_id": "r5", "entity_id": "u4", "event_ts": 12200, "label": 0}
+        ],
+        "features": [
+          {"entity_id": "u1", "feature_ts": 8500, "feature_value": 0.8},
+          {"entity_id": "u1", "feature_ts": 9500, "feature_value": 9.9},
+          {"entity_id": "u1", "feature_ts": 11500, "feature_value": 1.5},
+          {"entity_id": "u1", "feature_ts": 12500, "feature_value": 99.0},
+          {"entity_id": "u2", "feature_ts": 4000, "feature_value": 0.2},
+          {"entity_id": "u3", "feature_ts": 10200, "feature_value": 0.3}
+        ]
+      },
+      "expected": {
+        "rows": [
+          {"row_id": "r1", "entity_id": "u1", "event_ts": 9000, "feature_value": 0.8},
+          {"row_id": "r2", "entity_id": "u2", "event_ts": 9500, "feature_value": null},
+          {"row_id": "r3", "entity_id": "u3", "event_ts": 10500, "feature_value": 0.3},
+          {"row_id": "r4", "entity_id": "u1", "event_ts": 12000, "feature_value": 1.5},
+          {"row_id": "r5", "entity_id": "u4", "event_ts": 12200, "feature_value": null}
+        ],
+        "split": {
+          "train": ["r1", "r2"],
+          "embargo_dropped": ["r3"],
+          "test": ["r4", "r5"]
+        }
+      }
+    }
+  ]
+}

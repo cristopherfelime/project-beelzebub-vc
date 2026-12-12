@@ -18,6 +18,10 @@ import {
 } from './UiIcons';
 import type { ChapterDefinition, EmbeddedSimId } from '../curriculum/types';
 import { getColabLabsForChapter } from '../curriculum/colabLabsIndex';
+import {
+  getLocalLabsForChapter,
+  getSupplementalLessonsForChapter,
+} from '../curriculum/supplementalLessons';
 import { deterministicShuffleOptions } from '../engines/assessmentEngine';
 import { detectChapterGlossaryIds, getGlossaryEntry } from '../engines/glossaryEngine';
 import { getQuizPassThreshold } from '../state/progressStore';
@@ -131,6 +135,7 @@ export function ChapterReader({
   onPassQuiz,
   onJumpToTrack,
   onCompleteActivity,
+  onOpenSupplemental,
 }: {
   act: ChapterReaderActMeta;
   chapter: ChapterDefinition;
@@ -144,6 +149,7 @@ export function ChapterReader({
   onPassQuiz: (chapterId: string, score: number, total: number) => void;
   onJumpToTrack: (track: TrackId, target?: SandboxJumpTarget) => void;
   onCompleteActivity: (activityId: string) => void;
+  onOpenSupplemental?: (lessonId: string) => void;
 }) {
   const guide = lessonGuides[chapter.id];
   const [experiment, setExperiment] = useState(chapter.visuals[0]?.id);
@@ -767,6 +773,62 @@ export function ChapterReader({
               snippet={colabLabs[0].quickLaunchSnippet}
             />
           )}
+
+          {(() => {
+            const suppLinks = getSupplementalLessonsForChapter(chapter.id);
+            const localLabs = getLocalLabsForChapter(chapter.id);
+            if (suppLinks.length === 0 && localLabs.length === 0) {
+              return null;
+            }
+            return (
+              <section className="panel stack" aria-label="Supplemental practice and optional local labs">
+                {suppLinks.length > 0 && (
+                  <div className="stack" style={{ gap: 6 }}>
+                    <strong style={{ fontSize: 14 }}>Supplemental Analytics &amp; Math Practice (C2/C3)</strong>
+                    <div className="row-wrap">
+                      {suppLinks.map((lesson) => (
+                        <button
+                          key={lesson.id}
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => onOpenSupplemental?.(lesson.id)}
+                        >
+                          {lesson.title} (~{lesson.estimatedMinutes}m)
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {localLabs.length > 0 && (
+                  <div className="stack" style={{ gap: 6 }}>
+                    <strong style={{ fontSize: 14 }}>Optional Local Service Lab (C1 · CLI Only, Offline-Safe)</strong>
+                    {localLabs.map((lab) => (
+                      <div key={lab.profileId} className="git-action-group stack" style={{ gap: 4 }}>
+                        <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
+                          <strong>{lab.title}</strong>
+                          <span className="badge mono">~{lab.ramMb} MB RAM</span>
+                        </div>
+                        <p style={{ margin: 0, fontSize: 12.5 }}>{lab.summary}</p>
+                        <div className="cmd-copy-row">
+                          <pre className="code-block" style={{ fontSize: 11.5 }}>{lab.checkCmd}</pre>
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => handleCopyCommand(`c1-${lab.profileId}`, lab.checkCmd)}
+                          >
+                            {copiedKey === `c1-${lab.profileId}` ? 'Copied' : 'Copy'}
+                          </button>
+                        </div>
+                        <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                          Tier-1 offline alternative: {lab.offlineAlternative}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            );
+          })()}
         </div>
       )}
 

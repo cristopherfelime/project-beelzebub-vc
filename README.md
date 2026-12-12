@@ -1,4 +1,4 @@
-# Beelzebub v3.1 — Offline Engineering Academy, Visual Sandbox & Cloud/Incident Crucible
+# Beelzebub v3.2 — Offline Engineering Academy, Visual Sandbox & Cloud/Incident Crucible
 
 **Beelzebub** (`beelzebub-sandbox`) is a **Tier-1 100% offline** interactive engineering academy, visual simulator sandbox, browser SQLite WASM SQL/Design Crucible, noisy broken-repo incident arena, and AI/CLI-graded Capstone Studio — paired with **optional Tier-2A Live GCP Cloud Labs (`cloud-labs/`)** bounded strictly to a recurring **`$10/month` Google Developer Program (GDP) credit** + GCP Always Free Tier and **optional Tier-2B Google Colab GPU Burst Labs (`colab-labs/`)** running on **`200 Compute Units/month`** via Google AI Pro at **`$0` extra GCP billing**.
 
@@ -7,6 +7,14 @@ It covers **Data Engineering -> MLOps -> GenAI Engineering**, **System Analysis 
 Zero external CDNs, zero Google Fonts, zero telemetry, zero remote API calls anywhere in `src/` — everything in the web workbench executes locally in your browser (including an offline `688,280 B` `sql.js` SQLite WASM engine, `136`-term inline technical glossary, and pure offline Math AST + Structural SVG rendering) or via local toolchains in `exercises/`, `incidents/`, and `capstones/`.
 
 ---
+
+## How to interpret your results
+
+Use **Skills demonstrated** on the roadmap to import a full practice report. Run individual tests with `-k` while debugging, then run the pack without a filter to generate evidence. The Acts 0–2 checkpoint lists the exact remaining work, including analytics, a repaired reconciliation incident and a mixed interview sprint.
+
+An exam can receive a passing practice score with a self-review. Independent credit requires a declared, unassisted timed attempt within the suggested limits and a recorded offline human design review. These are local declarations. They do not establish identity or seniority. No reviewer is needed to study or unlock lessons. SQL and design drafts survive reload in the same browser tab. Save your own copy before closing it. The exam export omits your answers.
+
+Import matching verification and grading reports before submitting a portfolio packet. The verified submission must match the packet's baseline or updated release digest. Offline fixtures and local service runs appear separately. Optional labs can demonstrate a reference repair. For an interview, document the changes you made yourself and one result you reproduced.
 
 ## Quickstart (Browser App + Local Crucibles)
 
@@ -18,25 +26,33 @@ npm run dev
 Run the **Day-1 Kata Practice Loop**, **Noisy Incident Arena**, and full verification suites natively inside WSL2 Ubuntu:
 
 ```bash
-# Typecheck, Vitest (12 files / 124 tests), and code-split Vite build (126.08 kB entry chunk)
+# Typecheck, Vitest (18 files / 188 tests), and code-split Vite build
 npm run typecheck
 npm test
 npm run build
 
-# Practice loop: populate .practice/ starters, work on a pack, or verify solutions
+# Practice loop: populate .practice/ starters, test practice (default), or verify solutions
 exercises/python/.venv/bin/python exercises/kata.py reset all
-exercises/python/.venv/bin/python exercises/kata.py test privacy --target practice
-exercises/python/.venv/bin/python exercises/kata.py test all --target solutions
+exercises/python/.venv/bin/python exercises/kata.py test analytics --target practice --report /tmp/analytics-report.json
+exercises/python/.venv/bin/python exercises/kata.py test all --target solutions --python-only
 
-# Triage a noisy production incident (auto-detects exercises/python/.venv)
-python3 incidents/arena.py init inc-03-kafka-poison-dlq
-python3 incidents/arena.py verify inc-03-kafka-poison-dlq --target work
+# Offline Graduation Exam local CLI (Python / Maintenance / Change Request)
+exercises/python/.venv/bin/python exercises/exam_runner.py list --json
 
-# Full offline Python suite (273 tests across 11 suites)
-exercises/python/.venv/bin/pytest -q \
-  exercises/python exercises/sql-de exercises/dsa \
-  exercises/genai exercises/data-platform exercises/iac exercises/privacy \
-  capstones/tools/test_capstone_tools.py \
+# Triage a noisy production incident (inc-01..inc-12)
+python3 incidents/arena.py init inc-12-revenue-reconciliation
+python3 incidents/arena.py verify inc-12-revenue-reconciliation --target work --report /tmp/inc12-report.json
+
+# Optional local service labs (100% offline preflight, zero network pulls)
+exercises/python/.venv/bin/python local-labs/labctl.py preflight --profile all --offline --json
+
+# Full offline Python suite (413 tests across 18 suites)
+BEELZEBUB_TARGET=solutions exercises/python/.venv/bin/pytest -q \
+  exercises/test_kata_runner.py exercises/test_exam_runner.py \
+  exercises/python exercises/sql-de exercises/analytics exercises/math exercises/dsa \
+  exercises/genai exercises/data-platform exercises/privacy exercises/iac \
+  capstones/tools/test_capstone_tools.py capstones/tools/test_conformance.py capstones/tools/test_portfolio_packet.py \
+  local-labs/test_local_labs.py \
   incidents/test_incidents.py \
   cloud-labs/tools/test_cloud_audit.py \
   colab-labs/tools/test_colab_labs.py

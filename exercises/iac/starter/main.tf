@@ -1,4 +1,4 @@
-# DELIBERATELY MISCONFIGURED STARTER FILE FOR IAC AUDIT DRILLS.
+# Starter Terraform stack for offline IaC security and FinOps repair drills.
 # Do NOT apply this configuration to a live GCP project.
 
 terraform {
@@ -28,15 +28,13 @@ variable "min_instance_count" {
 
 resource "google_service_account" "deployer" {
   account_id   = "starter-ci-deployer"
-  display_name = "Starter anti-pattern deployer SA"
+  display_name = "CI deployer service account"
 }
 
-# VIOLATION 1: Long-lived static JSON service account key.
 resource "google_service_account_key" "ci_static_key" {
   service_account_id = google_service_account.deployer.name
 }
 
-# VIOLATION 2: Over-privileged project-wide roles/owner grant.
 resource "google_project_iam_member" "deployer_owner" {
   project = var.project_id
   role    = "roles/owner"
@@ -45,10 +43,9 @@ resource "google_project_iam_member" "deployer_owner" {
 
 resource "google_iam_workload_identity_pool" "github" {
   workload_identity_pool_id = "starter-gh-pool"
-  display_name              = "Misconfigured Open GitHub Pool"
+  display_name              = "GitHub Actions Pool"
 }
 
-# VIOLATION 3: Wildcard WIF provider without assertion.repository or assertion.ref.
 resource "google_iam_workload_identity_pool_provider" "github_oidc" {
   workload_identity_pool_id          = google_iam_workload_identity_pool.github.workload_identity_pool_id
   workload_identity_pool_provider_id = "github-oidc"
@@ -65,7 +62,6 @@ resource "google_iam_workload_identity_pool_provider" "github_oidc" {
   attribute_condition = "assertion.actor != ''"
 }
 
-# VIOLATION 4: Always-warm instances (min_instance_count = 2, cpu_idle = false) + paid LB ingress.
 resource "google_cloud_run_v2_service" "app" {
   name     = "starter-ingest-api"
   location = "asia-southeast1"

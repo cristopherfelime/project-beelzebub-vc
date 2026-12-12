@@ -1,0 +1,53 @@
+# Beelzebub optional local lab: dbt-core
+# Scoped compose project: beelzebub-lab-dbt-core (always started via labctl.py with -p).
+# Loopback-only warehouse port, isolated project network, disposable project-scoped volumes,
+# read-only dbt project mount, synthetic data and lab-only password default.
+name: beelzebub-lab-dbt-core
+
+services:
+  warehouse:
+    image: postgres:16.4-alpine
+    pull_policy: never
+    environment:
+      POSTGRES_USER: lab_user
+      POSTGRES_DB: lab
+      POSTGRES_PASSWORD: ${LAB_DBT_PASSWORD:-lab_only_synthetic}
+    ports:
+      - "127.0.0.1:15433:5432"
+    volumes:
+      - warehouse-data:/var/lib/postgresql/data
+    networks:
+      - lab
+    mem_limit: 512m
+    cpus: 1.0
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lab_user -d lab"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  dbt:
+    image: ghcr.io/dbt-labs/dbt-postgres:1.8.2
+    pull_policy: never
+    entrypoint: ["/bin/sh", "-c", "sleep infinity"]
+    environment:
+      DBT_PROFILES_DIR: /workspace/dbt
+      LAB_DBT_PASSWORD: ${LAB_DBT_PASSWORD:-lab_only_synthetic}
+    volumes:
+      - ./dbt:/workspace/dbt:ro
+      - dbt-target:/workspace/target
+    networks:
+      - lab
+    depends_on:
+      warehouse:
+        condition: service_healthy
+    mem_limit: 1024m
+    cpus: 1.0
+
+networks:
+  lab:
+    driver: bridge
+
+volumes:
+  warehouse-data: {}
+  dbt-target: {}

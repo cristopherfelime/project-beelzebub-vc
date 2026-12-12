@@ -47,6 +47,242 @@ export interface SqlEvaluationResult {
   summary: string;
 }
 
+export type SqlGradeOutcome =
+  | 'correct'
+  | 'incorrect'
+  | 'unsupported_dialect'
+  | 'invalid_query'
+  | 'timeout'
+  | 'runtime_unavailable';
+
+export type SqlDiagnosticCategory =
+  | 'none'
+  | 'empty_sql'
+  | 'blocked_statement'
+  | 'unsupported_dialect'
+  | 'syntax_error'
+  | 'column_mismatch'
+  | 'row_count_mismatch'
+  | 'duplicate_rows'
+  | 'order_mismatch'
+  | 'value_or_null_mismatch'
+  | 'index_scan_missing'
+  | 'dml_postcondition_mismatch'
+  | 'mandatory_constraint_failed'
+  | 'held_out_case_failed'
+  | 'result_limit_exceeded'
+  | 'execution_timeout'
+  | 'runtime_unavailable';
+
+export interface SqlFixtureCase {
+  id: string;
+  label: string;
+  isHeldOut: boolean;
+  sqliteSchemaSql: string;
+  expectedColumns: string[];
+  expectedRows: Array<Array<string | number | null>>;
+  hint?: string;
+}
+
+export interface SqlFixtureCaseOutcome {
+  caseId: string;
+  label: string;
+  isHeldOut: boolean;
+  passed: boolean;
+  diagnosticCategory: SqlDiagnosticCategory;
+  expectedRowCount: number;
+  actualRowCount: number;
+  rowMatch: boolean;
+  columnsMatch: boolean;
+  indexSeekUsed: boolean | null;
+  explainPlan: string[];
+  error?: string;
+  feedback: string;
+}
+
+export interface SqlExecutionSubmission {
+  attemptId: string;
+  challengeId: string;
+  sql: string;
+  fixtureVersion: string;
+}
+
+export interface SqlExecutionReceipt {
+  attemptId: string;
+  challengeId: string;
+  submittedSql: string;
+  fixtureVersion: string;
+  outcome: SqlGradeOutcome;
+  passed: boolean;
+  diagnosticCategory: SqlDiagnosticCategory;
+  casesPassed: number;
+  casesTotal: number;
+  primaryRun?: {
+    columns: string[];
+    rows: Array<Array<string | number | null>>;
+    explainPlan: string[];
+    rowMatch: boolean;
+    indexSeekUsed: boolean | null;
+    truncated?: boolean;
+  };
+  caseResults: SqlFixtureCaseOutcome[];
+  mandatoryConstraintsFailed: string[];
+  unsupportedDialectSignals: string[];
+  feedback: string;
+  error?: string;
+  durationMs: number;
+}
+
+export interface SqlDialectCheckResult {
+  unsupported: boolean;
+  matchedPatterns: string[];
+  guidance: string;
+}
+
+const WAREHOUSE_DIALECT_PATTERNS: ReadonlyArray<{
+  id: string;
+  label: string;
+  pattern: RegExp;
+  sqliteTip: string;
+}> = [
+  {
+    id: 'asof-join',
+    label: 'ASOF JOIN',
+    pattern: /\bASOF\s+(?:LEFT\s+(?:OUTER\s+)?|INNER\s+)?JOIN\b/i,
+    sqliteTip: 'Emulate ASOF LEFT JOIN in SQLite with LEFT JOIN + ROW_NUMBER() OVER (PARTITION BY ... ORDER BY feature_ts DESC) and WHERE rn = 1.',
+  },
+  {
+    id: 'qualify',
+    label: 'QUALIFY',
+    pattern: /\bQUALIFY\b/i,
+    sqliteTip: 'Wrap the window function in a CTE or subquery and filter WHERE rn = 1 in the outer SELECT.',
+  },
+  {
+    id: 'distinct-on',
+    label: 'DISTINCT ON',
+    pattern: /\bDISTINCT\s+ON\b/i,
+    sqliteTip: 'Use a CTE with ROW_NUMBER() OVER (PARTITION BY ... ORDER BY ...) and filter WHERE rn = 1.',
+  },
+  {
+    id: 'date-trunc',
+    label: 'DATE_TRUNC()',
+    pattern: /\bDATE_TRUNC\s*\(/i,
+    sqliteTip: "Use strftime('%Y-%m-01', ts) in SQLite instead of DATE_TRUNC('month', ts).",
+  },
+  {
+    id: 'extract-epoch',
+    label: 'EXTRACT(EPOCH ...)',
+    pattern: /\bEXTRACT\s*\(\s*EPOCH\b/i,
+    sqliteTip: 'Use (unixepoch(event_ts) - unixepoch(prev_ts)) in SQLite.',
+  },
+  {
+    id: 'interval-literal',
+    label: "INTERVAL '...'",
+    pattern: /\bINTERVAL\s+(?:'[^']+'|\d+\s+(?:MINUTE|HOUR|DAY|SECOND))/i,
+    sqliteTip: 'Compare seconds via unixepoch(...) in SQLite instead of INTERVAL literals.',
+  },
+  {
+    id: 'typed-date-literal',
+    label: "DATE/TIMESTAMP literal",
+    pattern: /\b(?:TIMESTAMP(?:TZ)?|DATE)\s+'/i,
+    sqliteTip: "Use plain ISO-8601 string literals like '2026-11-20 00:00:00' or '2026-11-01' in SQLite.",
+  },
+  {
+    id: 'is-distinct-from',
+    label: 'IS DISTINCT FROM',
+    pattern: /\bIS\s+(?:NOT\s+)?DISTINCT\s+FROM\b/i,
+    sqliteTip: 'Use SQLite null-safe inequality `IS NOT` instead of `IS DISTINCT FROM`.',
+  },
+  {
+    id: 'merge-into',
+    label: 'MERGE INTO',
+    pattern: /\bMERGE\s+INTO\b/i,
+    sqliteTip: 'Use an atomic `BEGIN; UPDATE ...; INSERT ...; COMMIT;` transaction in SQLite.',
+  },
+  {
+    id: 'pg-cast-op',
+    label: '::type cast',
+    pattern: /::\s*[a-z_]\w*/i,
+    sqliteTip: 'Use standard `CAST(expr AS type)` instead of PostgreSQL `::type` casts.',
+  },
+  {
+    id: 'date-sub-add',
+    label: 'DATE_SUB / DATEADD / FORMAT_DATE',
+    pattern: /\b(?:DATE_SUB|DATEADD|FORMAT_DATE)\s*\(/i,
+    sqliteTip: 'Use SQLite `julianday()`, `strftime()`, or sargable ISO string comparisons.',
+  },
+  {
+    id: 'date-minus-rank',
+    label: 'DATE arithmetic (`activity_date - rank`)',
+    pattern: /(?:\w+\.)?activity_date\s*-\s*(?:CAST\s*\(|ROW_NUMBER\b|DENSE_RANK\b|[a-z_]\w*|\()/i,
+    sqliteTip: 'SQLite stores dates as TEXT; compute `CAST(julianday(activity_date) AS INTEGER) - ROW_NUMBER() OVER (...)`.',
+  },
+];
+
+/**
+ * Detects PostgreSQL/DuckDB/BigQuery dialect syntax that is not executable (or silently
+ * mis-evaluated via text-to-int coercion) in offline SQLite WASM.
+ * Pure Node-safe helper; NEVER substitutes for execution.
+ */
+export function detectUnsupportedSqliteDialect(sql: string): SqlDialectCheckResult {
+  const stripped = stripSqlComments(sql);
+  if (!stripped) {
+    return { unsupported: false, matchedPatterns: [], guidance: '' };
+  }
+  const masked = maskQuotedSqlLiterals(stripped);
+  const matched: string[] = [];
+  const tips: string[] = [];
+  for (const rule of WAREHOUSE_DIALECT_PATTERNS) {
+    const target = rule.id === 'typed-date-literal' || rule.id === 'interval-literal' ? stripped : masked;
+    if (rule.pattern.test(target)) {
+      matched.push(rule.label);
+      tips.push(rule.sqliteTip);
+    }
+  }
+  if (matched.length === 0) {
+    return { unsupported: false, matchedPatterns: [], guidance: '' };
+  }
+  return {
+    unsupported: true,
+    matchedPatterns: matched,
+    guidance: `Warehouse-specific SQL (${matched.join(', ')}) cannot be verified in offline SQLite WASM. ${tips[0]}`,
+  };
+}
+
+/**
+ * Mandatory challenge objectives that cannot be inferred from output rows alone
+ * (distinct from structural coaching hints so valid equivalent SQL rewrites pass).
+ */
+export function evaluateMandatorySqlConstraints(challengeId: string, sql: string): string[] {
+  const stripped = stripSqlComments(sql);
+  if (!stripped) {
+    return [];
+  }
+  const masked = maskQuotedSqlLiterals(stripped);
+  const failures: string[] = [];
+
+  if (challengeId === 'sql-bq-partitioned') {
+    if (/\bSELECT\s+(?:DISTINCT\s+)?(?:\w+\.)?\*/i.test(masked)) {
+      failures.push(
+        'Mandatory cost constraint: replace SELECT * with explicit column projections (event_date, merchant_id, SUM(amount_myr) AS total_amount_myr).',
+      );
+    }
+    if (/\b(?:FORMAT_DATE|EXTRACT|DATE_TRUNC|CAST|SUBSTR|STRING|strftime)\s*\([^)]*\bevent_date\b/i.test(masked)) {
+      failures.push(
+        'Mandatory partition pruning constraint: filter raw event_date directly with sargable bounds instead of wrapping event_date in a function.',
+      );
+    }
+  } else if (challengeId === 'sql-scd2-multichange') {
+    if (!/\bBEGIN\b[\s\S]*\bCOMMIT\b/i.test(masked)) {
+      failures.push(
+        'Mandatory atomicity constraint: wrap the multi-step SCD Type 2 UPDATE and INSERT inside BEGIN; ... COMMIT;.',
+      );
+    }
+  }
+
+  return failures;
+}
+
 export interface DesignRubricDimension {
   id: string;
   label: string;
@@ -407,7 +643,7 @@ export const SQL_CRUCIBLE_CHALLENGES: SqlCrucibleChallenge[] = [
     difficulty: 'mid',
     dialect: 'PostgreSQL / DuckDB / SQLite',
     prompt:
-      'Deduplicate `order_cdc_events` so each `order_id` keeps only its latest `version` (highest version number). Fix the starter query so it is valid SQL (CTE/subquery, DuckDB `QUALIFY`, or Postgres `DISTINCT ON`) and keeps the newest version rather than the oldest.',
+      'Deduplicate `order_cdc_events` so each `order_id` keeps only its latest `version` (highest version number; break version ties by latest `event_ts`). Fix the starter query so it is valid SQL (CTE/subquery, DuckDB `QUALIFY`, or Postgres `DISTINCT ON`) and keeps the newest version rather than the oldest.',
     schemaSql: `CREATE TABLE order_cdc_events (
   event_id   TEXT PRIMARY KEY,
   order_id   TEXT NOT NULL,
@@ -1319,7 +1555,7 @@ ORDER BY txn_id;`,
     difficulty: 'mid',
     dialect: 'BigQuery Standard SQL / SQLite',
     prompt:
-      'Rewrite this runaway BigQuery query against `analytics.payments_fact` (partitioned by `event_date`, clustered by `merchant_id`) to project only required columns (`event_date`, `merchant_id`, `SUM(amount_myr) AS total_amount_myr`) and use a sargable `event_date` partition filter for `2026-11-01` through `2026-11-07`.',
+      "Rewrite this runaway BigQuery query against `analytics.payments_fact` (partitioned by `event_date`, clustered by `merchant_id`) to project only required columns (`event_date`, `merchant_id`, `SUM(amount_myr) AS total_amount_myr`), filter `status = 'SETTLED'`, and use a sargable `event_date` partition filter for `2026-11-01` through `2026-11-07`.",
     schemaSql: `-- Table: analytics.payments_fact (14 TB total)
 -- PARTITION BY event_date
 -- CLUSTER BY merchant_id, status

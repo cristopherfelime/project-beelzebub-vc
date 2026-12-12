@@ -1,0 +1,55 @@
+{
+  "schema_version": "beelzebub.exam_cli_report.v1",
+  "policy_version": "2026.12.v1",
+  "exam_attempt_id": "attempt-0001",
+  "role_id": "data-engineer",
+  "section_id": "python",
+  "variant_id": "py-de-v1",
+  "fixture_version": "2026.12.v1",
+  "target": "work",
+  "status": "passed",
+  "score": 20,
+  "max_score": 20,
+  "critical_passed": true,
+  "checks": [
+    {
+      "check_id": "core_heldout",
+      "label": "Core behavior on unseen held-out cases",
+      "points": 5,
+      "max_points": 5,
+      "critical": true,
+      "passed": true,
+      "anchor_note": "7/7 held-out core cases passed; 5=all unseen core cases pass"
+    },
+    {
+      "check_id": "edge_regression",
+      "label": "Edge cases, malformed input and regression reproduction",
+      "points": 5,
+      "max_points": 5,
+      "critical": true,
+      "passed": true,
+      "anchor_note": "6/6 edge cases passed; 5=all edge and malformed-input cases pass"
+    },
+    {
+      "check_id": "learner_tests",
+      "label": "Non-trivial learner-authored tests",
+      "points": 5,
+      "max_points": 5,
+      "critical": false,
+      "passed": true,
+      "anchor_note": "5 non-trivial passing tests, 4/4 hidden faulty variants caught; 5=3+ non-trivial passing tests that also catch 2+ hidden faulty variants of a correct solution"
+    },
+    {
+      "check_id": "clean_deterministic",
+      "label": "Cleanliness, determinism and no regressions",
+      "points": 5,
+      "max_points": 5,
+      "critical": false,
+      "passed": true,
+      "anchor_note": "tests_pass=true, deterministic=true; 5=your tests pass, results are identical under different hash seeds, no network/process imports"
+    }
+  ],
+  "submission_digest": "sha256:833101b2834f2a581603cca81364559c742bc223f511230af3db667459067c6b",
+  "regression_test_verified": false,
+  "completed_at": "2026-12-12T00:00:00Z"
+}

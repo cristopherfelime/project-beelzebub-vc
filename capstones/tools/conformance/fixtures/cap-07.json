@@ -1,0 +1,49 @@
+{
+  "capstone_id": "cap-07",
+  "fixture_version": "2026.12.v1",
+  "operation": "run_platform_e2e",
+  "cases": [
+    {
+      "case_id": "cap07-e2e-degraded-and-capacity",
+      "description": "Replay ingestion through PIT feature lookup and retrieval, verify degraded fallback, and recompute capacity.",
+      "essential": true,
+      "rubric_criteria": [
+        "end-to-end-platform-pipeline",
+        "capacity-sheet-and-staff-adr",
+        "deploy-manifests-and-finops"
+      ],
+      "payload": {
+        "top_k": 2,
+        "documents": [
+          {"doc_id": "rb-canary", "text": "canary rollback revert hotfix runbook"},
+          {"doc_id": "rb-cache", "text": "redis cache circuit breaker degraded fallback"},
+          {"doc_id": "rb-finops", "text": "cloud run minScale zero budget cap"}
+        ],
+        "events": [
+          {"entity_id": "e1", "event_ts": 100, "feature_value": 0.42},
+          {"entity_id": "e1", "event_ts": 100, "feature_value": 0.42},
+          {"entity_id": "e1", "event_ts": 200, "feature_value": 0.77},
+          {"entity_id": "e1", "event_ts": 500, "feature_value": 9.99}
+        ],
+        "queries": [
+          {"query_id": "q1", "entity_id": "e1", "event_ts": 250, "text": "canary rollback runbook", "cache_available": true},
+          {"query_id": "q2", "entity_id": "e1", "event_ts": 250, "text": "redis circuit breaker fallback", "cache_available": false}
+        ],
+        "capacity": {
+          "peak_qps": 400.0,
+          "p95_latency_ms": 150.0,
+          "headroom": 0.30,
+          "per_replica_concurrency": 20.0,
+          "min_replicas": 2,
+          "cost_per_replica_hour": 0.08
+        }
+      },
+      "expected": {
+        "responses": [
+          {"query_id": "q1", "feature_value": 0.77, "degraded": false, "status": 200},
+          {"query_id": "q2", "feature_value": 0.77, "degraded": true, "status": 200}
+        ]
+      }
+    }
+  ]
+}

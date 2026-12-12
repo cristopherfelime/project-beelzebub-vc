@@ -1,0 +1,6 @@
+[
+  {"name": "inclusive_window_edge", "old": "if ts - self._window < t <= ts", "new": "if ts - self._window <= t <= ts"},
+  {"name": "denied_requests_recorded", "old": "        if self._count(key, ts) >= self._limit:\n            return False\n        self._events.setdefault(key, []).append(ts)\n        return True", "new": "        self._events.setdefault(key, []).append(ts)\n        return self._count(key, ts) <= self._limit"},
+  {"name": "out_of_order_accepted", "old": "if latest is not None and ts < latest:", "new": "if False:"},
+  {"name": "shared_bucket_across_keys", "old": "return sum(1 for t in self._events.get(key, ()) if", "new": "return sum(1 for t in [x for v in self._events.values() for x in v] if"}
+]
